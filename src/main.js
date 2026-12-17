@@ -18,13 +18,14 @@ import { softLight } from './light.js'
 import { farm, bed, counter, sale, shore } from './farm.js'
 import { characters } from './characters.js'
 import { carrotStack } from './cargo.js'
-import { bunny, carrot, customers } from './animals.js'
-import { market, customerSpot as rabbit, largestOrder, price } from './market.js'
+import { bunny, carrot, potato, customers } from './animals.js'
+import { market, customerSpot as rabbit, largestOrder, price, potatoPrice } from './market.js'
 
 const $ = (id) => document.getElementById(id)
 const account = await connectFarm()
 if (!account) throw new Error('Farm unavailable')
 const saved = account.state
+const hills = saved?.active === 1
 const paused = () => roster.paused || $('account').open || gameModes.paused
 const canvas = $('game'),
   scene = new T.Scene()
@@ -70,7 +71,7 @@ function resize() {
 resize()
 const world = new T.Group(),
   actors = new T.Group()
-const { time, plots } = farm(scene, world)
+const { time, plots, sails } = farm(scene, world, hills, actors)
 const roster = characters(scene, renderer, stopMovement, account)
 window.addEventListener('resize', () => {
   resize()
@@ -80,8 +81,8 @@ window.addEventListener('resize', () => {
   }
 })
 const player = new T.Vector3(saved?.position.x ?? 0, 0, saved?.position.z ?? 0.81)
-let line = market(customers.length, saved?.sales, saved?.received)
-const rabbits = line.customers.map(({ id }) => bunny(actors, id))
+let line = market(customers.length, saved?.sales, saved?.received, hills)
+const rabbits = line.customers.map(({ id }) => bunny(actors, id, hills))
 const focus = new T.Vector3(0.22, 0, -1.49)
 const orderUI = $('order')
 function updateCamera(dt) {
@@ -109,8 +110,23 @@ function updateCamera(dt) {
     T.MathUtils.clamp(((1 - bubble.y) * height) / 2, orderUI.offsetHeight + 12, height - 36) + 'px'
   orderUI.classList.toggle('edge', x > width)
 }
+// Dynamic instances keep their geometry when switching crop or entering practice.
+const produce = []
+function crop(plot) {
+  if (!hills || plot % 4 >= 2) return carrot(actors)
+  const root = group(actors)
+  produce.push({ veg: carrot(root), spud: potato(root), plot })
+  return root
+}
+function showCrop() {
+  for (const { veg, spud, plot } of produce) {
+    const show = plot === undefined ? line.potatoes : line.hills
+    veg.scale.setScalar(show ? 0.001 : 1)
+    spud.scale.setScalar(show ? 1 : 0.001)
+  }
+}
 for (const [i, p] of plots.entries()) {
-  p.model = carrot(actors)
+  p.model = crop(i)
   p.model.position.set(p.x, 0.554, p.z)
   p.model.rotation.set(0.16 * Math.sin(i), i * 0.54, 0.21 * Math.cos(i))
   p.ready = saved ? (saved.ready[i] - account.now) / 1000 : 0
@@ -118,14 +134,15 @@ for (const [i, p] of plots.entries()) {
 function hide(o) {
   o.position.y = -60
 }
-const load = Array.from({ length: 10 }, () => carrot(actors))
+const load = Array.from({ length: 10 }, () => crop())
 let updateStack = carrotStack(load.length)
 const delivery = Array.from({ length: 6 }, () => {
-  const model = carrot(actors)
+  const model = crop()
   hide(model)
   return { model, age: 1, from: new T.Vector3(), rotation: new T.Euler() }
 })
-const coinFx = Array.from({ length: largestOrder * price }, () => {
+showCrop()
+const coinFx = Array.from({ length: largestOrder * (hills ? potatoPrice : price) }, () => {
   const model = group(actors)
   cyl(model, 0xffaf00, 0, 0, 0, 0.171, 0.071)
   ring(model, 0xffe151, 0, 0.04, 0, 0.137, 0.018)
@@ -238,7 +255,7 @@ canvas.onpointerup = (e) => {
       z = sale.z
     } else if (Math.hypot(x - bed.x, z - bed.z + 1) < 3.28) {
       const closest = plots
-        .filter((p) => p.ready <= clock)
+        .filter((p, i) => p.ready <= clock && line.canPick(i, inventory))
         .sort((a, b) => Math.hypot(a.x - x, a.z - z - 1) - Math.hypot(b.x - x, b.z - z - 1))[0]
       if (closest) {
         x = closest.x
@@ -396,6 +413,7 @@ let adventureState
 function swapRound(round) {
   stopMovement()
   line = round.line
+  showCrop()
   clock = round.clock
   inventory = round.inventory
   flights = round.flights
@@ -460,11 +478,17 @@ function harvest() {
     const growth = squash((clock - p.ready + 0.85) * 1.25)
     p.model.scale.setScalar(Math.max(0.001, 1.225 * growth))
     p.model.rotation.z = 0.14 * Math.cos(i) + 0.053 * Math.sin(i + clock * 2)
-    if (p.ready > clock || clock < nextHarvest || distance(p) > harvestRadius || inventory >= capacity)
+    if (
+      p.ready > clock ||
+      clock < nextHarvest ||
+      distance(p) > harvestRadius ||
+      inventory >= capacity ||
+      !line.canPick(i, inventory)
+    )
       continue
     if (!gameModes.active) account.record('pick', player, previous, i)
     nextHarvest = clock + harvestDelay
-    p.ready = clock + (!gameModes.active && saved?.worker ? regrow / 2 : regrow)
+    p.ready = clock + (line.potatoes ? 6 : regrow) / (!gameModes.active && saved?.worker ? 2 : 1)
     p.model.scale.setScalar(0.001)
     flights.set(inventory, { at: clock, from: p.model.position.clone() })
     inventory++
@@ -528,13 +552,14 @@ function stack(dt) {
 function updateCustomers() {
   for (const customer of line.customers) {
     const pose = line.pose(customer, clock)
-    rabbits[customer.id].animate(clock, pose)
+    rabbits[customer.id].animate(clock, pose, customer.potatoes)
   }
   const remaining = line.bubble(clock) === line.front() ? line.remaining : 0
   if (remaining === shownOrder) return
   shownOrder = remaining
   $('need').textContent = remaining || '✓'
-  orderUI.setAttribute('aria-label', copy.order(remaining))
+  orderUI.classList.toggle('potatoes', line.potatoes)
+  orderUI.setAttribute('aria-label', copy.order(remaining, line.potatoes))
   pop(orderUI)
 }
 function trade() {
@@ -558,6 +583,7 @@ async function receive() {
     if (!delivery.some((f) => f.age < 1)) $('mode-button').disabled = false
     return
   }
+  showCrop()
   if (gameModes.active) {
     toast(gameModes.sold(line.sales))
     updateLevel()
@@ -622,10 +648,17 @@ function effects(dt) {
         updateLevel()
         if (line.sales % 3 === 0) {
           pop($('level').parentElement)
-          toast(level <= 4 ? copy.capacity(capacity) : copy.level(level))
-        } else if (line.sales === 1 && !account.offline) {
+          toast(level <= 4 ? copy.capacity(capacity, line.hills) : copy.level(level))
+        } else if (line.sales === 1 && !account.offline && !account.wallet) {
           void account.finishTrial()
-        } else toast(line.sales === 1 ? copy.harvest(line.remaining) : copy.coins(payout))
+        } else
+          toast(
+            line.hills
+              ? '+' + payout + ' coins · Pick ' + line.remaining + (line.potatoes ? ' potatoes' : ' carrots')
+              : line.sales === 1
+                ? copy.harvest(line.remaining)
+                : copy.coins(payout),
+          )
         if (milestone) toast(milestone)
         payout = 0
       }
@@ -663,6 +696,7 @@ function frame(now) {
   }
   clock += dt
   time.value = clock
+  if (sails) sails.rotation.z = 0.62 - clock * 0.48
   adjustQuality(dt)
   walk(dt)
   harvest()

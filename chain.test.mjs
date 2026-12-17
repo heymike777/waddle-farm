@@ -76,3 +76,30 @@ test('Core ownership requires correct program, owner, collection and URI', async
   owner = wallet
   assert.deepEqual(await store.owned(), [])
 })
+test('Adventure profile exposes the active field and preserves Valley when traveling', () => {
+  const { wallet } = sessionSigner()
+  const row = Buffer.alloc(486)
+  row[0] = 2
+  row.set(bs58.decode(wallet), 1)
+  row.writeUInt32LE(172, 77)
+  row.writeUInt32LE(14, 81)
+  row[87] = 1
+  row.writeUInt32LE(32, 276)
+  row.writeUInt32LE(2, 280)
+  row.writeBigInt64LE(1234567890123n, 467)
+  row[475] = 1
+  row[476] = 3
+  row.writeBigUInt64LE(721n, 478)
+  const state = decodeFarm(row, wallet)
+  assert.equal(state.active, 1)
+  assert.equal(state.coins, 32)
+  assert.equal(state.sales, 2)
+  assert.equal(state.worker, false)
+  assert.equal(state.fields[0].coins, 172)
+  assert.equal(state.fields[0].worker, true)
+  assert.equal(state.ready[19], 1234567890123)
+  assert.deepEqual(state.stars, [3, 0])
+  assert.equal(state.xp, 721)
+  row[475] = 2
+  assert.throws(() => decodeFarm(row, wallet))
+})

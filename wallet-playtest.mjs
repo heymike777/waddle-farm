@@ -69,10 +69,11 @@ try {
       assert.equal(msg.staticAccounts[ix.programAddressIndex], program)
       const payer = msg.staticAccounts[0]
       assert.ok(ed25519.verify(tx.signatures[payer], tx.messageBytes, bs58.decode(payer)))
-      if (ix.data[0] === 0) {
+      if (ix.data[0] === 8) {
         assert.equal(payer, address)
-        farm = Buffer.alloc(276)
-        farm[0] = 1
+        farm = Buffer.alloc(486)
+        farm[0] = 2
+        farm.writeBigUInt64LE(14n, 478)
         farm.set(publicKey, 1)
         farm.set(ix.data.slice(1), 33)
         farm.writeBigInt64LE(BigInt(Date.now() + 3600000), 65)
@@ -87,9 +88,34 @@ try {
       } else {
         assert.ok(er)
         assert.equal(payer, bs58.encode(farm.subarray(33, 65)))
-        assert.equal(ix.data[0], 3)
-        delegated = false
-        farm.writeUInt32LE(2, 73)
+        assert.equal(Buffer.from(ix.data).readUInt32LE(1), farm.readUInt32LE(73))
+        if (ix.data[0] === 7) {
+          assert.equal(ix.data.length, 6)
+          assert.equal(ix.data[5], 1 - farm[475])
+          farm[475] = ix.data[5]
+        } else if (ix.data[0] === 1) {
+          assert.equal(farm[475], 1)
+          for (let offset = 5; offset < ix.data.length; offset += 13) {
+            const plot = ix.data[offset]
+            if (plot === 20) {
+              assert.ok(farm[285] > 0)
+              farm[285]--
+              if (++farm[284] === 4) {
+                farm[284] = 0
+                farm.writeUInt32LE(1, 280)
+                farm.writeUInt32LE(24, 276)
+                farm.writeBigUInt64LE(459n, 478)
+              }
+            } else {
+              assert.ok(plot % 4 < 2)
+              assert.ok(++farm[285] <= 4)
+            }
+          }
+        } else {
+          assert.equal(ix.data[0], 3)
+          delegated = false
+        }
+        farm.writeUInt32LE(farm.readUInt32LE(73) + 1, 73)
       }
       result = signature
     } else throw Error(method)
@@ -176,6 +202,9 @@ try {
   await wait('mode-stat', '14 XP')
   await wait('mode-progress', '4 / 50')
   await page.screenshot({ path: 'test-results/adventure.png', animations: 'disabled' })
+  await tap('.destination:last-child')
+  await wait('mode-title', 'Potato Hills')
+  assert.ok(await page.locator('#mode-go').isDisabled())
   await tap('#weekly-tab')
   await page.screenshot({ path: 'test-results/weekly.png', animations: 'disabled' })
   await tap('#mode-go')
@@ -224,6 +253,57 @@ try {
   await tap('[data-slot=hats]')
   assert.equal(await page.locator('[data-item=sprout]').getAttribute('aria-pressed'), 'true')
   await tap('#resume')
+  // A settled 14-order Valley profile can travel without another wallet approval.
+  farm.writeUInt32LE(14, 81)
+  farm.writeUInt32LE(204, 77)
+  farm[476] = 1
+  farm.writeBigUInt64LE(441n, 478)
+  await page.reload()
+  await page.locator('#wallet.linked').waitFor({ state: 'visible' })
+  await tap('#mode-button')
+  await tap('.destination:last-child')
+  await wait('mode-go', 'Travel to Potato Hills')
+  await page.screenshot({ path: 'test-results/travel.png', animations: 'disabled' })
+  await tap('#mode-go')
+  await wait('mode-progress', '0 / 20')
+  await wait('total', 0)
+  await wait('need', 4)
+  await page.locator('#order.potatoes').waitFor()
+  await page.screenshot({ path: 'test-results/hills.png' })
+  await tap('#mode-button')
+  await tap('#weekly-tab')
+  await tap('#mode-go')
+  await page.locator('#order:not(.potatoes)').waitFor()
+  await tap('#mode-button')
+  await tap('#mode-back')
+  await page.locator('#order.potatoes').waitFor()
+  await page.touchscreen.tap(60, 202)
+  await new Promise((resolve, reject) => {
+    const deadline = Date.now() + 14000
+    function check() {
+      if (farm[285] === 4) return resolve()
+      if (Date.now() > deadline) return reject(Error('Harvested ' + farm[285] + ' potatoes'))
+      setTimeout(check, 100)
+    }
+    check()
+  })
+  await page.screenshot({ path: 'test-results/hills-garden.png' })
+  await tap('#order')
+  await wait('total', 24)
+  await wait('mode-progress', '1 / 20')
+  await wait('need', 2)
+  assert.equal(await page.locator('#order').getAttribute('aria-label'), '2 carrots left')
+  assert.ok(!(await page.locator('#account').isVisible()))
+  await tap('#mode-button')
+  await wait('mode-stat', '459 XP')
+  await page.screenshot({ path: 'test-results/hills-goals.png', animations: 'disabled' })
+  await tap('.destination:first-child')
+  await wait('mode-go', 'Travel to Carrot Valley')
+  await tap('#mode-go')
+  await wait('mode-progress', '50 / 50')
+  await wait('total', 204)
+  assert.equal(farm[475], 0)
+  console.log('Locked farm, travel, crop and practice isolation OK')
   await tap('#wallet')
   await page.screenshot({ path: 'test-results/manage.png' })
   await tap('#connect')

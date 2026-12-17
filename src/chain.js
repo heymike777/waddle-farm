@@ -90,22 +90,44 @@ async function send(url, signer, instructions) {
 
 export function decodeFarm(data, wallet) {
   const view = new DataView(data.buffer, data.byteOffset, data.length)
-  if (data.length !== 276 || data[0] !== 1 || bs58.encode(data.slice(1, 33)) !== wallet)
+  const version = data[0]
+  if (
+    !((version === 1 && data.length === 276) || (version === 2 && data.length === 486)) ||
+    bs58.encode(data.slice(1, 33)) !== wallet
+  )
     throw Error('Invalid farm')
   const time = (i) => Number(view.getBigInt64(i, true))
+  const active = version === 2 ? data[475] : 0
+  if (active > 1) throw Error('Invalid location')
+  function field(i) {
+    const offset = i * 199
+    return {
+      coins: view.getUint32(offset + 77, true),
+      sales: view.getUint32(offset + 81, true),
+      received: data[offset + 85],
+      inventory: data[offset + 86],
+      worker: !!data[offset + 87],
+      position: {
+        x: view.getInt16(offset + 88, true) / 1000,
+        z: view.getInt16(offset + 90, true) / 1000,
+        at: time(offset + 92),
+      },
+      pickAt: time(offset + 100),
+      throwAt: time(offset + 108),
+      ready: Array.from({ length: 20 }, (_, j) => time(offset + 116 + j * 8)),
+    }
+  }
+  const fields = version === 2 ? [field(0), field(1)] : [field(0)]
   return {
+    version,
+    active,
+    fields,
+    ...fields[active],
+    stars: version === 2 ? [data[476], data[477]] : undefined,
+    xp: version === 2 ? Number(view.getBigUint64(478, true)) : undefined,
     session: bs58.encode(data.slice(33, 65)),
     expires: time(65),
     rev: view.getUint32(73, true),
-    coins: view.getUint32(77, true),
-    sales: view.getUint32(81, true),
-    received: data[85],
-    inventory: data[86],
-    worker: !!data[87],
-    position: { x: view.getInt16(88, true) / 1000, z: view.getInt16(90, true) / 1000, at: time(92) },
-    pickAt: time(100),
-    throwAt: time(108),
-    ready: Array.from({ length: 20 }, (_, i) => time(116 + i * 8)),
   }
 }
 export function encodeActions(actions) {
@@ -158,7 +180,7 @@ export async function farmFor(wallet) {
           writable(await pda('delegation-metadata', [key(farm)], delegation)),
         ]
     await send(delegated ? rollup : base, owner, [
-      ix(wallet, [writable(farm), ...extra], [delegated ? 6 : 0, ...key(session.wallet)]),
+      ix(wallet, [writable(farm), ...extra], [delegated ? 6 : 8, ...key(session.wallet)]),
     ])
     return waitFor(rollup, (s) => s.session === session.wallet)
   }
@@ -167,7 +189,9 @@ export async function farmFor(wallet) {
     new DataView(seq.buffer).setUint32(0, rev, true)
     const accounts = [writable(farm)]
     if (op === 3) accounts.push(writable(context), read(magic))
-    await send(rollup, session, [ix(session.wallet, accounts, [op, ...seq, ...encodeActions(actions)])])
+    if (op === 7 && actions !== 0 && actions !== 1) throw Error('Invalid destination')
+    const payload = op === 7 ? [actions] : encodeActions(actions)
+    await send(rollup, session, [ix(session.wallet, accounts, [op, ...seq, ...payload])])
     return waitFor(op === 3 ? base : rollup, (s) => s.rev === rev + 1)
   }
   return { farm, open, update }

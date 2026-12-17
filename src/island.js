@@ -1,6 +1,6 @@
 import { group, ball, cyl, ring, box, shade, lathe } from './toys.js'
-import { barn, tree, fence, flower } from './farm.js'
-import { carrot } from './animals.js'
+import { barn, windmill, tree, fence, flower } from './farm.js'
+import { carrot, potato } from './animals.js'
 
 function cup(parent) {
   const g = group(parent, 0, 0, -0.36)
@@ -38,20 +38,20 @@ function cup(parent) {
   }
 }
 
-export function island(root, weekly) {
+export function island(root, weekly, hills = false) {
   // A little slice of the playable scene. The studio renders each version once.
   for (const [color, y, w, h, d] of [
     [0x83ffeb, -0.7, 11.8, 0.18, 6.45],
     [0xffd26e, -0.57, 11.3, 0.51, 5.9],
     [0xd8853e, -0.38, 10.8, 0.6, 5.45],
-    [0x94d339, -0.21, 10.86, 0.42, 5.52],
+    [hills ? 0xe8c340 : 0x94d339, -0.21, 10.86, 0.42, 5.52],
   ]) {
     const land = cyl(root, color, 0, y, 0, w / 2, h, 0.98, 64)
     land.scale.z = d
   }
   for (const s of [-1, 1]) {
-    tree(root, 4.16 * s, -0.6, 0.64)
-    tree(root, 3.2 * s, -1.62, 0.8)
+    tree(root, 4.16 * s, -0.6, 0.64, hills)
+    tree(root, 3.2 * s, -1.62, 0.8, hills)
     flower(root, s * 3.1, 1.55, 1.06)
     flower(root, s * 3.58, 1.26, 0.79)
     for (let i = 0; i < 4; i++) {
@@ -83,14 +83,15 @@ export function island(root, weekly) {
   } else {
     const home = group(root, -1.17, 0, -0.94)
     home.scale.setScalar(0.91)
-    barn(home, 0, 0)
+    if (hills) windmill(home, 0, 0)
+    else barn(home, 0, 0)
     const garden = group(root, 1.98, 0, 0.5)
     garden.rotation.y = -0.32
     box(garden, 0xdd8b40, 0, 0.074, 0, 2.68, 0.22, 1.81, 0.1)
     box(garden, 0x934519, 0, 0.17, 0, 2.48, 0.15, 1.63, 0.075)
     for (let i = -1; i <= 1; i++)
       for (let j = -1; j <= 1; j++) {
-        const plant = carrot(garden)
+        const plant = hills ? potato(garden) : carrot(garden)
         plant.position.set(i * 0.75, 0.34, j * 0.52)
         plant.scale.setScalar(1.16)
       }

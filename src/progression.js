@@ -1,22 +1,36 @@
-import { soldCarrots } from './market.js'
+import { soldCarrots, soldPotatoes } from './market.js'
 import { capacityFor } from './rules.js'
 
 // A view of settled sales. Spending coins or reconnecting cannot change past deliveries.
-export function adventure(sales, worker, offline = false) {
+export function adventure(sales, worker, offline = false, index = 0) {
   const sold = soldCarrots(sales)
-  const goals = [
-    { label: 'Sell 50 carrots', value: sold, target: 50 },
-    offline
-      ? { label: 'Reach bag capacity 10', value: capacityFor(sales), target: 10 }
-      : {
-          label: 'Hire help & upgrade your bag',
-          value: Number(worker) + Number(capacityFor(sales) > 4),
-          target: 2,
-        },
-    { label: 'Serve 20 rabbits', value: sales, target: 20 },
-  ]
+  const potatoes = index === 1 ? soldPotatoes(sales) : 0
+  const goals =
+    index === 1
+      ? [
+          { label: 'Fill 20 orders', value: sales, target: 20 },
+          { label: 'Sell 50 potatoes', value: potatoes, target: 50 },
+          { label: 'Hire help & reach level 4', value: Number(worker) + Number(sales >= 9), target: 2 },
+        ]
+      : [
+          { label: 'Sell 50 carrots', value: sold, target: 50 },
+          offline
+            ? { label: 'Reach bag capacity 10', value: capacityFor(sales), target: 10 }
+            : {
+                label: 'Hire help & upgrade your bag',
+                value: Number(worker) + Number(capacityFor(sales) > 4),
+                target: 2,
+              },
+          { label: 'Serve 20 rabbits', value: sales, target: 20 },
+        ]
   const stars = goals.filter((g) => g.value >= g.target).length
-  return { sold, goals, stars, complete: sold >= 50, xp: sold + 10 * sales + 250 * stars }
+  return {
+    sold,
+    goals,
+    stars,
+    complete: goals[0].value >= goals[0].target,
+    xp: sold + potatoes + 10 * sales + 250 * stars,
+  }
 }
 
 export const practiceSeconds = 180

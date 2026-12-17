@@ -1,16 +1,22 @@
 # Pocket Harvest
 
-A 3D farming game built with Three.js and Vite. Fill your backpack at the carrot patch and bring carrots to the rabbits at the stall. Each customer waits for their full order and pays four coins per carrot. Every third order upgrades the backpack until it holds ten carrots.
+A 3D farming game built with Three.js and Vite. Fill your backpack at the carrot patch and bring carrots to the rabbits at the stall. Each rabbit pays for a full order. Every third order upgrades the backpack until it holds ten items.
 
 ## Game modes
 
-Tap the map at the top of the screen to see **Adventure** and **Weekly Harvest**.
+Tap the map at the top of the screen to see **Adventure** has two playable islands. Tap an island to see its goals and travel there. Each farm keeps its own coins, worker, plots, bag, orders and last interaction position. Travel is free and uses the current gameplay session.
 
-**Adventure** opens in Carrot Valley. Sell 50 carrots to complete the farm. Earn additional stars by hiring a farmhand and upgrading the bag, and by serving 20 rabbits. Each carrot sold gives 1 XP, a completed order adds 10 XP, and each star adds 250 XP. The browser derives these values from confirmed orders and the farmhand flag on the existing Devnet farm. Spending coins does not reduce XP. The offline playtest substitutes a capacity goal for hiring.
+| Farm | Main goal | Extra stars |
+| --- | --- | --- |
+| Carrot Valley | Sell 50 carrots to unlock Potato Hills | Hire a farmhand and upgrade the bag • Serve 20 rabbits |
+| Potato Hills | Fill 20 orders | Sell 50 potatoes • Hire a farmhand and reach level 4 |
+
+In Potato Hills the rabbits alternate between potatoes and carrots. The player picks only the requested crop, up to the remaining order size. Potatoes earn 6 coins and 2 XP each. Carrots earn 4 coins and 1 XP each. Every completed order adds 10 XP, and every star adds 250 XP. The program calculates shared Adventure XP from completed orders and earned stars. Spending coins preserves XP. The offline playtest offers Carrot Valley with a bag capacity goal in place of hiring.
 
 **Weekly Harvest** currently offers **Carrot Rush** practice. On the web, complete the tutorial and connect a wallet first. Each three-minute run starts with four carrots, a starter bag and no farmhand. Each completed order earns 10 points plus the number of carrots sold. A bonus of 25 points applies every third, fourth or fifth order, rotating on Mondays at midnight UTC. The timer continues in the practice menu. Only finished runs count toward the personal best on this device. Leaving early discards the run. Returning to Adventure restores the paused farm. Training scores are local, with no ranked attempts or rewards.
 
 ![Adventure goals](preview/adventure.png)
+![Potato Hills](preview/hills.png)
 ![Weekly Harvest practice](preview/weekly.png)
 
 ## Wardrobe
@@ -31,10 +37,10 @@ Unlocks are shared by all characters. Outfits are saved separately. Cosmetics le
 
 ## Solana Devnet
 
-Open [Pocket Harvest](https://pocket-harvest-tau.vercel.app/). Use a test wallet that supports Wallet Standard transaction signing on Devnet. Get test SOL from the [Solana faucet](https://faucet.solana.com/). Allow about 0.005 Devnet SOL for your first session, plus funds for any purchases. No mainnet transactions, payouts, USDC or token redemptions are enabled.
+Open [Pocket Harvest](https://pocket-harvest-tau.vercel.app/). Use a test wallet that supports Wallet Standard transaction signing on Devnet. Get test SOL from the [Solana faucet](https://faucet.solana.com/). Allow about 0.006 Devnet SOL for your first session, plus funds for any purchases. No mainnet transactions, payouts, USDC or token redemptions are enabled.
 
 1. Deliver four carrots to the first rabbit. Choose **Connect Wallet** and approve the transaction. **Open in Phantom** passes the demo completion flag to the wallet browser. Returning players can use the wallet icon immediately.
-2. Collect and sell carrots. The wallet menu lets you hire one farmhand for 32 game coins. Newly harvested plots then regrow in 2.2 seconds instead of 4.4.
+2. Collect crops and fill orders. Hire a farmhand from the wallet menu for 32 coins per farm to halve regrowth times from 4.4 seconds for carrots and 6 seconds for potatoes.
 3. Choose **Save to Solana & sign out** to commit the farm to Solana and end delegation. Closing the tab leaves the farm delegated. Reconnect with the same wallet to resume from the last confirmed state. Wait for in-flight sales to settle before leaving.
 
 ![First delivery and wallet sign-in](preview/signin.png)
@@ -43,8 +49,9 @@ Open [Pocket Harvest](https://pocket-harvest-tau.vercel.app/). Use a test wallet
 
 Vercel serves static files. The browser uses [Solana Kit and RPC](src/chain.js) directly. No application server, database, or custodial wallet is required.
 
-- The [Rust program](program/src/lib.rs) runs on [Devnet](https://explorer.solana.com/address/2s5yq8Yt8ow1G9Wy7wtmH6NeVJoNA1HcJLZDHjTxVnvW?cluster=devnet) and [MagicBlock](https://docs.magicblock.gg/pages/get-started/use-cases/games). A wallet signs to initialize or resume its farm PDA (seeds `farm`, wallet public key). Delegation targets the EU validator. The wallet may replace a lost session key. A four-hour gameplay key stays in sessionStorage in the tab and can harvest, deliver, hire and close the session. It has no authority over the player's assets.
-- Each farm stores owner, session and expiry, revision, coin balance, sales, partial order, backpack count, worker, interaction coordinates and timers for all 20 plots. Level, capacity and order size follow from sales. The program validates revision, distance, time, harvest and sale rules before updating the state. Movement and effects are predicted locally. Each batch is confirmed on the rollup. Explicit exit requests one final [commit and undelegation](https://docs.magicblock.gg/pages/ephemeral-rollups-ers/introduction/fees-and-commit-economics) and waits for the revision on Solana.
+- The [Rust program](program/src/lib.rs) runs on [Devnet](https://explorer.solana.com/address/2s5yq8Yt8ow1G9Wy7wtmH6NeVJoNA1HcJLZDHjTxVnvW?cluster=devnet) and [MagicBlock](https://docs.magicblock.gg/pages/get-started/use-cases/games). A wallet signs to initialize or resume its farm PDA (seeds `farm`, wallet public key). Delegation targets the EU validator. The wallet may replace a lost session key. A four-hour gameplay key stays in sessionStorage in the tab and can harvest, deliver, hire, travel and close the session. It has no authority over the player's assets.
+- The v2 profile stores owner, session and expiry, revision, current island, star masks and total XP. Each island stores its own coin balance, sales, partial order, backpack count, worker, interaction coordinates and timers for 20 plots. The existing 276-byte Carrot Valley account is the prefix of the 486-byte profile. The next wallet-signed delegation on Solana upgrades it in place. If an old account is still delegated, use **Save to Solana & sign out** in **My farm** and reconnect once to enable travel.
+- Travel checks the destination and Carrot Valley sales on the rollup. Level, capacity and order size follow from sales. The program validates revision, distance, time, harvest and sale rules before updating the state. Movement and effects are predicted locally. Each batch is confirmed on the rollup. Explicit exit requests one final [commit and undelegation](https://docs.magicblock.gg/pages/ephemeral-rollups-ers/introduction/fees-and-commit-economics) and waits for the revision on Solana.
 - The guest tutorial is local and can be skipped outside the UI. Each wallet starts with a fixed 16 non-redeemable coins once. The program never imports client balances. Valid input sequences cannot prove human play. Real rewards would require abuse controls, issuance limits, a separate replay-safe claim mechanism, and an independent security review.
 - Paid cosmetics are [Metaplex Core](https://www.metaplex.com/docs/smart-contracts/core/create-asset) assets in the [Devnet collection](https://explorer.solana.com/address/GYMkSfEC34ZMigYyxpFENhHvjgpP12KATNqjBCGTNw7j?cluster=devnet). The wallet signs one atomic checkout. Each instruction charges the program's fixed test price and mints directly to the buyer. Devnet proceeds go to the deployment wallet. Network fees, account rent and minting fees are extra. The UI reads the Core owner, collection and metadata URI on login, opening Wardrobe, refocus and purchase. Ownership travels with the asset. Only equipped preferences stay in localStorage. The static metadata and artwork are served from this project's Vercel domain.
 - This is a prototype. Public endpoints can rate-limit requests. Devnet data and mutable metadata are unsuitable for permanent purchases. Wallet support for signing rollup transactions can vary.
@@ -71,7 +78,7 @@ Vite dev and preview connect to the same Devnet deployment. Open [the game](http
 - `npm test` runs the unit tests, builds the game and tests desktop and touch controls in Google Chrome. The wallet test uses a throwaway key and a simulated Wallet Standard provider with mocked RPC responses. Install Chrome locally before running the browser tests.
 
 - Run `cargo test --locked` in `program` for the economy tests. Build with `cargo build-sbf --arch v3 --tools-version v1.57`. Use a v3-capable Solana CLI for deployment. Keep the program keypair and deployment authority outside source control. The Devnet ID and shop address are pinned in Rust and JS.
-- For optional live tests, create a disposable test-only Solana CLI keypair at `program/target/test-keypair.json` and fund it with Devnet SOL. From the project root, `node scripts/devnet.mjs --shop` creates the collection if absent and mints a Sprout Cap if needed. On a fresh wallet, `node scripts/devnet.mjs --rotate` tests delegation, session replacement, harvest, two orders, hiring and exit. On an existing farm it checks reconnection and exit. These tests spend test SOL.
+- For optional live tests, create a disposable test-only Solana CLI keypair at `program/target/test-keypair.json` and fund it with Devnet SOL. From the project root, `node scripts/devnet.mjs --shop` creates the collection if absent and mints a Sprout Cap if needed. On a fresh wallet, `node scripts/devnet.mjs --rotate` tests delegation, session replacement, harvest, two orders, hiring and exit. On an existing farm it checks reconnection and exit. Use `node scripts/devnet.mjs --adventure` to complete Carrot Valley on a test profile, visit Potato Hills, fill its first two orders, travel back and verify the Solana commit. These tests spend test SOL.
 - Regenerate static NFT artwork and metadata with `node scripts/metadata.mjs` using Chrome. Keep the SKU order and integer lamport prices aligned with the program when editing the catalog.
 
 The `preview` directory contains the visual concept, comparison shots and an animation study. With the development server running, use `node record.mjs 4` or `node record.mjs 10` to capture a run with the specified number of carrots under `test-results/`.

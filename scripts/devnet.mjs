@@ -3,6 +3,8 @@ import { readFileSync } from 'node:fs'
 import assert from 'node:assert/strict'
 import { sessionSigner, storeFor, farmFor, base, rpc, program } from '../src/chain.js'
 import { plotAt, sale } from '../src/rules.js'
+import { orderSize, soldCarrots } from '../src/market.js'
+import { setTimeout as wait } from 'node:timers/promises'
 import { catalog } from '../src/catalog.js'
 const owner = sessionSigner(
   Uint8Array.from(JSON.parse(readFileSync('program/target/test-keypair.json'))).slice(0, 32),
@@ -61,8 +63,7 @@ if (process.argv.includes('--shop')) {
       Math.round(performance.now() - start),
     )
   }
-  if (state.sales === 1 && !state.inventory) {
-    const wait = (ms) => new Promise((r) => setTimeout(r, ms))
+  if (!state.active && state.sales === 1 && !state.inventory && !state.received && !state.worker) {
     await wait(2400)
     await update(
       1,
@@ -94,6 +95,54 @@ if (process.argv.includes('--shop')) {
     assert.equal(state.coins, 4)
     assert.ok(state.worker)
   }
+  if (process.argv.includes('--adventure')) {
+    if (state.version === 1) {
+      await update(3)
+      state = await farm.open(session, owner)
+    }
+    assert.equal(state.version, 2)
+    console.log('Adventure', state.active, state.sales, state.xp, state.stars)
+    async function deliver() {
+      const count = orderSize(state.sales) - state.received
+      const plots = !state.active
+        ? [0, 1, 2, 3, 7, 6]
+        : state.sales % 2
+          ? [2, 3, 7, 6, 10, 11]
+          : [0, 1, 5, 4, 8, 9]
+      const actions = []
+      await wait(2500)
+      for (const plot of plots.slice(0, Math.max(0, count - state.inventory))) {
+        await wait(Math.max(250, state.ready[plot] - Date.now() + 50))
+        actions.push({ type: 'pick', plot, ...plotAt(plot), at: Date.now() })
+      }
+      await wait(2500)
+      for (let i = 0; i < count; i++) {
+        await wait(165)
+        actions.push({ type: 'give', ...sale, at: Date.now() })
+      }
+      await update(1, actions)
+    }
+    if (!state.active) {
+      while (soldCarrots(state.sales) < 50) await deliver()
+      await update(7, 1)
+    }
+    assert.equal(state.active, 1)
+    const valley = state.fields[0]
+    assert.ok(state.stars[0] & 1)
+    if (!state.sales) {
+      await deliver()
+      assert.equal(state.coins, 24)
+      await deliver()
+      assert.equal(state.coins, 32)
+    }
+    const hills = state.fields[1]
+    await update(7, 0)
+    assert.deepEqual(state.fields, [valley, hills])
+    console.log('Returned', state.active, state.xp, state.stars)
+  }
+  const prior = state
   await update(3)
+  assert.deepEqual(state.fields, prior.fields)
+  assert.equal(state.xp, prior.xp)
   console.log('Committed to Devnet, net cost', before - (await balance()))
 }

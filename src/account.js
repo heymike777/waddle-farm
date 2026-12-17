@@ -102,14 +102,15 @@ export async function connectFarm() {
     timer
   const now = Date.now(),
     start = performance.now()
-  function flush(op = 1) {
+  function flush(op = 1, destination) {
     clearTimeout(timer)
     if (wallet && (actions.length || op !== 1)) {
       const batch = actions.splice(0)
       saving = saving
         .then(async () => {
           if (failed) return
-          const update = await farm.update(session, rev, op, batch)
+          const update = await farm.update(session, rev, op, op === 7 ? destination : batch)
+          state = update
           rev = update.rev
           return update.coins
         })
@@ -227,7 +228,7 @@ export async function connectFarm() {
       hire.onclick = () => manage(2)
       options.append(hire)
       message.textContent =
-        'A farmhand doubles carrot growth speed. Progress saves on MagicBlock Devnet while you play.'
+        'A farmhand doubles crop growth speed. Progress saves on MagicBlock Devnet while you play.'
     } else {
       lock(
         complete ? 'First delivery complete!' : 'Welcome back!',
@@ -239,11 +240,20 @@ export async function connectFarm() {
       button.textContent = 'Connect Wallet'
       button.onclick = () => choose(true)
       message.textContent =
-        'Use test SOL for rent and fees. Allow about 0.005 SOL for setup. Sessions last 4 hours.'
+        'Use test SOL for rent and fees. Allow about 0.006 SOL for setup. Sessions last 4 hours.'
     }
   }
   const account = {
-    state,
+    get state() {
+      return state
+    },
+    async travel(destination) {
+      if (!wallet || failed || state.version !== 2) return
+      await flush()
+      if (failed) return
+      await flush(7, destination)
+      if (!failed) location.reload()
+    },
     wallet,
     now,
     record,

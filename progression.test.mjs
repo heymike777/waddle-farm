@@ -32,3 +32,15 @@ test('practice changes the bonus at Monday midnight UTC and never counts partial
   assert.equal(formatTime(0.01), '0:01')
   assert.equal(formatTime(-0.01), '0:00')
 })
+test('Potato Hills counts only even-indexed potato orders for bonus XP and its second star', () => {
+  let potatoes = 0
+  for (let i = 0; i < 100; i++) {
+    const stage = adventure(i, true, false, 1)
+    assert.equal(stage.complete, i >= 20)
+    assert.equal(stage.goals[1].value, potatoes)
+    assert.equal(stage.stars, Number(i >= 20) + Number(potatoes >= 50) + Number(i >= 9))
+    assert.equal(stage.xp, soldCarrots(i) + potatoes + 10 * i + 250 * stage.stars)
+    if (i % 2 === 0) potatoes += orderSize(i)
+  }
+  assert.equal(adventure(14, true).xp + adventure(2, false, false, 1).xp, 721)
+})

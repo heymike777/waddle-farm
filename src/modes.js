@@ -10,8 +10,11 @@ export function modes({ account, roster, stopMovement, enterPractice, leavePract
     back = $('mode-back'),
     close = $('mode-close')
   const tabs = [$('adventure-tab'), $('weekly-tab')]
-  const banners = []
-  let progress = adventure(account.state?.sales ?? 0, !!account.state?.worker, account.offline)
+  let weeklyBanner
+  const farms = ['Carrot Valley', 'Potato Hills']
+  const active = account.state?.active ?? 0
+  let selected = active
+  let progress = adventure(account.state?.sales ?? 0, !!account.state?.worker, account.offline, active)
   let run = null
   let switching = false
   function best(event, score) {
@@ -30,7 +33,7 @@ export function modes({ account, roster, stopMovement, enterPractice, leavePract
     $('mode-name').textContent = run ? 'Practice' : 'Adventure'
     $('mode-progress').textContent = run
       ? formatTime((run.deadline - Date.now()) / 1000)
-      : Math.min(50, progress.sold) + ' / 50'
+      : count(progress.goals[0])
     launcher.setAttribute('aria-label', run ? 'Practice menu' : 'Game modes')
   }
   function rows(entries) {
@@ -50,36 +53,90 @@ export function modes({ account, roster, stopMovement, enterPractice, leavePract
       }),
     )
   }
+  const count = ({ value, target }) => Math.min(value, target) + ' / ' + target
+  async function travel() {
+    if (switching) return
+    switching = true
+    screen.inert = true
+    go.textContent = 'Traveling…'
+    // Keep the old scene paused until the new field loads or recovery opens.
+    await account.travel(selected)
+  }
+  const islands = farms.map((name, index) => {
+    const button = document.createElement('button')
+    button.type = 'button'
+    button.className = 'destination'
+    button.setAttribute('aria-label', name)
+    button.onclick = () => {
+      selected = index
+      map()
+    }
+    const label = document.createElement('span')
+    label.textContent = name
+    button.append(label)
+    return button
+  })
+  function map() {
+    const state = account.state
+    const stages = farms.map((_, i) => {
+      const field = state?.fields[i]
+      return i === active ? progress : adventure(field?.sales ?? 0, !!field?.worker, account.offline, i)
+    })
+    for (const [i, button] of islands.entries()) {
+      if (!button.querySelector('canvas'))
+        button.prepend(roster.landscape((tree) => island(tree, false, i === 1)))
+      button.setAttribute('aria-pressed', String(selected === i))
+      button.classList.toggle('locked', i === 1 && !stages[0].complete)
+    }
+    const current = stages[selected]
+    const mask = state?.stars?.[selected]
+    const locked = selected === 1 && !stages[0].complete
+    const here = selected === active
+    $('mode-stage').textContent = 'Farm ' + (selected + 1) + (here ? ' · Here' : locked ? ' · Locked' : '')
+    $('mode-stat').textContent = (state?.xp ?? progress.xp).toLocaleString('en-US') + ' XP'
+    $('mode-title').textContent = farms[selected]
+    rows(
+      current.goals.map((goal, i) => [
+        goal.label,
+        count(goal),
+        mask === undefined ? goal.value >= goal.target : !!(mask & (1 << i)),
+      ]),
+    )
+    let note =
+      current.stars === 3
+        ? 'All three stars earned!'
+        : current.complete
+          ? selected
+            ? 'Farm complete! Keep playing for extra stars.'
+            : 'Potato Hills unlocked! Select the island to travel.'
+          : selected
+            ? 'Pick only the crop each rabbit asks for. Orders alternate between potatoes and carrots.'
+            : 'Sell 50 carrots to unlock Potato Hills. Each star gives 250 XP.'
+    if (locked) note = 'Sell 50 carrots in Carrot Valley to unlock this farm.'
+    else if (!here && !account.wallet)
+      note = 'Travel is available in the online game with a connected wallet.'
+    else if (!here && state.version === 1)
+      note = 'Choose “Save to Solana & sign out” in My farm, then reconnect to upgrade your farm.'
+    $('mode-note').textContent = note
+    go.disabled = !here && (locked || state?.version !== 2)
+    go.textContent = here ? 'Continue adventure' : locked ? 'Farm locked' : 'Travel to ' + farms[selected]
+    go.onclick = here ? () => screen.close() : travel
+  }
   function show(weekly) {
     const event = run?.event ?? challenge(Date.now())
     const i = Number(weekly)
     for (const [index, tab] of tabs.entries()) tab.setAttribute('aria-pressed', String(index === i))
     $('mode-tabs').hidden = !!run
     screen.classList.toggle('weekly', weekly)
-    banners[i] ??= roster.landscape((tree) => island(tree, weekly))
-    $('mode-art').replaceChildren(banners[i])
+    if (weekly) {
+      weeklyBanner ??= roster.landscape((tree) => island(tree, true))
+      $('mode-art').replaceChildren(weeklyBanner)
+    } else $('mode-art').replaceChildren(...islands)
     close.hidden = !!run?.ended
     back.hidden = !run
     go.disabled = false
     if (!weekly) {
-      $('mode-stage').textContent = progress.complete ? 'Farm complete' : 'Farm 1'
-      $('mode-stat').textContent = progress.xp.toLocaleString('en-US') + ' XP'
-      $('mode-title').textContent = 'Carrot Valley'
-      rows(
-        progress.goals.map(({ label, value, target }) => [
-          label,
-          Math.min(value, target) + ' / ' + target,
-          value >= target,
-        ]),
-      )
-      $('mode-note').textContent =
-        progress.stars === 3
-          ? 'All three stars earned!'
-          : progress.complete
-            ? 'Carrot Valley complete! Keep playing for extra stars.'
-            : 'Sell 50 carrots to complete the farm. Each star gives 250 XP.'
-      go.textContent = 'Continue adventure'
-      go.onclick = () => screen.close()
+      map()
       return
     }
     $('mode-stage').textContent = 'Practice'
@@ -120,6 +177,7 @@ export function modes({ account, roster, stopMovement, enterPractice, leavePract
   }
   function open() {
     stopMovement()
+    selected = active
     show(!!run)
     if (!screen.open) screen.showModal()
   }
@@ -180,9 +238,10 @@ export function modes({ account, roster, stopMovement, enterPractice, leavePract
         return (sales % run.event.bonusEvery === 0 ? 'Bonus! +' : '+') + (run.points - previous) + ' pts'
       }
       const old = progress
-      progress = adventure(sales, !!account.state?.worker, account.offline)
+      progress = adventure(sales, !!account.state?.worker, account.offline, active)
       hud()
-      if (progress.complete && !old.complete) return 'Carrot Valley complete! +250 XP'
+      if (progress.complete && !old.complete)
+        return active ? 'Potato Hills complete! +250 XP' : 'Potato Hills unlocked! +250 XP'
       if (progress.stars > old.stars) return 'Star earned! +250 XP'
     },
   }

@@ -53,7 +53,7 @@ function blink(all, t) {
   const a = 1 - 0.95 * Math.pow(Math.max(0, Math.cos(2.07 * t)), 450)
   for (const eye of all) eye.scale.y = a
 }
-export function bunny(p, id) {
+export function bunny(p, id, hills = false) {
   const { fur, scarf, trim, hat, size } = customers[id]
   const base = group(p)
   base.scale.setScalar(size)
@@ -99,16 +99,19 @@ export function bunny(p, id) {
     const a = i * 2.4
     const piece = group(basket, Math.cos(a) * 0.154, 0.23 + (i % 2) * 0.05, Math.sin(a) * 0.154)
     piece.rotation.set(Math.sin(a) * 0.33, 0, -Math.cos(a) * 0.33)
-    ball(piece, 0xff7309, 0, 0, 0, 0.195, 0.34, 0.19)
+    const veg = group(piece)
+    const spud = hills ? group(piece) : null
+    if (spud) ball(spud, 0xffc262, 0, 0.04, 0, 0.25, 0.255, 0.23)
+    ball(veg, 0xff7309, 0, 0, 0, 0.195, 0.34, 0.19)
     for (const s of sides)
-      ball(piece, s > 0 ? 0x8ac926 : 0x50ac27, 0.036 * s, 0.18, 0, 0.087, 0.172, 0.08).rotation.z = -s * 0.42
-    return piece
+      ball(veg, s > 0 ? 0x8ac926 : 0x50ac27, 0.036 * s, 0.18, 0, 0.087, 0.172, 0.08).rotation.z = -s * 0.42
+    return { piece, veg, spud }
   })
   const landing = group(basket, 0, 0.25, 0)
   return {
     base,
     landing,
-    animate(time, { x, z, angle, hop, happy, received }) {
+    animate(time, { x, z, angle, hop, happy, received }, potatoes) {
       const t = time + id * 1.72
       blink(eye, t + 0.31)
       base.position.set(x, 0, z)
@@ -123,7 +126,13 @@ export function bunny(p, id) {
       head.rotation.z = 0.09 * Math.sin(t * 1.6) + 0.16 * happy
       ears[0].rotation.x = -0.299 + 0.096 * Math.sin(t * 2.8) - 0.23 * hop
       ears[1].rotation.x = -0.258 + 0.091 * Math.cos(t * 2.7) - 0.18 * hop
-      contents.forEach((piece, i) => piece.scale.setScalar(i < received ? 1 : 0.001))
+      contents.forEach(({ piece, veg, spud }, i) => {
+        piece.scale.setScalar(i < received ? 1 : 0.001)
+        if (spud) {
+          veg.scale.setScalar(potatoes ? 0.001 : 1)
+          spud.scale.setScalar(potatoes ? 1 : 0.001)
+        }
+      })
     },
   }
 }
@@ -171,5 +180,19 @@ export function carrot(p) {
       0.108,
     )
   }
+  return root
+}
+
+export function potato(p) {
+  const root = group(p)
+  ball(root, 0xffbf55, 0, 0.035, 0, 0.52, 0.63, 0.51).finish = 'produce'
+  for (let i = 0; i < 11; i++) {
+    const a = 2.4 * i,
+      y = ((i % 4) - 1.5) * 0.121
+    const radius = 0.251 * Math.sqrt(1 - (y / 0.315) ** 2)
+    ball(root, 0xb36724, Math.sin(a) * radius, 0.035 + y, Math.cos(a) * radius, 0.052, 0.057, 0.052)
+  }
+  for (const s of sides)
+    ball(root, s === 1 ? 0x52bb56 : 0x288e47, s * 0.105, 0.36, 0, 0.16, 0.31, 0.105).rotation.z = -s * 0.94
   return root
 }

@@ -2,6 +2,7 @@
 const orders = [4, 2, 3, 5, 3, 6, 2, 4, 6, 3, 5, 2]
 export const customerSpot = { x: 2.403, z: 6.12 }
 export const price = 4
+export const potatoPrice = 6
 export const largestOrder = Math.max(...orders)
 const clamp = (x) => Math.min(1, Math.max(0, x))
 const smooth = (x) => x * x * (3 - 2 * x)
@@ -16,11 +17,19 @@ const sold = [0]
 for (const size of orders) sold.push(sold.at(-1) + size)
 export const soldCarrots = (sales) =>
   Math.floor(sales / orders.length) * sold.at(-1) + sold[sales % orders.length]
+export function soldPotatoes(sales) {
+  return orders.reduce(
+    (sum, size, i) =>
+      i % 2 ? sum : sum + size * (Math.floor(sales / orders.length) + Number(i < sales % orders.length)),
+    0,
+  )
+}
 export const queueDelay = approachAt + walkTime
 
-export function market(count, sales = 0, received = 0) {
+export function market(count, sales = 0, received = 0, hills = false) {
   const customers = Array.from({ length: count }, (_, id) => ({
     id,
+    potatoes: false,
     received: 0,
     servedAt: -Infinity,
   }))
@@ -28,10 +37,19 @@ export function market(count, sales = 0, received = 0) {
     sent = received,
     completedAt = -Infinity
   const front = () => customers[served % count]
+  const potatoes = () => hills && served % 2 === 0
+  front().potatoes = potatoes()
   front().received = received
   const order = () => orderSize(served)
   return {
     customers,
+    hills,
+    get potatoes() {
+      return potatoes()
+    },
+    canPick(plot, inventory) {
+      return !hills || (plot % 4 < 2 === potatoes() && inventory + sent < order())
+    },
     front,
     order,
     get sales() {
@@ -51,11 +69,12 @@ export function market(count, sales = 0, received = 0) {
     },
     land(now) {
       const current = front()
-      if (current.received >= sent) throw Error('Unexpected carrot delivery')
+      if (current.received >= sent) throw Error('Unexpected crop delivery')
       if (++current.received < order()) return 0
       current.servedAt = completedAt = now
-      const reward = price * order()
+      const reward = (potatoes() ? potatoPrice : price) * order()
       served++
+      front().potatoes = potatoes()
       front().received = 0
       sent = 0
       return reward

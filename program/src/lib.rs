@@ -66,6 +66,17 @@ struct Farm {
     session: [u8; 32],
     expires: i64,
     rev: u32,
+    fields: [Field; 2],
+    active: u8,
+    stars: [u8; 2],
+    xp: u64,
+}
+
+const LEGACY_SIZE: usize = 276;
+const PROFILE_SIZE: usize = 486;
+
+#[derive(BorshDeserialize, BorshSerialize, Default)]
+struct Field {
     coins: u32,
     sales: u32,
     received: u8,
@@ -90,20 +101,79 @@ fn near(a: (i16, i16), b: (i16, i16), limit: i64) -> bool {
     delta(a.0, b.0) + delta(a.1, b.1) <= limit.pow(2)
 }
 impl Farm {
+    #[inline(never)]
+    fn decode(bytes: &[u8]) -> Result<Self, ProgramError> {
+        // The entire v1 account is the prefix of v2. Never reinterpret truncated v2 data as v1.
+        let mut data = [0; PROFILE_SIZE];
+        check(
+            (bytes.first() == Some(&1) && bytes.len() == LEGACY_SIZE)
+                || (bytes.first() == Some(&2) && bytes.len() == PROFILE_SIZE),
+        )?;
+        data[..bytes.len()].copy_from_slice(bytes);
+        let state = Self::try_from_slice(&data)?;
+        check(state.active <= 1)?;
+        Ok(state)
+    }
     fn load(info: &AccountInfo) -> Result<Self, ProgramError> {
         check(info.owner == &ID && info.is_writable)?;
-        let state = Self::try_from_slice(&info.try_borrow_data()?)?;
-        check(
-            state.version == 1
-                && info.key == &Pubkey::find_program_address(&[b"farm", &state.owner], &ID).0,
-        )?;
+        let state = Self::decode(&info.try_borrow_data()?)?;
+        check(info.key == &Pubkey::find_program_address(&[b"farm", &state.owner], &ID).0)?;
         Ok(state)
+    }
+    fn progress(&mut self) {
+        self.xp = 0;
+        for (index, f) in self.fields.iter().enumerate() {
+            let (sold, potatoes) = f.totals(index == 1);
+            let goals = if index == 0 {
+                [sold >= 50, f.worker && f.sales >= 3, f.sales >= 20]
+            } else {
+                [f.sales >= 20, potatoes >= 50, f.worker && f.sales >= 9]
+            };
+            let mask = u8::from(goals[0]) | (u8::from(goals[1]) << 1) | (u8::from(goals[2]) << 2);
+            self.stars[index] = mask;
+            self.xp +=
+                sold + potatoes + 10 * u64::from(f.sales) + 250 * u64::from(mask.count_ones());
+        }
+    }
+    fn travel(&mut self, target: u8) -> ProgramResult {
+        check(self.version == 2 && target <= 1 && target != self.active)?;
+        check(target == 0 || self.fields[0].totals(false).0 >= 50)?;
+        self.active = target;
+        Ok(())
     }
     fn save(&mut self, info: &AccountInfo) -> ProgramResult {
         self.rev = self.rev.checked_add(1).ok_or(INVALID)?;
-        Ok(self.serialize(&mut &mut info.try_borrow_mut_data()?[..])?)
+        self.progress();
+        let data = borsh::to_vec(self)?;
+        let len = if self.version == 1 {
+            LEGACY_SIZE
+        } else {
+            PROFILE_SIZE
+        };
+        check(info.data_len() == len && data.len() == PROFILE_SIZE)?;
+        info.try_borrow_mut_data()?.copy_from_slice(&data[..len]);
+        Ok(())
     }
-    fn play(&mut self, action: Action, now: i64) -> ProgramResult {
+}
+impl Field {
+    // Every other order in Potato Hills requests potatoes, starting with the first.
+    fn totals(&self, hills: bool) -> (u64, u64) {
+        let mut sold = 0;
+        let mut potatoes = 0;
+        for (i, &count) in ORDERS.iter().enumerate() {
+            let repeats = self.sales as usize / ORDERS.len()
+                + usize::from(i < (self.sales as usize % ORDERS.len()));
+            let n = u64::from(count) * repeats as u64;
+            sold += n;
+            if hills && i % 2 == 0 {
+                potatoes += n;
+            }
+        }
+        (sold, potatoes)
+    }
+    fn play(&mut self, action: Action, now: i64, hills: bool) -> ProgramResult {
+        let potatoes = hills && self.sales.is_multiple_of(2);
+        let order = ORDERS[self.sales as usize % ORDERS.len()];
         let Action { kind, position, at } = action;
         // The chain bounds clock drift and total elapsed time. Millimetres and ms only.
         check(at >= now - 20000 && at <= now + 2000 && at >= self.at)?;
@@ -117,10 +187,10 @@ impl Farm {
             self.inventory -= 1;
             self.received += 1;
             self.throw_at = at + 146;
-            if self.received == ORDERS[self.sales as usize % ORDERS.len()] {
+            if self.received == order {
                 self.coins = self
                     .coins
-                    .checked_add(u32::from(self.received) * 4)
+                    .checked_add(u32::from(self.received) * if potatoes { 6 } else { 4 })
                     .ok_or(INVALID)?;
                 self.sales = self.sales.checked_add(1).ok_or(INVALID)?;
                 self.received = 0;
@@ -128,6 +198,9 @@ impl Farm {
             }
         } else {
             let i = kind as usize;
+            if hills {
+                check((i % 4 < 2) == potatoes && self.inventory + self.received < order)?;
+            }
             check(
                 i < PLOTS.len()
                     && near(position, PLOTS[i], 1382)
@@ -136,7 +209,8 @@ impl Farm {
                     && at >= self.ready[i],
             )?;
             self.pick_at = at + 108;
-            self.ready[i] = at + if self.worker { 2200 } else { 4400 };
+            self.ready[i] =
+                at + (if potatoes { 6000 } else { 4400 }) / if self.worker { 2 } else { 1 };
             self.inventory += 1;
         }
         self.position = position;
@@ -182,23 +256,29 @@ fn process(program: &Pubkey, accounts: &[AccountInfo], data: &[u8]) -> ProgramRe
         return shop(accounts, op, args);
     }
     let now = Clock::get()?.unix_timestamp * 1000;
-    if op == 0 || op == 6 {
+    if matches!(op, 0 | 6 | 8) {
         let seeds: &[&[u8]] = &[b"farm", user.key.as_ref()];
         let (key, bump) = Pubkey::find_program_address(seeds, program);
         check(farm.key == &key && farm.is_writable && args.len() == 32 && args != [0; 32])?;
-        let mut state = if op == 0 && farm.data_is_empty() {
+        let mut state = if op != 6 && farm.data_is_empty() {
             let sys = rest.first().ok_or(INVALID)?;
             check(farm.owner == &SYSTEM && sys.key == &SYSTEM)?;
             let initial = Farm {
-                version: 1,
+                version: if op == 8 { 2 } else { 1 },
                 owner: user.key.to_bytes(),
-                coins: 16,
-                sales: 1,
-                position: SALE,
-                at: now,
+                fields: [
+                    Field {
+                        coins: 16,
+                        sales: 1,
+                        position: SALE,
+                        at: now,
+                        ..Field::default()
+                    },
+                    Field::default(),
+                ],
                 ..Farm::default()
             };
-            let size = borsh::object_length(&initial)?;
+            let size = if op == 8 { PROFILE_SIZE } else { LEGACY_SIZE };
             let rent = Rent::get()?
                 .minimum_balance(size)
                 .saturating_sub(farm.lamports());
@@ -224,6 +304,23 @@ fn process(program: &Pubkey, accounts: &[AccountInfo], data: &[u8]) -> ProgramRe
             Farm::load(farm)?
         };
         check(state.owner == user.key.to_bytes())?;
+        // Only a wallet-signed L1 delegation can fund and resize a legacy account.
+        if op == 8 && state.version == 1 {
+            let sys = rest.first().ok_or(INVALID)?;
+            check(sys.key == &SYSTEM)?;
+            let extra = Rent::get()?
+                .minimum_balance(PROFILE_SIZE)
+                .saturating_sub(farm.lamports());
+            if extra > 0 {
+                invoke(
+                    &system::transfer(user.key, farm.key, extra),
+                    &[user.clone(), farm.clone(), sys.clone()],
+                )?;
+            }
+            farm.resize(PROFILE_SIZE)?;
+            state.version = 2;
+        }
+        check(op != 0 || state.version == 1)?;
         state.session.copy_from_slice(args);
         state.expires = now + 4 * 3600 * 1000;
         state.save(farm)?;
@@ -270,10 +367,15 @@ fn process(program: &Pubkey, accounts: &[AccountInfo], data: &[u8]) -> ProgramRe
         1 => {
             check(!payload.is_empty() && payload.len() <= 32 * 13 && payload.len() % 13 == 0)?;
             for bytes in payload.chunks_exact(13) {
-                state.play(Action::try_from_slice(bytes)?, now)?;
+                state.fields[state.active as usize].play(
+                    Action::try_from_slice(bytes)?,
+                    now,
+                    state.active == 1,
+                )?;
             }
         }
-        2 if payload.is_empty() => state.hire()?,
+        2 if payload.is_empty() => state.fields[state.active as usize].hire()?,
+        7 if payload.len() == 1 => state.travel(payload[0])?,
         3 if payload.is_empty() => {
             let [ctx, magic] = rest else {
                 return Err(INVALID);
@@ -283,7 +385,7 @@ fn process(program: &Pubkey, accounts: &[AccountInfo], data: &[u8]) -> ProgramRe
             state.expires = 0;
             state.save(farm)?;
             return MagicIntentBundleBuilder::new(user.clone(), ctx.clone(), magic.clone())
-                .commit_and_undelegate(&[farm.clone()])
+                .commit_and_undelegate(std::slice::from_ref(farm))
                 .build_and_invoke();
         }
         _ => return Err(INVALID),
@@ -362,67 +464,4 @@ fn shop(accounts: &[AccountInfo], op: u8, args: &[u8]) -> ProgramResult {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    fn initial() -> Farm {
-        Farm {
-            position: SALE,
-            sales: 1,
-            coins: 16,
-            ..Farm::default()
-        }
-    }
-    fn action(kind: u8, at: i64) -> Action {
-        Action {
-            kind,
-            at,
-            position: if kind == 20 {
-                SALE
-            } else {
-                PLOTS[kind as usize]
-            },
-        }
-    }
-    #[test]
-    fn wire_layout_and_sales() {
-        let mut farm = initial();
-        assert_eq!(borsh::object_length(&farm).unwrap(), 276);
-        assert!(farm.play(action(20, 100), 100).is_err());
-        for (kind, at) in [(0, 2000), (1, 2200), (20, 4300), (20, 4480)] {
-            farm.play(action(kind, at), at).unwrap();
-        }
-        assert_eq!(
-            (farm.coins, farm.inventory, farm.sales, farm.received),
-            (24, 0, 2, 0)
-        );
-        assert!(farm.hire().is_err());
-        farm.coins = 36;
-        farm.hire().unwrap();
-        assert_eq!(farm.coins, 4);
-        assert!(farm.hire().is_err());
-        farm.play(action(0, 7000), 7000).unwrap();
-        assert_eq!(farm.ready[0], 9200);
-    }
-    #[test]
-    fn impossible_moves_and_capacity() {
-        let mut f = initial();
-        assert!(f.play(action(0, 100), 100).is_err());
-        assert!(f.play(action(0, 3000), 0).is_err());
-        f.play(action(0, 3000), 3000).unwrap();
-        assert!(f.play(action(0, 4000), 4000).is_err());
-        assert!(f.play(action(1, 3050), 3050).is_err());
-        assert!(f.play(action(20, 3400), 3400).is_err());
-        f.inventory = 4;
-        assert!(f.play(action(1, 4200), 4200).is_err());
-        assert!(f
-            .play(
-                Action {
-                    kind: 255,
-                    position: SALE,
-                    at: 9900
-                },
-                9900
-            )
-            .is_err());
-    }
-}
+mod tests;

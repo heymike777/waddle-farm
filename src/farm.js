@@ -15,7 +15,7 @@ function rand() {
 }
 const sides = [-1, 1]
 export const shore = (z) => 7.31 + 0.578 * z + 0.145 * Math.sin(z * 1.6)
-function terrain(scene) {
+function terrain(scene, hills) {
   // Keep the shoreline, path and detail in the ground material to avoid large texture downloads.
   const geo = new T.PlaneGeometry(80, 80).rotateX(-PI / 2)
   const mat = new T.MeshPhongMaterial({ specular: 0x060300 })
@@ -51,6 +51,7 @@ function terrain(scene) {
       dist+=.175*n+.123*(noise(p*10.)-.5)+.063*(noise(19.*p)-.5)+.024*grain;
       vec3 grass=mix(vec3(.242,.451,.023),vec3(.407,.585,.048),noise(p*.74));
       vec3 sand=vec3(.948,.44,.162)*(.926+.086*noise(p*1.1));
+      ${hills ? 'grass=mix(grass,vec3(.86,.47,.035),.33+.36*noise(p*.64));sand*=vec3(1.,1.22,1.31);' : ''}
       float lawn=smoothstep(-.018,.018,dist);
       vec3 col=mix(sand,grass,lawn);
       col*=1.-.161*exp(-abs(dist+.029)*19.)+.047*exp(-abs(dist-.021)*39.);
@@ -84,7 +85,7 @@ function terrain(scene) {
   scene.add(ground)
   return time
 }
-function tree(p, x, z, size) {
+function tree(p, x, z, size, autumn = false) {
   const g = group(p, x, 0, z)
   g.scale.setScalar(size)
   shade(g, 0, 0, 3.8, 2.9, 0.012, 0.51)
@@ -102,7 +103,7 @@ function tree(p, x, z, size) {
     ball(f, 0x995521, 0, 0.235, 0.289, 0.264, 0.786, 0.32).rotation.x = -0.64
   }
   // Overlapping skirts of leaves with hanging tips.
-  ball(g, 0x49841a, 0, 2.073, 0, 2.376, 1.935, 2.33)
+  ball(g, autumn ? 0xad3f13 : 0x49841a, 0, 2.073, 0, 2.376, 1.935, 2.33)
   for (let layer = 0; layer < 3; layer++) {
     const count = [11, 10, 7][layer]
     for (let i = 0; i < count; i++) {
@@ -110,7 +111,7 @@ function tree(p, x, z, size) {
       branch.rotation.y = (i * TAU) / count + layer * 0.37
       const leaf = ball(
         branch,
-        [0x548e1c, 0x81bf20, 0xa6d728][layer],
+        (autumn ? [0xdd5515, 0xff8821, 0xffbe24] : [0x548e1c, 0x81bf20, 0xa6d728])[layer],
         0,
         1.791 + 0.519 * layer + 0.145 * rand(),
         1.06 - 0.165 * layer,
@@ -122,15 +123,19 @@ function tree(p, x, z, size) {
       leaf.rotation.z = 0.105 * Math.sin(i * 21)
     }
   }
-  ball(g, 0x8dc62a, 0, 3.075, 0, 1.421, 0.701, 1.451)
+  ball(g, autumn ? 0xffbe24 : 0x8dc62a, 0, 3.075, 0, 1.421, 0.701, 1.451)
   for (let i = 0; i < 5; i++) {
     const a = (TAU * i) / 5
-    ball(g, 0xa3d632, Math.sin(a) * 0.35, 3.326, Math.cos(a) * 0.35, 0.571, 0.214, 0.866).rotation.set(
-      0.305,
-      a,
-      0,
-      'YXZ',
-    )
+    ball(
+      g,
+      autumn ? 0xffdb40 : 0xa3d632,
+      Math.sin(a) * 0.35,
+      3.326,
+      Math.cos(a) * 0.35,
+      0.571,
+      0.214,
+      0.866,
+    ).rotation.set(0.305, a, 0, 'YXZ')
   }
 }
 function clump(p, x, z, s) {
@@ -239,7 +244,7 @@ function barn(p, x, z) {
   barrel(g, 2.426, 2.586)
 }
 export const counter = { x: 3.58, z: 3.14, angle: -0.61 }
-function stall(p) {
+function stall(p, hills) {
   const g = group(p, counter.x, 0, counter.z)
   g.rotation.y = counter.angle
   shade(g, 0, 0.13, 4.472, 2.93, 0.014, 0.61)
@@ -268,7 +273,7 @@ function stall(p) {
     curveSegments: 12,
   })
   for (let i = -3; i <= 3; i++) {
-    const c = i % 2 ? 0xf33430 : 0xfff4e3
+    const c = i % 2 ? (hills ? 0x8340c5 : 0xf33430) : 0xfff4e3
     box(g, c, i * 0.486, 2.99, -0.191, 0.489, 0.171, 1.947, 0.064).rotation.x = 0.259
     part(g, scallop, c, i * 0.486, 2.709, 0.697)
   }
@@ -305,9 +310,45 @@ function stall(p) {
     }
   }
 }
-export function farm(scene, p) {
-  const time = terrain(scene)
-  barn(p, -3.32, -10.07)
+export function windmill(parent, x, z, actors = parent) {
+  const g = group(parent, x, 0, z)
+  shade(g, 0, 0, 4.7, 3)
+  cyl(g, 0xffedb5, 0, 1.58, 0, 1.37, 3.16, 0.68, 32)
+  cyl(g, 0xa54e22, 0, 0.17, 0, 1.41, 0.34)
+  for (const y of [1.4, 2.95]) cyl(g, 0xb45327, 0, y, 0, 1.48 - y * 0.12, 0.12)
+  lathe(g, 0x7143b8, 0, 0, 0, [
+    [0, 3],
+    [1.26, 3],
+    [1.31, 3.13],
+    [1.18, 3.36],
+    [0.84, 3.72],
+    [0, 4.18],
+  ])
+  ball(g, 0xffc124, 0, 4.18, 0, 0.26)
+  box(g, 0x84401b, 0, 0.53, 1.27, 0.78, 1.11, 0.21, 0.1)
+  ball(g, 0xffc947, 0.22, 0.55, 1.39, 0.13)
+  for (const side of [-1, 1]) {
+    const window = group(g)
+    window.rotation.y = side * 0.92
+    box(window, 0xffac42, 0, 2.1, 1.1, 0.5, 0.68, 0.13)
+    box(window, 0x443163, 0, 2.1, 1.18, 0.36, 0.53, 0.08)
+  }
+  const rotor = group(actors, x, 2.67, z + 1.54)
+  rotor.rotation.z = 0.62
+  for (let i = 0; i < 4; i++) {
+    const blade = group(rotor)
+    blade.rotation.z = (i * PI) / 2
+    box(blade, 0x883b1d, 0, 1.07, 0, 0.15, 2.14, 0.14)
+    box(blade, cream, 0.24, 1.45, 0, 0.45, 1.35, 0.105)
+    for (let j = 0; j < 4; j++) box(blade, 0xf19530, 0.24, 0.87 + j * 0.39, 0.046, 0.47, 0.084, 0.074)
+  }
+  ball(rotor, 0xffb414, 0, 0, 0.07, 0.51)
+  return rotor
+}
+export function farm(scene, p, hills, actors) {
+  const time = terrain(scene, hills)
+  const sails = hills ? windmill(p, -3.32, -10.07, actors) : null
+  if (!hills) barn(p, -3.32, -10.07)
   tree(p, 0.67, -9.41, 0.815)
   fence(p, -0.04, -9.037, 4.64, -4.53, 4)
   fence(p, -8.73, 2.1, -3.65, 4.62, 4)
@@ -329,7 +370,7 @@ export function farm(scene, p) {
     [-1.2, -14, 1.2],
     [-7.68, -12.1, 1.4],
   ])
-    tree(p, x, z, r)
+    tree(p, x, z, r, hills && Math.abs(x) < 8)
   for (let i = -25; i < 17; i++) {
     const z = i * 0.693
     ball(
@@ -438,7 +479,7 @@ export function farm(scene, p) {
       plots.push(plotAt(i * 4 + j))
     }
   }
-  stall(p)
+  stall(p, hills)
   p.traverse((o) => {
     if (
       o.tint &&
@@ -448,7 +489,7 @@ export function farm(scene, p) {
     )
       o.finish = 'wood'
   })
-  return { time, plots }
+  return { time, plots, sails }
 }
 
 export { barn, tree, fence, flower }
