@@ -47,7 +47,12 @@ export function resolveFences(p, fences) {
 }
 
 const side = (a, b, p) => (b.x - a.x) * (p.z - a.z) - (b.z - a.z) * (p.x - a.x)
-function clear(from, to, fences) {
+export function missesPlayer(from, to, player, radius) {
+  return !player || distance(player, closest(player, from, to)) >= radius - 1e-6
+}
+
+function clear(from, to, fences, player, radius) {
+  if (!missesPlayer(from, to, player, radius)) return false
   for (const { a, b } of fences) {
     if (side(a, b, from) * side(a, b, to) < 0 && side(from, to, a) * side(from, to, b) < 0) return false
     // Both endpoints of the walk are already outside the fence.
@@ -60,12 +65,12 @@ function clear(from, to, fences) {
   return true
 }
 
-// Only taps and automatic walks need a path. Try a straight line first,
-// then find the shortest clear route past the ends of the rails.
-export function penRoute(start, goal, fences) {
-  if (!fences.length) return goal
+// Taps and automatic walks share the same visibility graph. Helpers also
+// include the player's footprint, so detours respect both rails and posts.
+export function penRoute(start, goal, fences, player, radius) {
+  if (!fences.length && !player) return goal
   resolveFences(goal, fences)
-  if (clear(start, goal, fences)) return goal
+  if (clear(start, goal, fences, player, radius)) return goal
   const nodes = [start, goal]
   for (const { a, b } of fences) {
     for (const end of [a, b]) {
@@ -76,6 +81,15 @@ export function penRoute(start, goal, fences) {
         }
     }
   }
+  if (player) {
+    // The chords between neighbouring points must also clear the circle.
+    const r = radius * 1.06
+    for (let i = 0; i < 12; i++) {
+      const angle = (i * Math.PI) / 6
+      const p = { x: player.x + r * Math.cos(angle), z: player.z + r * Math.sin(angle) }
+      if (fences.every(({ a, b }) => distance(p, closest(p, a, b)) >= clearance)) nodes.push(p)
+    }
+  }
   const costs = nodes.map(() => Infinity)
   const via = []
   const open = new Set(nodes.keys())
@@ -83,12 +97,12 @@ export function penRoute(start, goal, fences) {
   while (open.size) {
     let i
     for (const j of open) if (costs[j] < (costs[i] ?? Infinity)) i = j
-    if (i === undefined) return goal
+    if (i === undefined) return player ? null : goal
     if (i === 1) break
     open.delete(i)
     for (const j of open) {
       const cost = costs[i] + distance(nodes[i], nodes[j])
-      if (cost < costs[j] && clear(nodes[i], nodes[j], fences)) {
+      if (cost < costs[j] && clear(nodes[i], nodes[j], fences, player, radius)) {
         costs[j] = cost
         via[j] = i
       }

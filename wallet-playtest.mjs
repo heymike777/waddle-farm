@@ -287,7 +287,15 @@ try {
     await page.evaluate(() => (window.estateTest = true))
     await page.locator('#modes').waitFor({ state: 'hidden' })
     await wait('total', 24)
-    await page.waitForTimeout(650)
+    // The camera is still crossing the boundary when the new HUD first appears.
+    const waitForGarden = () =>
+      page.waitForFunction(() =>
+        ['bag-pad', 'hire-pad'].every((id) => {
+          const r = document.getElementById(id).getBoundingClientRect()
+          return r.width && r.left > 0 && r.right < innerWidth
+        }),
+      )
+    await waitForGarden()
     await tap('#bag-pad')
     await wait('total', 4)
     await page.waitForTimeout(1400)
@@ -295,6 +303,7 @@ try {
     await page.locator('#east').tap()
     await wait('mode-progress', '50 / 50')
     await wait('total', 4)
+    await waitForGarden()
     await page.locator('#west').tap()
     await wait('mode-progress', '0 / 20')
     assert.ok(await page.evaluate(() => window.estateTest))

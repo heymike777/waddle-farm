@@ -1,4 +1,5 @@
 import { shopper } from './shoppers.js'
+import { walkWorker } from './worker-motion.js'
 import { beaver } from './beaver.js'
 import { group, ball, cyl, ring, box, shade, PI, TAU } from './toys.js'
 import { penFences } from './pen-fences.js'
@@ -173,6 +174,7 @@ export function landscape(root, i, plots) {
   if (i === 2 || i === 3) return penScene(root, plots, grain, critter, i)
   const g = group(root)
   const tick = []
+  const crew = []
   const here = (o, x, z, size = 1) => {
     o.position.set(x, 0, z)
     o.scale.setScalar(size)
@@ -282,17 +284,32 @@ export function landscape(root, i, plots) {
     for (let j = 0; j < 5; j++) {
       const worker = beaver(g, j)
       worker.base.scale.setScalar(0.53)
-      tick.push((s, t) => {
-        const busy = s.flags & (1 << j),
-          phase = t * 1.7 + j
-        worker.animate(t, {
-          x: -1.84 + j * 0.62,
-          z: s.upgrades[j] ? -1 + Math.sin(phase) * (busy ? 3.5 : 0) : -65,
-          angle: Math.cos(phase) > 0 ? 0 : PI,
-          walk: busy ? Math.abs(Math.cos(phase)) : 0,
-          phase: 3.5 * Math.sin(phase) * Math.sign(Math.cos(phase)) * 4.5,
-          received: busy ? 2 : 0,
-        })
+      const x = -1.84 + j * 0.62
+      const ends = [
+        { x, z: -4.5 },
+        { x, z: 2.5 },
+      ]
+      const rest = { x, z: -0.05 }
+      const h = {
+        x,
+        z: -1 + Math.sin(j) * 3.5,
+        angle: 0,
+        walk: 0,
+        phase: 0,
+        radius: 0.82,
+        side: Number(Math.cos(j) > 0),
+      }
+      tick.push((s, t, now, dt, player) => {
+        if (!s.upgrades[j]) {
+          worker.base.position.y = -60
+          return
+        }
+        crew[j] = h
+        const busy = s.flags & (1 << j)
+        h.walk = 0
+        if (walkWorker(h, dt, 3.8, busy ? ends[h.side] : rest, player, penFences(i)) && busy)
+          h.side = 1 - h.side
+        worker.animate(t, { ...h, received: busy ? 2 : 0 })
       })
     }
   }
@@ -336,8 +353,9 @@ export function landscape(root, i, plots) {
   const cargo = Array.from({ length: 5 }, () => Array.from({ length: 12 }, (_, k) => goods(g, k)))
   return {
     g,
-    update(s, t, now) {
-      for (const step of tick) step(s, t, now)
+    crew,
+    update(s, t, now, dt, player) {
+      for (const step of tick) step(s, t, now, dt, player)
     },
     clearStack() {
       for (const variants of cargo) for (const o of variants) o.position.y = -60

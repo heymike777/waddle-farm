@@ -1,3 +1,4 @@
+import { resolveWorkers } from './worker-motion.js'
 import { shopper } from './shoppers.js'
 import { farmhand, handAction, stepHand } from './farmhand.js'
 import { penHand, stepPenHand } from './pen-hands.js'
@@ -466,7 +467,13 @@ function updateHands(dt) {
     const here = stage === i
     const due = here ? line.remaining : orderSize(s.sales) - s.received
     const now = account.frameTime(previous)
-    const plot = stepHand(h, dt, due, (j) => (here ? plots[j].ready <= now : s.ready[j] <= now))
+    const plot = stepHand(
+      h,
+      dt,
+      due,
+      (j) => (here ? plots[j].ready <= now : s.ready[j] <= now),
+      here ? player : null,
+    )
     if (plot === undefined) continue
     if (!here) {
       if (
@@ -531,7 +538,7 @@ function updatePenHands(dt) {
       if (!field.upgrades[zone + role]) continue
       const pair = (staff[zone] ??= [])
       const h = (pair[role] ??= penHand(role))
-      const action = stepPenHand(h, field, zone, dt, Date.now())
+      const action = stepPenHand(h, field, zone, dt, Date.now(), stage === zone ? player : null)
       if (!action || penSaving || settlingHand || work?.busy || payout || delivery.some((f) => f.age < 1))
         continue
       if (stage === zone && !work.canTend(action)) continue
@@ -697,7 +704,7 @@ function updateEstate(dt) {
     if (z.sails) z.sails.rotation.z = 0.62 - clock * 0.48
     if (i !== stage) {
       if (z.chapter) {
-        z.chapter.update(s, clock, Math.floor(Date.now() / 1000))
+        z.chapter.update(s, clock, Math.floor(Date.now() / 1000), dt)
         z.chapter.clearStack()
       } else
         for (const [j, p] of z.plots.entries())
@@ -949,7 +956,8 @@ function walk(dt) {
     player.z = customerSpot.z + ((player.z - customerSpot.z) * 1.01) / d
   }
   if (saved && !gameModes.active) {
-    resolveFences(player, penFences(stage))
+    const fences = penFences(stage)
+    resolveFences(player, fences)
     const road = Math.abs(player.z - 0.34) < 1.36
     const left = unlocked(account.state, stage + 1),
       right = stage > 0
@@ -959,6 +967,8 @@ function walk(dt) {
     if (Math.abs(oldX) > 5.29) player.z = T.MathUtils.clamp(player.z, -0.98, 1.66)
     player.x = T.MathUtils.clamp(player.x, road && left ? -limit : -5.28, road && right ? limit : 5.28)
     if (player.x > 2 && player.z < -1.7) player.x = Math.min(player.x, 2)
+    const workers = stage < 2 ? [hands[stage]] : (staff[stage] ?? chapter?.crew)
+    if (workers?.length) resolveWorkers(player, workers, fences, { x: oldX, z: oldZ }, dt * speedLimit)
     if (
       Math.abs(player.x) > span / 2 &&
       !payout &&
@@ -987,11 +997,10 @@ function walk(dt) {
     .multiplyScalar(1 / (dt * speedLimit))
     .clampLength(0, 1)
   const moving = travel.length() * speedLimit
-  if (
-    target &&
-    (distance(target) < (target.next ? 0.2 : 0.06) || (moving < 0.05 && velocity.dot(direction) > 0))
-  )
-    target = target.next ?? null
+  // A reversal passes through zero speed. Only drop a blocked target if
+  // a meaningful attempted step was actually stopped by a collision.
+  const blocked = moving < 0.05 && velocity.lengthSq() > 0.01 && velocity.dot(direction) > 0
+  if (target && (distance(target) < (target.next ? 0.2 : 0.06) || blocked)) target = target.next ?? null
   speed += (squash(moving / 6.1) - speed) * (1 - Math.exp(-dt * 14))
   if (speed < 0.085 && !target && direction.lengthSq() < 0.001) {
     const yaw = 0.443 - face
@@ -1400,7 +1409,7 @@ function frame(now) {
   walk(dt)
   if (producing()) {
     work.tick(settlingHand || purchasing)
-    chapter.update(account.state, clock, Math.floor(Date.now() / 1000))
+    chapter.update(account.state, clock, Math.floor(Date.now() / 1000), dt, player)
   } else harvest()
   stack(dt)
   if (!producing()) trade()
