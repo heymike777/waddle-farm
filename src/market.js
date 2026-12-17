@@ -10,17 +10,21 @@ const approachAt = 0.62
 const walkTime = 0.84
 const exitTime = 3.25
 
-export function market(count) {
+export const orderSize = (sales) => orders[sales % orders.length]
+export const queueDelay = approachAt + walkTime
+
+export function market(count, sales = 0, received = 0) {
   const customers = Array.from({ length: count }, (_, id) => ({
     id,
     received: 0,
     servedAt: -Infinity,
   }))
-  let served = 0,
-    sent = 0,
+  let served = sales,
+    sent = received,
     completedAt = -Infinity
   const front = () => customers[served % count]
-  const order = () => orders[served % orders.length]
+  front().received = received
+  const order = () => orderSize(served)
   return {
     customers,
     front,
@@ -36,7 +40,7 @@ export function market(count) {
     },
     // Reserve in-flight carrots so the last throw can't overfill a basket.
     send(now) {
-      if (now - completedAt < approachAt + walkTime || sent >= order()) return false
+      if (now - completedAt < queueDelay || sent >= order()) return false
       sent++
       return true
     },

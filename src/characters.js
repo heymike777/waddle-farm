@@ -3,14 +3,14 @@ import { makeHero, studio } from './studio.js'
 import { disposeModel } from './toys.js'
 
 const $ = (id) => document.getElementById(id)
-export function characters(scene, renderer, stopMovement) {
+export function characters(scene, renderer, stopMovement, account) {
   let storage
   try {
-    storage = window.localStorage
+    if (account.offline) storage = window.localStorage
   } catch {
     /* Browser storage disabled. */
   }
-  const profile = wardrobe(storage)
+  const profile = wardrobe(storage, account.state?.profile)
   const dialog = $('settings'),
     gear = $('gear'),
     choices = $('choices'),
@@ -103,8 +103,16 @@ export function characters(scene, renderer, stopMovement) {
     view.face(slot === 'backpacks')
     refresh(changed)
   }
-  function finish(cost) {
-    if (!profile.apply(character, look, cost)) return
+  async function finish(cost) {
+    const chosen = character,
+      outfit = { ...look }
+    dialog.querySelector('section').inert = true
+    dialog.oncancel = (e) => e.preventDefault()
+    const saved = await account.save(chosen, outfit, cost)
+    dialog.querySelector('section').inert = false
+    dialog.oncancel = null
+    if (!saved) return
+    if (!profile.apply(chosen, outfit, cost)) return
     equip()
     dialog.close()
   }
@@ -143,12 +151,18 @@ export function characters(scene, renderer, stopMovement) {
     choices.querySelector('[aria-pressed=true]').focus({ preventScroll: true })
   }
   dialog.onclick = (e) => {
-    if (e.target === dialog || e.target.closest('[data-dismiss]')) dialog.close()
+    if (!dialog.oncancel && (e.target === dialog || e.target.closest('[data-dismiss]'))) dialog.close()
   }
   dialog.onclose = () => {
     if (!dialog.open) view.stop()
   }
   return {
+    get coins() {
+      return profile.coins
+    },
+    freeLook() {
+      return { character: profile.character, look: profile.outfit() }
+    },
     get current() {
       return current
     },

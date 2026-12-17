@@ -195,6 +195,38 @@
         <button id="back" autofocus>Back to wardrobe</button>
       </section>
     </dialog>
+    <button id="wallet" hidden aria-label="Sign in">
+      <svg
+        viewBox="0 0 32 32"
+        fill="none"
+        stroke="currentColor"
+        stroke-width="2.6"
+        stroke-linejoin="round"
+        aria-hidden="true"
+      >
+        <path fill="none" d="M25 10V5L7 8Q4 8 4 12V24Q4 27 7 27H26V10H6" />
+        <path d="M28 15H21a3.5 3.5 0 0 0 0 7h7z" fill="#ffb02c" />
+      </svg>
+    </button>
+    <dialog id="account" aria-labelledby="sign-title">
+      <div class="sign-badge" aria-hidden="true">
+        <svg viewBox="0 0 64 54">
+          <defs>
+            <linearGradient id="solana" x2="0.35" y2="1">
+              <stop stop-color="#14f195" />
+              <stop offset="1" stop-color="#9945ff" />
+            </linearGradient>
+          </defs>
+          <path fill="url(#solana)" d="M11 3h51L52 14H1Zm-10 18h51l10 11H11Zm10 18h51L52 50H1Z" />
+        </svg>
+      </div>
+      <h2 id="sign-title"></h2>
+      <p id="sign-detail"></p>
+      <div id="wallets"></div>
+      <button id="connect">Connect Wallet</button>
+      <div id="sign-status" role="status"></div>
+      <button id="wallet-back" hidden>Back to farm</button>
+    </dialog>
     <script type="module" src="/src/main.js"></script>
   </body>
 </html>

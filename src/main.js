@@ -1,3 +1,14 @@
+import { connectFarm } from './account.js'
+import {
+  capacityFor,
+  levelFor,
+  harvestRadius,
+  saleRadius,
+  harvestDelay,
+  throwDelay,
+  regrow,
+  speedLimit,
+} from './rules.js'
 import { sparkles, trails } from './sparkle.js'
 import { copy } from './en.js'
 import * as T from 'three'
@@ -10,6 +21,10 @@ import { bunny, carrot, customers } from './animals.js'
 import { market, customerSpot as rabbit, largestOrder, price } from './market.js'
 
 const $ = (id) => document.getElementById(id)
+const account = await connectFarm()
+if (!account) throw new Error('Farm server unavailable')
+const saved = account.state
+const paused = () => roster.paused || $('account').open
 const canvas = $('game'),
   scene = new T.Scene()
 canvas.setAttribute('aria-label', copy.controls)
@@ -55,7 +70,7 @@ resize()
 const world = new T.Group(),
   actors = new T.Group()
 const { time, plots } = farm(scene, world)
-const roster = characters(scene, renderer, stopMovement)
+const roster = characters(scene, renderer, stopMovement, account)
 window.addEventListener('resize', () => {
   resize()
   if (roster.paused) {
@@ -63,8 +78,8 @@ window.addEventListener('resize', () => {
     render(scene)
   }
 })
-const player = new T.Vector3(0, 0, 0.81)
-const line = market(customers.length)
+const player = new T.Vector3(saved?.position.x ?? 0, 0, saved?.position.z ?? 0.81)
+const line = market(customers.length, saved?.sales, saved?.received)
 const rabbits = line.customers.map(({ id }) => bunny(actors, id))
 const focus = new T.Vector3(0.22, 0, -1.49)
 const orderUI = $('order')
@@ -97,7 +112,7 @@ for (const [i, p] of plots.entries()) {
   p.model = carrot(actors)
   p.model.position.set(p.x, 0.554, p.z)
   p.model.rotation.set(0.16 * Math.sin(i), i * 0.54, 0.21 * Math.cos(i))
-  p.ready = 0
+  p.ready = saved ? (saved.ready[i] - account.now) / 1000 : 0
 }
 function hide(o) {
   o.position.y = -60
@@ -178,7 +193,7 @@ function inputEnd() {
   knob.removeAttribute('style')
 }
 canvas.onpointerdown = (e) => {
-  if (press || e.button !== 0) return
+  if (paused() || press || e.button !== 0) return
   unlock()
   const rect = stick.getBoundingClientRect(),
     r = rect.width / 2
@@ -245,7 +260,7 @@ const keyMap = {
   ArrowRight: [1, 0],
 }
 window.onkeydown = (e) => {
-  if (roster.paused || !keyMap[e.code]) return
+  if (paused() || !keyMap[e.code]) return
   e.preventDefault()
   target = null
   keys.add(e.code)
@@ -264,13 +279,13 @@ let clock = 0,
   speed = 0,
   face = 0.56,
   turn = 0
-let inventory = 2,
-  capacity = 4,
+let inventory = saved?.inventory ?? 2,
+  capacity = capacityFor(line.sales),
   payout = 0,
-  level = 1,
+  level = levelFor(line.sales),
   shownOrder = -1,
-  nextSale = 0,
-  nextHarvest = 0,
+  nextSale = saved ? (saved.throwAt - account.now) / 1000 : 0,
+  nextHarvest = saved ? (saved.pickAt - account.now) / 1000 : 0,
   toastEnd = 0
 const flights = new Map(),
   velocity = new T.Vector2(),
@@ -310,8 +325,8 @@ function walk(dt) {
   velocity.lerp(direction, 1 - Math.exp(-dt * 17))
   const oldX = player.x,
     oldZ = player.z
-  player.x += dt * 6.25 * velocity.x
-  player.z += dt * 6.25 * velocity.y
+  player.x += dt * speedLimit * velocity.x
+  player.z += dt * speedLimit * velocity.y
   const [sx, sz] = localXZ(counter)
   if (Math.abs(sx) < 1.88 && Math.abs(sz) < 1.04) {
     const dx = Math.sign(sx) * (1.88 - Math.abs(sx)),
@@ -345,9 +360,9 @@ function walk(dt) {
   player.y += (lift - player.y) * (1 - Math.exp(-dt * 18))
   travel
     .set(player.x - oldX, player.z - oldZ)
-    .multiplyScalar(1 / (dt * 6.25))
+    .multiplyScalar(1 / (dt * speedLimit))
     .clampLength(0, 1)
-  const moving = travel.length() * 6.25
+  const moving = travel.length() * speedLimit
   if (target && (Math.hypot(player.x - target.x, player.z - target.y) < 0.06 || moving < 0.05)) target = null
   speed += (squash(moving / 6.1) - speed) * (1 - Math.exp(-dt * 14))
   if (speed < 0.085 && !target && direction.lengthSq() < 0.001) {
@@ -379,9 +394,11 @@ function harvest() {
     const growth = squash((clock - p.ready + 0.85) * 1.25)
     p.model.scale.setScalar(Math.max(0.001, 1.225 * growth))
     p.model.rotation.z = 0.14 * Math.cos(i) + 0.053 * Math.sin(i + clock * 2)
-    if (p.ready > clock || clock < nextHarvest || distance(p) > 1.38 || inventory >= capacity) continue
-    nextHarvest = clock + 0.108
-    p.ready = clock + 4.4
+    if (p.ready > clock || clock < nextHarvest || distance(p) > harvestRadius || inventory >= capacity)
+      continue
+    account.record('pick', player, previous, i)
+    nextHarvest = clock + harvestDelay
+    p.ready = clock + regrow
     p.model.scale.setScalar(0.001)
     flights.set(inventory, { at: clock, from: p.model.position.clone() })
     inventory++
@@ -389,12 +406,15 @@ function harvest() {
     particles(p.x, 0.8, p.z, 4)
   }
 }
+$('level').textContent = level
+if (saved) $('progress').style.width = ((line.sales % 3) * 33.33 || 12) + '%'
 // The last two starter carrots fly to the backpack on first arrival.
-for (let i = 0; i < 2; i++) {
-  const p = plots[plots.length - 5 - i]
-  p.ready = 4.4
-  flights.set(inventory++, { at: 0.17 + i * 0.26, from: p.model.position.clone(), duration: 1.04 })
-}
+if (!saved)
+  for (let i = 0; i < 2; i++) {
+    const p = plots[plots.length - 5 - i]
+    p.ready = regrow
+    flights.set(inventory++, { at: 0.17 + i * 0.26, from: p.model.position.clone(), duration: 1.04 })
+  }
 const pos = new T.Vector3()
 function stack(dt) {
   const links = updateStack(
@@ -447,20 +467,31 @@ function updateCustomers() {
   pop(orderUI)
 }
 function trade() {
-  if (distance(sale) > 1.34 || !inventory || clock < nextSale || flights.size) return
+  if (payout || distance(sale) > saleRadius || !inventory || clock < nextSale || flights.size) return
   const item = delivery.find((v) => v.age >= 1)
   if (!item || !line.send(clock)) return
-  nextSale = clock + 0.146
+  account.record('give', player, previous)
+  nextSale = clock + throwDelay
   item.age = 0
   item.from.copy(load[--inventory].position)
   item.rotation.copy(load[inventory].rotation)
   hide(load[inventory])
 }
-function receive() {
+async function receive() {
   note(600 + (line.front().received + 1) * 80)
   const reward = line.land(clock)
   if (!reward) return
   payout = reward
+  if (!account.offline) {
+    $('gear').disabled = $('wallet').disabled = true
+    const confirmed = await account.settle()
+    if (confirmed === undefined) return
+    payout = confirmed - roster.coins
+    if (payout !== reward) {
+      location.reload()
+      return
+    }
+  }
   for (let i = 0; i < payout; i++) coinFx[i].age = -0.08 - i * 0.024
   note(987, 0.11)
   note(1318, 0.2, 0.31)
@@ -502,14 +533,18 @@ function effects(dt) {
       roster.earn()
       if (i % 5 === 0) pop($('cash'))
       if (i === payout - 1) {
+        $('gear').disabled = $('wallet').disabled = false
         const progress = line.sales % 3
         $('progress').style.width = (progress ? progress * 33.33 : 12) + '%'
         if (!progress) {
           $('level').textContent = ++level
           pop($('level').parentElement)
-          capacity = Math.min(load.length, capacity + 2)
+          capacity = capacityFor(line.sales)
           toast(level <= 4 ? copy.capacity(capacity) : copy.level(level))
+        } else if (line.sales === 1 && !account.offline) {
+          void account.finishTrial()
         } else toast(line.sales === 1 ? copy.harvest(line.remaining) : copy.coins(payout))
+        payout = 0
       }
     }
   }
@@ -538,7 +573,7 @@ function adjustQuality(dt) {
 function frame(now) {
   const dt = Math.max(0.001, Math.min((now - previous) / 1000, 0.066))
   previous = now
-  if (roster.paused) {
+  if (paused()) {
     requestAnimationFrame(frame)
     return
   }
@@ -558,3 +593,4 @@ function frame(now) {
   requestAnimationFrame(frame)
 }
 frame(previous)
+account.init?.(roster, stopMovement)

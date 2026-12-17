@@ -1,3 +1,5 @@
+import { bed, sale, plotAt } from './rules.js'
+export { bed, sale }
 import * as T from 'three'
 import { part, group, ball, box, cyl, ring, shade, lathe, line, PI, TAU } from './toys.js'
 
@@ -236,9 +238,7 @@ function barn(p, x, z) {
   barrel(g, 2.807, 1.841)
   barrel(g, 2.426, 2.586)
 }
-export const bed = { x: -2.122, z: -5.57, angle: 0.607 }
 export const counter = { x: 3.58, z: 3.14, angle: -0.61 }
-export const sale = { x: 1.16, z: 4.74 }
 function stall(p) {
   const g = group(p, counter.x, 0, counter.z)
   g.rotation.y = counter.angle
@@ -435,10 +435,7 @@ export function farm(scene, p) {
           0.071,
         )
       }
-      plots.push({
-        x: bed.x + Math.cos(bed.angle) * x + Math.sin(bed.angle) * z,
-        z: bed.z - Math.sin(bed.angle) * x + Math.cos(bed.angle) * z,
-      })
+      plots.push(plotAt(i * 4 + j))
     }
   }
   stall(p)

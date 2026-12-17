@@ -1,58 +1,14 @@
-import { valley } from './valley.js'
-
-// Item IDs are shared across characters. Only the equipped slots belong to a hero.
-function item(id, name, price = 0, rarity = 'Common') {
-  return { id, name, price, rarity }
-}
-const none = item('none', 'None')
-export const catalog = {
-  characters: [
-    item('duck', 'Duckling'),
-    item('bonk', 'BONK Dog'),
-    item('jupiter', 'Jupiter Cat'),
-    ...Object.entries(valley).map(([id, { name }]) => ({
-      ...item(id, name),
-      collection: 'Danger Valley Ducks',
-    })),
-  ],
-  hats: [
-    none,
-    item('straw', 'Straw Hat'),
-    item('sprout', 'Sprout Cap', 8, 'Uncommon'),
-    item('beanie', 'Snow Puff', 16, 'Rare'),
-    item('wizard', 'Stardust', 32, 'Epic'),
-    item('crown', 'Royal Gold', 64, 'Legendary'),
-  ],
-  backpacks: [
-    none,
-    item('crate', 'Farm Crate'),
-    item('exchange', 'Backpack Exchange'),
-    item('orbit', 'Orbit Pack'),
-    item('ladybug', 'Ladybug', 12, 'Uncommon'),
-    item('jet', 'Jetpack', 32, 'Epic'),
-    item('reef', 'Mini Reef', 60, 'Legendary'),
-  ],
-  glasses: [
-    none,
-    item('round', 'Bookworm'),
-    item('shades', 'Cool Blue', 12, 'Rare'),
-    item('hearts', 'Lovebug', 24, 'Epic'),
-  ],
-  effects: [
-    none,
-    item('spark', 'Starshine'),
-    item('wings', 'Butterflies', 20, 'Rare'),
-    item('rainbow', 'Rainbow', 80, 'Mythic'),
-  ],
-}
-export const slots = Object.keys(catalog).filter((key) => key !== 'characters')
+import { catalog, slots } from './catalog.js'
+export { catalog, slots }
 const key = 'pocket-harvest.wardrobe.v1'
-export function wardrobe(storage) {
-  let data
-  try {
-    data = JSON.parse(storage.getItem(key)) || { character: storage.getItem('pocket-harvest.character') }
-  } catch {
-    /* Continue without storage. */
+export function wardrobe(storage, snapshot) {
+  let data = snapshot
+  if (storage && !data) {
+    try {
+      data = JSON.parse(storage.getItem(key)) || { character: storage.getItem('pocket-harvest.character') }
+    } catch {
+      /* Continue without storage. */
+    }
   }
   const owns = (entry) => !entry.price || owned.has(entry.id)
   const owned = new Set(Array.isArray(data?.owned) ? data.owned : [])
@@ -73,6 +29,7 @@ export function wardrobe(storage) {
   let character = catalog.characters.find((entry) => entry.id === data?.character)?.id ?? 'duck'
   let coins = Number.isSafeInteger(data?.coins) && data.coins > 0 ? data.coins : 0
   function save() {
+    if (!storage) return
     try {
       storage.setItem(key, JSON.stringify({ character, coins, owned: [...owned], looks }))
     } catch {
@@ -96,6 +53,9 @@ export function wardrobe(storage) {
     },
     outfit(id = character) {
       return { ...looks[id] }
+    },
+    snapshot() {
+      return { character, coins, owned: [...owned], looks }
     },
     earn() {
       coins++
