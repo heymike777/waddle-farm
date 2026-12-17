@@ -107,6 +107,7 @@ export async function connectFarm() {
   const now = Date.now(),
     start = performance.now()
   function flush(op = 1, destination) {
+    if (op !== 1 && actions.length) flush()
     clearTimeout(timer)
     if (wallet && (actions.length || op !== 1)) {
       const batch = actions.splice(0)
@@ -126,9 +127,9 @@ export async function connectFarm() {
     }
     return saving
   }
-  function record(type, player, frame, plot) {
+  function record(type, player, frame, plot, zone) {
     if (failed || !wallet) return
-    actions.push({ type, x: player.x, z: player.z, plot, at: Math.round(now + frame - start) })
+    actions.push({ type, x: player.x, z: player.z, plot, zone, at: Math.round(now + frame - start) })
     clearTimeout(timer)
     if (local || actions.length >= 10) void flush()
     else timer = setTimeout(flush, 200)

@@ -132,6 +132,8 @@ export function district(i, field) {
   const line = market(customers.length, field?.sales, field?.received, i === 1)
   const rabbits = line.customers.map(({ id }) => bunny(actors, id, i === 1, i === 2, i === 1, i === 3))
   const platforms = i < 2 ? pads.map((p, j) => platform(actors, p, j)) : []
+  const pickup = i < 2 ? (i ? potato : carrot)(actors) : null
+  if (pickup) pickup.position.y = -60
   const helper = i < 2 ? bunny(actors, 2, i === 1) : null
   if (i < 2)
     plots.forEach((p, j) => {
@@ -141,5 +143,5 @@ export function district(i, field) {
     })
   bake(world, scene)
   const sync = bake(actors, scene, true)
-  return { scene, plots, line, chapter, rabbits, platforms, helper, sails, sync }
+  return { scene, plots, line, chapter, rabbits, platforms, helper, pickup, sails, sync }
 }

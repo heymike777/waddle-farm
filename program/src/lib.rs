@@ -89,11 +89,14 @@ struct Field {
     pick_at: i64,
     throw_at: i64,
     // Keep each 199-byte record and the v1-v3 profile offsets. Plant timers
-    // are milliseconds remaining at "at", bounded by the 6s regrowth cycle.
+    // are milliseconds remaining at the latest player or farmhand action.
     grow_ms: [u16; 20],
     bag: u8,
     mixed_sales: u32,
-    reserved: [[u8; 16]; 7],
+    hand_position: (i16, i16),
+    hand_at: i64,
+    cargo: u8,
+    reserved: [[u8; 11]; 9],
     layout: [u8; 3],
 }
 
@@ -246,7 +249,10 @@ const FIELD_TAG: [u8; 3] = *b"FD1";
 impl Field {
     fn upgrade(&mut self, timers: &[u8], hills: bool) -> ProgramResult {
         self.layout = FIELD_TAG;
-        self.reserved = [[0; 16]; 7];
+        self.hand_position = (0, 0);
+        self.hand_at = 0;
+        self.cargo = 0;
+        self.reserved = [[0; 11]; 9];
         self.bag = (self.sales / 3).min(3) as u8;
         self.mixed_sales = if hills { self.sales } else { 0 };
         for (j, bytes) in timers.chunks_exact(8).enumerate() {
@@ -276,21 +282,42 @@ impl Field {
         }
         (sold, potatoes)
     }
+    // 0..24 are player actions. Each hired hand has 20 plots and one
+    // delivery action. The field is encoded so it can work across zone changes.
     fn play(&mut self, action: Action, now: i64, hills: bool, other: u8) -> ProgramResult {
-        let potatoes = hills;
-        let order = ORDERS[self.sales as usize % ORDERS.len()];
         let Action { kind, position, at } = action;
-        // The chain bounds clock drift and total elapsed time. Millimetres and ms only.
-        check(at >= now - 20000 && at <= now + 2000 && at >= self.at)?;
-        check(near(
-            position,
-            self.position,
-            (at - self.at).min(20000) * 625 / 100 + 10,
-        ))?;
-        let elapsed = (at - self.at).min(65535) as u16;
+        let latest = self.at.max(self.hand_at);
+        check(at >= now - 20000 && at <= now + 2000 && at >= latest)?;
+        let hand = kind >= 25;
+        let kind = if hand {
+            let code = kind - 25;
+            check(self.worker && code / 21 == u8::from(hills))?;
+            check(
+                at >= self.hand_at + 260
+                    && near(
+                        position,
+                        self.hand_position,
+                        (at - self.hand_at).min(20000) * 4 + 10,
+                    ),
+            )?;
+            code % 21
+        } else {
+            check(
+                at >= self.at
+                    && near(
+                        position,
+                        self.position,
+                        (at - self.at).min(20000) * 625 / 100 + 10,
+                    ),
+            )?;
+            kind
+        };
+        let elapsed = (at - latest).min(65535) as u16;
         for timer in &mut self.grow_ms {
             *timer = timer.saturating_sub(elapsed);
         }
+        let order = ORDERS[self.sales as usize % ORDERS.len()];
+        let potatoes = hills;
         if (21..=23).contains(&kind) {
             check(self.bag == kind - 21 && near(position, (-2100, 1800), 780))?;
             let cost = [20, 40, 80][self.bag as usize];
@@ -302,9 +329,15 @@ impl Field {
         } else if kind == 24 {
             check(near(position, (1450, -2720), 780))?;
             self.hire()?;
+            self.hand_at = at;
         } else if kind == 20 {
-            check(at >= self.throw_at && self.inventory > 0 && near(position, SALE, 1341))?;
-            self.inventory -= 1;
+            check(at >= self.throw_at && near(position, SALE, 1341))?;
+            let load = if hand {
+                &mut self.cargo
+            } else {
+                &mut self.inventory
+            };
+            *load = load.checked_sub(1).ok_or(INVALID)?;
             self.received += 1;
             self.throw_at = at + 146;
             if self.received == order {
@@ -320,18 +353,27 @@ impl Field {
             let i = kind as usize;
             check(
                 i < PLOTS.len()
-                    && near(position, PLOTS[i], 1382)
-                    && self.inventory + other < 4 + 2 * self.bag
-                    && at >= self.pick_at
+                    && near(position, PLOTS[i], if hand { 620 } else { 1382 })
                     && self.grow_ms[i] == 0,
             )?;
-            self.pick_at = at + 108;
+            if hand {
+                check(self.cargo < 6)?;
+                self.cargo += 1;
+            } else {
+                check(self.inventory + other < 4 + 2 * self.bag && at >= self.pick_at)?;
+                self.inventory += 1;
+                self.pick_at = at + 108;
+            }
             self.grow_ms[i] =
                 (if potatoes { 6000 } else { 4400 }) / if self.worker { 2 } else { 1 };
-            self.inventory += 1;
         }
-        self.position = position;
-        self.at = at;
+        if hand {
+            self.hand_position = position;
+            self.hand_at = at;
+        } else {
+            self.position = position;
+            self.at = at;
+        }
         Ok(())
     }
     fn hire(&mut self) -> ProgramResult {
@@ -341,6 +383,8 @@ impl Field {
             .checked_sub(32)
             .ok_or(ProgramError::InsufficientFunds)?;
         self.worker = true;
+        self.hand_position = (-3860, -2510);
+        self.hand_at = self.at;
         Ok(())
     }
 }
@@ -495,20 +539,29 @@ fn process(program: &Pubkey, accounts: &[AccountInfo], data: &[u8]) -> ProgramRe
         state.pool(farm)?;
     }
     match op {
-        1 if state.active < 2 => {
+        1 => {
             check(!payload.is_empty() && payload.len() <= 32 * 13 && payload.len() % 13 == 0)?;
-            let other = state.fields[1 - state.active as usize].inventory;
             for bytes in payload.chunks_exact(13) {
-                state.fields[state.active as usize].play(
-                    Action::try_from_slice(bytes)?,
-                    now,
-                    state.active == 1,
-                    other,
-                )?;
+                let action = Action::try_from_slice(bytes)?;
+                let zone = if action.kind >= 25 {
+                    (action.kind - 25) / 21
+                } else {
+                    state.active
+                };
+                check(zone < 2 && (zone == 0 || state.version >= 2))?;
+                let other = state.fields[1 - zone as usize].inventory;
+                state.fields[zone as usize].play(action, now, zone == 1, other)?;
             }
         }
         2 if state.active < 2 && payload.is_empty() => {
-            state.fields[state.active as usize].hire()?
+            let f = &mut state.fields[state.active as usize];
+            f.hire()?;
+            if now > f.at {
+                for timer in &mut f.grow_ms {
+                    *timer = timer.saturating_sub((now - f.at).min(65535) as u16);
+                }
+                f.hand_at = now;
+            }
         }
         7 if payload.len() == 1 => {
             if state.version == 3 {

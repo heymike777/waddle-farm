@@ -325,6 +325,36 @@ try {
     await wait('total', coins + 27)
     await wait('mode-progress', '3 / 60')
     console.log('Walk through grass, load trough, collect and sell wool OK')
+    await page.evaluate(() => {
+      const key = 'pocket-harvest.local.v1'
+      const profile = JSON.parse(localStorage[key])
+      profile.active = 1
+      Object.assign(profile.fields[1], {
+        sales: 0,
+        inventory: 0,
+        received: 0,
+        worker: false,
+        position: { x: 0, z: 0.81 },
+      })
+      localStorage[key] = JSON.stringify(profile)
+    })
+    await page.reload()
+    await page.locator('#wallet.linked').waitFor()
+    const balance = Number(await page.locator('#total').textContent())
+    await tap('#wallet')
+    await tap('#farmhand')
+    await wait('total', balance - 32)
+    await page.waitForFunction(
+      () => JSON.parse(localStorage['pocket-harvest.local.v1']).fields[1].hand?.cargo === 4,
+    )
+    await wait('total', balance - 32 + 24)
+    await tap('#east')
+    await wait('total', balance - 32 + 24 + 12)
+    const result = await page.evaluate(() => JSON.parse(localStorage['pocket-harvest.local.v1']))
+    assert.equal(result.active, 0)
+    assert.equal(result.fields[1].inventory, 0)
+    assert.equal(result.fields[1].sales, 2)
+    console.log('Potato farmhand hires, harvests and pays for orders across zones OK')
     assert.equal(approvals, 0)
     assert.deepEqual(calls, [])
     page.off('request', track)
@@ -538,6 +568,8 @@ try {
   await tap('#wallet-back')
   await page.locator('#account').waitFor({ state: 'hidden' })
   console.log('Farmhand price, hire, persistence and close controls OK')
+  // Start the independent production fixtures without an automated garden.
+  farm[87] = 0
   farm.writeUInt32LE(20, 280)
   farm[477] = 1
   await page.reload()

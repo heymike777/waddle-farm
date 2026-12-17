@@ -202,12 +202,12 @@ export function production({ account, player, walk, stop, changed }) {
   // contact against the confirmed bag so a fast walk never collects the same goods twice.
   const path = []
   let saleAt = 0
-  function checkGround() {
+  function checkGround(settlingHand) {
     const at = Date.now()
     const last = path.at(-1)
     if (!last || Math.hypot(last.x - player.x, last.z - player.z) > 0.18)
       path.push({ x: player.x, z: player.z, at })
-    if (busy) return
+    if (busy || settlingHand) return
     while (path.length) {
       const p = path.shift()
       if (at - p.at > 15000) continue
@@ -280,13 +280,18 @@ export function production({ account, player, walk, stop, changed }) {
       else start(job)
       return true
     },
-    tick() {
+    syncBalance() {
+      s = account.state
+      draw()
+    },
+    tick(settlingHand) {
       const t = seconds()
       if (t !== last) {
         last = t
         draw()
       }
-      if (pen) return checkGround()
+      if (pen) return checkGround(settlingHand)
+      if (settlingHand) return
       if (going) {
         const [x, z] = stops[going.loc]
         if (Math.hypot(player.x - x, player.z - z) < 0.32) void submit(going)

@@ -124,3 +124,28 @@ test('FD1 fields restore shared bag, legacy sale cutoff and relative regrowth wi
   assert.equal(s.mixedSales, 10)
   assert.equal(encodeActions([{ type: 'pad', plot: 2, x: -2.1, z: 1.8, at: 123456 }])[0], 23)
 })
+
+test('farmhand snapshots keep the player clock and encode a specific garden', () => {
+  const { wallet } = sessionSigner()
+  const row = Buffer.alloc(486)
+  row[0] = 2
+  row.set(bs58.decode(wallet), 1)
+  row.write('FD1', 472)
+  row.writeBigInt64LE(123456n, 291)
+  row.writeInt16LE(-2300, 360)
+  row.writeInt16LE(-4600, 362)
+  row.writeBigInt64LE(124456n, 364)
+  row[372] = 3
+  row.writeUInt16LE(3000, 315)
+  const field = decodeFarm(row, wallet).fields[1]
+  assert.deepEqual(field.hand, { x: -2.3, z: -4.6, at: 124456, cargo: 3 })
+  assert.equal(field.position.at, 123456)
+  assert.equal(field.ready[0], 127456)
+  for (const [zone, plot, expected] of [
+    [0, 0, 25],
+    [0, 20, 45],
+    [1, 0, 46],
+    [1, 20, 66],
+  ])
+    assert.equal(encodeActions([{ type: 'hand', zone, plot, ...field.hand }])[0], expected)
+})

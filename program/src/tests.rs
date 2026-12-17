@@ -174,3 +174,79 @@ fn pooled_coins_move_without_duplication() {
         );
     }
 }
+
+#[test]
+fn farmhand_shares_harvest_and_queue_but_not_player_inventory() {
+    let mut field = Field {
+        coins: 32,
+        inventory: 1,
+        received: 2,
+        position: SALE,
+        ..Field::default()
+    };
+    let worker = |kind: u8, at| Action {
+        kind: 46 + kind,
+        at,
+        position: if kind == 20 {
+            SALE
+        } else {
+            PLOTS[kind as usize]
+        },
+    };
+    assert!(field.play(worker(3, 2000), 2000, true, 0).is_err());
+    field.hire().unwrap();
+    assert!(field.play(worker(3, 2000), 2000, false, 0).is_err());
+    assert!(field.play(worker(20, 2000), 2000, true, 0).is_err());
+    field.play(worker(3, 2000), 2000, true, 0).unwrap();
+    assert_eq!(
+        (field.inventory, field.cargo, field.position, field.at),
+        (1, 1, SALE, 0)
+    );
+    assert!(field.play(action(3, 2000), 2000, true, 0).is_err());
+    assert!(field.play(worker(20, 2300), 2300, true, 0).is_err());
+    field.play(action(20, 2400), 2400, true, 0).unwrap();
+    assert_eq!((field.coins, field.received, field.cargo), (0, 3, 1));
+    field.play(worker(20, 5000), 5000, true, 0).unwrap();
+    assert_eq!(
+        (
+            field.coins,
+            field.sales,
+            field.received,
+            field.inventory,
+            field.cargo
+        ),
+        (24, 1, 0, 0, 0)
+    );
+    assert!(field.play(worker(20, 7000), 7000, true, 0).is_err());
+    assert_eq!(field.coins, 24);
+}
+
+#[test]
+fn helper_cargo_and_field_clock_survive_save() {
+    let mut farm = Farm {
+        version: 3,
+        ..Farm::default()
+    };
+    let f = &mut farm.fields[0];
+    f.layout = FIELD_TAG;
+    f.worker = true;
+    f.play(
+        Action {
+            kind: 25,
+            at: 4000,
+            position: PLOTS[0],
+        },
+        4000,
+        false,
+        0,
+    )
+    .unwrap();
+    let mut bytes = borsh::to_vec(&farm).unwrap();
+    bytes.resize(chapter::LENGTH, 0);
+    let restored = Farm::decode(&bytes).unwrap();
+    let f = &restored.fields[0];
+    assert_eq!(
+        (f.hand_at, f.hand_position, f.cargo, f.grow_ms[0]),
+        (4000, PLOTS[0], 1, 2200)
+    );
+}

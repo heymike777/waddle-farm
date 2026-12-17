@@ -138,7 +138,16 @@ export function decodeFarm(data, wallet) {
   function field(i) {
     const offset = i * 199
     const compact = data[offset + 273] === 70 && data[offset + 274] === 68 && data[offset + 275] === 49
+    const handAt = compact ? time(offset + 165) : 0
     return {
+      hand: handAt
+        ? {
+            x: view.getInt16(offset + 161, true) / 1000,
+            z: view.getInt16(offset + 163, true) / 1000,
+            at: handAt,
+            cargo: data[offset + 173],
+          }
+        : undefined,
       coins: view.getUint32(offset + 77, true),
       sales: view.getUint32(offset + 81, true),
       received: data[offset + 85],
@@ -154,7 +163,9 @@ export function decodeFarm(data, wallet) {
       bag: compact ? data[offset + 156] : undefined,
       mixedSales: compact ? view.getUint32(offset + 157, true) : undefined,
       ready: Array.from({ length: 20 }, (_, j) =>
-        compact ? time(offset + 92) + view.getUint16(offset + 116 + j * 2, true) : time(offset + 116 + j * 8),
+        compact
+          ? Math.max(time(offset + 92), handAt) + view.getUint16(offset + 116 + j * 2, true)
+          : time(offset + 116 + j * 8),
       ),
     }
   }
@@ -176,9 +187,10 @@ export function decodeFarm(data, wallet) {
 export function encodeActions(actions) {
   const data = new Uint8Array(actions.length * 13)
   const view = new DataView(data.buffer)
-  actions.forEach(({ type, plot, x, z, at }, n) => {
+  actions.forEach(({ type, plot, x, z, at, zone }, n) => {
     const i = n * 13
-    data[i] = type === 'give' ? 20 : type === 'pad' ? 21 + plot : plot
+    data[i] =
+      type === 'hand' ? 25 + zone * 21 + plot : type === 'give' ? 20 : type === 'pad' ? 21 + plot : plot
     view.setInt16(i + 1, Math.round(x * 1000), true)
     view.setInt16(i + 3, Math.round(z * 1000), true)
     view.setBigInt64(i + 5, BigInt(at), true)

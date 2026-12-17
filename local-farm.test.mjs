@@ -1,3 +1,4 @@
+import { farmhand, handAction, stepHand } from './src/farmhand.js'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { localFarm } from './src/local-farm.js'
@@ -183,4 +184,51 @@ test('one estate preserves mixed cargo and pays only the matching line, with loc
   assert.equal(s.sales, 1)
   assert.equal(s.fields[0].received, 2)
   assert.deepEqual(localFarm(db).state, s)
+})
+
+test('a hired potato hand walks to ripe plants and finishes a shared order from another zone', () => {
+  const db = storage(),
+    key = 'pocket-harvest.local.v1'
+  localFarm(db)
+  const profile = JSON.parse(db.getItem(key))
+  profile.active = 1
+  Object.assign(profile.fields[0], { inventory: 0, sales: 20 })
+  Object.assign(profile.fields[1], { inventory: 2, coins: 32 })
+  db.setItem(key, JSON.stringify(profile))
+  const game = localFarm(db)
+  let s = game.state,
+    at = Date.now()
+  const act = (action) => {
+    s = game.update(s.rev, 1, [action])
+  }
+  const hand = { type: 'hand', zone: 1 }
+  assert.throws(() => act({ ...hand, plot: 2, ...plotAt(2), at }))
+  s = game.update(s.rev, 2)
+  act({ type: 'give', ...sale, at: (at += 200) })
+  const h = farmhand(s)
+  const player = s.position
+  let picks = 0
+  for (let n = 0; n < 600 && !s.coins; n++) {
+    at += 25
+    const f = s.fields[1]
+    const plot = stepHand(h, 0.025, orderSize(f.sales) - f.received, (j) => f.ready[j] <= at)
+    if (plot === undefined) continue
+    const action = { ...hand, plot, x: h.x, z: h.z, at }
+    act(action)
+    handAction(h, plot)
+    if (plot !== 20) {
+      picks++
+      assert.throws(() => act({ ...action, at: at + 300 }), /Unavailable crop/)
+      assert.equal(localFarm(db).state.fields[1].hand.cargo, picks)
+      if (picks === 2) s = game.update(s.rev, 7, 0)
+    }
+  }
+  assert.equal(picks, 3)
+  assert.equal(s.active, 0)
+  assert.equal(s.coins, 24)
+  assert.equal(s.fields[1].sales, 1)
+  assert.equal(s.fields[1].inventory, 1)
+  assert.equal(s.fields[1].hand.cargo, 0)
+  assert.deepEqual(s.fields[1].position, player)
+  assert.throws(() => act({ ...hand, plot: 20, ...sale, at: at + 2000 }), /Unavailable delivery/)
 })

@@ -1,3 +1,4 @@
+import { farmhand, handAction, stepHand } from './farmhand.js'
 import { feeder, basket, eggsDue, eggOrder } from './coop.js'
 import { district } from './district.js'
 import { pads, padPrice, unlocked, span } from './estate.js'
@@ -26,7 +27,7 @@ import { farm, bed, counter, sale, shore, terrain } from './farm.js'
 import { characters } from './characters.js'
 import { carrotStack } from './cargo.js'
 import { bunny, carrot, potato, customers } from './animals.js'
-import { market, customerSpot as rabbit, largestOrder, potatoPrice } from './market.js'
+import { orderSize, market, customerSpot as rabbit, largestOrder, potatoPrice } from './market.js'
 
 const $ = (id) => document.getElementById(id)
 const account = await connectFarm()
@@ -251,7 +252,16 @@ function enableControls(enabled) {
     $(id).disabled = !enabled
 }
 async function travelTo(next, crossing = false) {
-  if (movingZone || purchasing || work?.busy || payout || !unlocked(account.state, next) || next === stage)
+  if (
+    movingZone ||
+    settlingHand ||
+    delivery.some((f) => f.age < 1) ||
+    purchasing ||
+    work?.busy ||
+    payout ||
+    !unlocked(account.state, next) ||
+    next === stage
+  )
     return
   movingZone = true
   enableControls(false)
@@ -377,7 +387,7 @@ async function purchase(j) {
   roster.syncCoins()
   updateLevel()
   const bonus = gameModes.sold(line.sales)
-  toast(bonus || (j ? 'Farmhand hired · 2× growth' : copy.capacity(capacity, true)))
+  toast(bonus || (j ? 'Farmhand hired · Harvesting & selling!' : copy.capacity(capacity, true)))
   particles(pads[j].x, 1, pads[j].z, 18)
   note(784, 0)
   note(1046, 0.11)
@@ -391,7 +401,7 @@ function updatePads(dt) {
     hold = 0
     latched = near
   }
-  if (near < 0 || purchasing || hold >= 1 || payout || delivery.some((f) => f.age < 1)) return
+  if (near < 0 || settlingHand || purchasing || hold >= 1 || payout || delivery.some((f) => f.age < 1)) return
   const cost = padPrice(account.state, near)
   if (!cost) return
   if (roster.coins < cost) {
@@ -412,6 +422,94 @@ function updatePads(dt) {
     }
   if (hold >= 1) void purchase(near)
 }
+const hands = []
+let settlingHand = false
+function updateHands(dt) {
+  if (gameModes.active || movingZone || purchasing) return
+  for (let i = 0; i < 2; i++) {
+    const s = account.state.fields[i]
+    if (!s?.worker) continue
+    const h = (hands[i] ??= farmhand(s))
+    const here = stage === i
+    const due = here ? line.remaining : orderSize(s.sales) - s.received
+    const now = Date.now()
+    const plot = stepHand(h, dt, due, (j) => (here ? plots[j].ready <= clock : s.ready[j] <= now))
+    if (plot === undefined) continue
+    if (!here) {
+      if (
+        plot === 20 &&
+        (now < s.throwAt ||
+          (due === 1 && (settlingHand || payout || work?.busy || delivery.some((f) => f.age < 1))))
+      )
+        continue
+      void tendNeighbour(i, h, plot, plot === 20 && due === 1)
+    } else if (plot === 20) {
+      trade(h)
+    } else {
+      const p = plots[plot]
+      p.ready = clock + (i ? 3 : regrow / 2)
+      p.model.scale.setScalar(0.001)
+      particles(p.x, 0.92, p.z, 4)
+      account.record('hand', h, previous, plot, i)
+      handAction(h, plot)
+    }
+  }
+}
+
+// A distant garden has no live player or flight queue. Use the confirmed
+// field for its next target and serialize the final payment with local sales.
+async function tendNeighbour(i, h, plot, complete) {
+  h.busy = true
+  if (complete) {
+    settlingHand = true
+    enableControls(false)
+  }
+  const before = account.state.coins
+  account.record('hand', h, previous, plot, i)
+  handAction(h, plot)
+  const coins = await account.settle()
+  h.busy = false
+  if (coins === undefined) return
+  const queue = zones.get(i)?.line
+  if (queue && plot === 20) {
+    if (complete) queue.advance(clock)
+    queue.front().received = account.state.fields[i].received
+  }
+  if (complete) {
+    settlingHand = false
+    enableControls(true)
+    roster.syncCoins()
+    work?.syncBalance()
+    updateLevel()
+    pop($('cash'))
+    toast('Farmhand +' + (coins - before) + ' coins')
+  }
+}
+
+function drawHand(zone, h, i) {
+  const { helper, pickup } = zone
+  helper.base.scale.setScalar(h ? 0.82 : 0.001)
+  hide(pickup)
+  if (!h) return
+  const picking = h.pick >= 0 && h.pick < 20 && h.wait > 0.06
+  const t = squash((0.32 - h.wait) / 0.26)
+  helper.animate(
+    clock,
+    { ...h, received: h.cargo - Number(picking), happy: picking ? 0.38 * Math.sin(t * PI) : 0 },
+    i === 1,
+  )
+  helper.head.rotation.y = 0
+  helper.base.position.y = bedHeight(h)
+  if (picking) {
+    const from = zone.plots[h.pick]
+    const end = zone.scene.worldToLocal(helper.landing.getWorldPosition(pos))
+    pickup.position.set(from.x, 0.67, from.z).lerp(end, t)
+    pickup.position.y += 0.76 * Math.sin(t * PI)
+    pickup.rotation.z = t * 1.6
+    pickup.scale.setScalar(1.2 - 0.66 * t)
+  }
+}
+
 function updateEstate(dt) {
   const practiceMode = gameModes.active
   const state = account.state
@@ -441,20 +539,7 @@ function updateEstate(dt) {
         z.rabbits[c.id].animate(clock, z.line.pose(c, clock), i === 1 || i === 2 || i === 3)
     }
     if (z.helper) {
-      z.helper.base.scale.setScalar(s.worker ? 0.79 : 0.001)
-      if (s.worker)
-        z.helper.animate(
-          clock,
-          {
-            x: -3.86 + 1.12 * Math.sin(clock * 0.92),
-            z: -2.51,
-            angle: Math.cos(clock * 0.92) * 1.3,
-            hop: Math.abs(Math.sin(clock * 5)),
-            happy: 0,
-            received: 2,
-          },
-          i === 1,
-        )
+      drawHand(z, hands[i], i)
       z.platforms.forEach(({ g, item }, j) => {
         g.scale.setScalar(padPrice(s, j) ? 1 : 0.001)
         item.position.y = 0.57 + 0.062 * Math.sin(clock * 3 + j)
@@ -649,12 +734,16 @@ function toast(msg) {
 function distance(obj) {
   return Math.hypot(player.x - obj.x, player.z - obj.z)
 }
-function localXZ(obj) {
-  const x = player.x - obj.x,
-    z = player.z - obj.z
+function localXZ(obj, point = player) {
+  const x = point.x - obj.x,
+    z = point.z - obj.z
   const c = Math.cos(obj.angle),
     s = Math.sin(obj.angle)
   return [x * c - z * s, x * s + z * c]
+}
+function bedHeight(point) {
+  const [px, pz] = localXZ(bed, point)
+  return 0.543 * squash((2.61 - Math.abs(px)) * 2.4) * squash((2.23 - Math.abs(pz)) * 2.4)
 }
 function walk(dt) {
   const hero = roster.current
@@ -721,8 +810,7 @@ function walk(dt) {
     const clearance = Math.max(0, -player.z - 1.42) + Math.max(0, player.z - 3.1)
     player.x = Math.min(player.x, 1.31 + clearance * 0.72)
   }
-  const [px, pz] = localXZ(bed)
-  const lift = 0.543 * squash((2.61 - Math.abs(px)) * 2.4) * squash((2.23 - Math.abs(pz)) * 2.4)
+  const lift = bedHeight(player)
   player.y += (lift - player.y) * (1 - Math.exp(-dt * 18))
   travel
     .set(player.x - oldX, player.z - oldZ)
@@ -978,23 +1066,32 @@ function updateCustomers() {
   orderUI.setAttribute('aria-label', copy.order(remaining, line.potatoes))
   pop(orderUI)
 }
-function trade() {
-  if (purchasing || payout || distance(sale) > saleRadius || !inventory || clock < nextSale || flights.size)
-    return
+function trade(hand) {
+  if (movingZone || settlingHand || purchasing || payout || clock < nextSale) return
+  if (!hand && (distance(sale) > saleRadius || !inventory || flights.size)) return
   const item = delivery.find((v) => v.age >= 1)
   if (!item || !line.send(clock)) return
   if (!gameModes.active) {
-    account.record('give', player, previous)
+    if (hand) account.record('hand', hand, previous, 20, stage)
+    else account.record('give', player, previous)
     $('mode-button').disabled = true
   }
   nextSale = clock + throwDelay
   showCrop(item.model, line.potatoes)
   item.age = 0
+  item.byHand = !!hand
+  if (hand) {
+    zones.get(stage).helper.landing.getWorldPosition(item.from)
+    item.rotation.set(0, 0, 0)
+    handAction(hand, 20)
+    return
+  }
   item.from.copy(load[--inventory].position)
   item.rotation.copy(load[inventory].rotation)
   hide(load[inventory])
 }
-async function receive() {
+let helperReward = false
+async function receive(byHand) {
   note(600 + (line.front().received + 1) * 80)
   const reward = line.land(clock)
   if (!reward) {
@@ -1008,6 +1105,7 @@ async function receive() {
     particles(rabbit.x, 1.18, rabbit.z, 11)
     return
   }
+  helperReward = byHand
   payout = reward
   if (!account.offline) {
     $('gear').disabled = $('wallet').disabled = true
@@ -1037,7 +1135,7 @@ function effects(dt) {
     o.scale.setScalar(1.384 - 0.744 * f.age)
     if (f.age >= 1) {
       hide(o)
-      receive()
+      receive(f.byHand)
     }
   }
   for (const [i, f] of coinFx.entries()) {
@@ -1067,7 +1165,8 @@ function effects(dt) {
         if (level > beforeLevel) {
           pop($('level').parentElement)
           toast(!saved && level <= 4 ? copy.capacity(capacity, line.hills) : copy.level(level))
-        } else if (line.sales === 1 && !account.offline && !account.wallet) {
+        } else if (helperReward) toast('Farmhand +' + payout + ' coins')
+        else if (line.sales === 1 && !account.offline && !account.wallet) {
           void account.finishTrial()
         } else
           toast(
@@ -1118,11 +1217,12 @@ function frame(now) {
   adjustQuality(dt)
   walk(dt)
   if (producing()) {
-    work.tick()
+    work.tick(settlingHand)
     chapter.update(account.state, clock, Math.floor(Date.now() / 1000))
   } else harvest()
   stack(dt)
   if (!producing()) trade()
+  if (saved) updateHands(dt)
   effects(dt)
   updateCustomers()
   if (saved) updateEstate(dt)

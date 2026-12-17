@@ -1,3 +1,4 @@
+import { home } from './farmhand.js'
 import { joinEstate, padPrice, pads } from './estate.js'
 // Browser-only test wallet. Its identifier, inventory and saves are never sent
 // to Solana. Reuse the game's order and production previews for local play.
@@ -5,8 +6,8 @@ import { penVisit } from './coop.js'
 import { readStage, stageSize } from './chain.js'
 import { farms, jobsFor, orderFor, stageProgress, upgrades, crewReady, prime } from './chapter.js'
 import { adventure } from './progression.js'
-import { price, potatoPrice, orderSize, queueDelay } from './market.js'
-import { regrow, harvestDelay, throwDelay } from './rules.js'
+import { largestOrder, price, potatoPrice, orderSize, queueDelay } from './market.js'
+import { plotAt, sale, saleRadius, regrow, harvestDelay, throwDelay } from './rules.js'
 
 const saveKey = 'pocket-harvest.local.v1'
 const prices = [2, 4, 8, 9, 10, 12, 24, 36, 40, 74, 6, 14]
@@ -47,7 +48,22 @@ function snapshot(profile) {
 
 function play(s, i, { type, x, z, plot, at }, other) {
   const potatoes = i === 1
-  s.position = { x, z, at }
+  const hand = type === 'hand'
+  if (hand) {
+    const last = s.hand ?? home
+    const target = plot === 20 ? sale : plotAt(plot)
+    if (
+      !s.worker ||
+      !Number.isInteger(plot) ||
+      plot < 0 ||
+      plot > 20 ||
+      Math.hypot(x - target.x, z - target.z) > (plot === 20 ? saleRadius : 0.62) ||
+      (last.at && (at - last.at < 260 || Math.hypot(x - last.x, z - last.z) > (at - last.at) * 0.004 + 0.01))
+    )
+      throw Error('Invalid farmhand visit')
+    s.hand = { x, z, at, cargo: last.cargo }
+    type = plot === 20 ? 'give' : 'pick'
+  } else s.position = { x, z, at }
   if (type === 'pad') {
     const id = Number(plot === 3)
     const p = pads[id]
@@ -55,17 +71,25 @@ function play(s, i, { type, x, z, plot, at }, other) {
     if (!cost || (!id && plot !== s.bag) || Math.hypot(x - p.x, z - p.z) > 0.78 || s.coins < cost)
       throw Error('Unavailable pad')
     s.coins -= cost
-    if (id) s.worker = true
-    else s.bag++
+    if (id) {
+      s.worker = true
+      s.hand = { ...home, at }
+    } else s.bag++
   } else if (type === 'pick') {
-    if (s.inventory + other >= 4 + s.bag * 2 || !Number.isInteger(plot) || plot < 0 || plot >= 20)
+    if (hand) {
+      if (s.hand.cargo >= largestOrder || s.ready[plot] > at) throw Error('Unavailable crop')
+      s.hand.cargo++
+    } else if (s.inventory + other >= 4 + s.bag * 2 || !Number.isInteger(plot) || plot < 0 || plot >= 20)
       throw Error('Bag full or invalid crop')
-    s.inventory++
+    else s.inventory++
     s.ready[plot] = at + (potatoes ? 6000 : regrow * 1000) / (s.worker ? 2 : 1)
-    s.pickAt = at + harvestDelay * 1000
+    if (!hand) s.pickAt = at + harvestDelay * 1000
   } else {
-    if (type !== 'give' || !s.inventory) throw Error('No matching crop')
-    s.inventory--
+    if (hand) {
+      if (!s.hand.cargo || s.throwAt > at) throw Error('Unavailable delivery')
+      s.hand.cargo--
+    } else if (type !== 'give' || !s.inventory) throw Error('No matching crop')
+    else s.inventory--
     s.throwAt = at + throwDelay * 1000
     if (++s.received === orderSize(s.sales)) {
       s.coins += s.received * (potatoes ? potatoPrice : price)
@@ -210,11 +234,16 @@ export function localFarm(storage) {
       joinEstate(current.fields, current.active)
       const i = current.active,
         s = current.fields[i]
-      if (op === 1 && i < 2) {
-        for (const action of payload) play(s, i, action, current.fields[1 - i].inventory)
+      if (op === 1) {
+        for (const action of payload) {
+          const zone = action.type === 'hand' ? action.zone : i
+          if (zone !== 0 && zone !== 1) throw Error('Invalid garden')
+          play(current.fields[zone], zone, action, current.fields[1 - zone].inventory)
+        }
       } else if (op === 2 && i < 2 && !s.worker && s.coins >= 32) {
         s.coins -= 32
         s.worker = true
+        s.hand = { ...home, at: Date.now() }
       } else if (
         op === 7 &&
         Number.isInteger(payload) &&
