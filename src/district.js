@@ -1,3 +1,4 @@
+import { beaver, workCap } from './beaver.js'
 import * as T from 'three'
 import { barn, windmill, fence, tree, flower, garden, stall, counter, shore, lily, clump } from './farm.js'
 import { group, bake, ball, box, cyl, ring, shade, PI } from './toys.js'
@@ -15,9 +16,9 @@ function platform(parent, point, id) {
   ring(g, 0xfffbde, 0, 0.22, 0, 0.71, 0.027)
   const item = group(g, 0, 0.41, -0.09)
   if (id) {
-    cyl(item, 0xf7a027, 0, 0, 0, 0.48, 0.083)
-    cyl(item, 0xffc64a, 0, 0.15, 0, 0.32, 0.28, 0.83)
-    ring(item, 0xd35829, 0, 0.083, 0, 0.31, 0.04)
+    const cap = workCap(item)
+    cap.scale.setScalar(1.12)
+    cap.rotation.x = -0.24
   } else {
     ring(item, 0x723619, 0, 0.51, 0, 0.144, 0.039).rotation.x = 0
     box(item, 0x713421, 0, 0.18, 0, 0.79, 0.8, 0.45, 0.18)
@@ -134,7 +135,7 @@ export function district(i, field) {
   const platforms = i < 2 ? pads.map((p, j) => platform(actors, p, j)) : []
   const pickup = i < 2 ? (i ? potato : carrot)(actors) : null
   if (pickup) pickup.position.y = -60
-  const helper = i < 2 ? bunny(actors, 2, i === 1) : null
+  const helper = i < 2 ? beaver(actors, i, i === 1) : null
   if (i < 2)
     plots.forEach((p, j) => {
       p.model = (i ? potato : carrot)(actors)

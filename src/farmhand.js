@@ -7,14 +7,14 @@ const lane = { x: -1.35, z: 0.84 }
 const stall = { x: sale.x - 0.76, z: sale.z - 0.08 }
 export const home = { x: -3.86, z: -2.51, cargo: 0 }
 export function farmhand(field) {
-  return { ...(field.hand ?? home), angle: 0, hop: 0, phase: 0, wait: 0.35, selling: false, pick: -1 }
+  return { ...(field.hand ?? home), angle: 0, walk: 0, phase: 0, wait: 0.35, selling: false, pick: -1 }
 }
 
 // Walk up to the nearest ripe plant, then commit to the trip to the stall.
 // The player can take a target or finish the order while the hand is walking.
 export function stepHand(h, dt, due, ripe) {
   h.wait = Math.max(0, h.wait - dt)
-  h.hop = 0
+  h.walk = 0
   if (h.wait || h.busy) return
   const distance = (p) => Math.hypot(p.x - h.x, p.z - h.z)
   if (!h.cargo) h.selling = false
@@ -46,8 +46,8 @@ export function stepHand(h, dt, due, ripe) {
     const stride = Math.min(left, dt * 3.35)
     h.x += ((target.x - h.x) * stride) / d
     h.z += ((target.z - h.z) * stride) / d
-    h.phase += stride * 3.6
-    h.hop = Math.abs(Math.sin(h.phase))
+    h.phase += stride * 4.5
+    h.walk = crossing ? 1 : Math.min(1, left / 0.32)
     return
   }
   return h.selling ? 20 : plot

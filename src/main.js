@@ -486,19 +486,19 @@ async function tendNeighbour(i, h, plot, complete) {
   }
 }
 
-function drawHand(zone, h, i) {
+function drawHand(zone, h) {
   const { helper, pickup } = zone
-  helper.base.scale.setScalar(h ? 0.82 : 0.001)
+  helper.base.scale.setScalar(h ? 0.94 : 0.001)
   hide(pickup)
   if (!h) return
   const picking = h.pick >= 0 && h.pick < 20 && h.wait > 0.06
   const t = squash((0.32 - h.wait) / 0.26)
-  helper.animate(
-    clock,
-    { ...h, received: h.cargo - Number(picking), happy: picking ? 0.38 * Math.sin(t * PI) : 0 },
-    i === 1,
-  )
-  helper.head.rotation.y = 0
+  helper.animate(clock, {
+    ...h,
+    received: h.cargo - Number(picking),
+    pickup: picking ? Math.sin(t * PI) : 0,
+    throwing: h.pick === 20 ? Math.sin(t * PI) : 0,
+  })
   helper.base.position.y = bedHeight(h)
   if (picking) {
     const from = zone.plots[h.pick]
@@ -539,7 +539,7 @@ function updateEstate(dt) {
         z.rabbits[c.id].animate(clock, z.line.pose(c, clock), i === 1 || i === 2 || i === 3)
     }
     if (z.helper) {
-      drawHand(z, hands[i], i)
+      drawHand(z, hands[i])
       z.platforms.forEach(({ g, item }, j) => {
         g.scale.setScalar(padPrice(s, j) ? 1 : 0.001)
         item.position.y = 0.57 + 0.062 * Math.sin(clock * 3 + j)

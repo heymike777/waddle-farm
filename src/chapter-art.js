@@ -1,3 +1,4 @@
+import { beaver } from './beaver.js'
 import { group, ball, cyl, ring, box, shade, PI, TAU } from './toys.js'
 import { penScene } from './coop-art.js'
 import { carrot, bunny } from './animals.js'
@@ -277,7 +278,7 @@ export function landscape(root, i, plots) {
   if (i === 8) {
     here(tractor(g), -3.32, 3.8, 0.89).rotation.y = 1
     for (let j = 0; j < 5; j++) {
-      const worker = bunny(g, j)
+      const worker = beaver(g, j)
       worker.base.scale.setScalar(0.53)
       tick.push((s, t) => {
         const busy = s.flags & (1 << j),
@@ -286,8 +287,8 @@ export function landscape(root, i, plots) {
           x: -1.84 + j * 0.62,
           z: s.upgrades[j] ? -1 + Math.sin(phase) * (busy ? 3.5 : 0) : -65,
           angle: Math.cos(phase) > 0 ? 0 : PI,
-          hop: busy ? Math.abs(Math.sin(t * 6)) : 0,
-          happy: 0,
+          walk: busy ? Math.abs(Math.cos(phase)) : 0,
+          phase: 3.5 * Math.sin(phase) * Math.sign(Math.cos(phase)) * 4.5,
           received: busy ? 2 : 0,
         })
       })

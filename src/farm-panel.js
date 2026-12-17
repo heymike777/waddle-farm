@@ -1,5 +1,4 @@
-import { accessory } from './accessories.js'
-import { bunny } from './animals.js'
+import { beaver } from './beaver.js'
 import { barn, fence, flower, tree, windmill } from './farm.js'
 import { ball, group } from './toys.js'
 
@@ -49,15 +48,11 @@ export function farmPanelArt(roster, stage) {
     stage < 2 &&
     roster.landscape(
       (root) => {
-        const helper = bunny(root, 0, autumn)
-        helper.animate(0.34, { x: 0, z: 0, angle: 0.22, hop: 0, happy: 0, received: 5 }, autumn)
-        helper.head.rotation.x = -0.23
-        const hat = group(helper.head, 0, 0.26, 0)
-        hat.rotation.z = -0.09
-        hat.scale.setScalar(0.92)
-        accessory(hat, 'straw')
+        const helper = beaver(root, stage, autumn)
+        helper.animate(0.34, { x: 0, z: 0, angle: 0.32, received: 5 })
+        helper.head.rotation.x = -0.26
       },
-      { size: 288, span: 1.79, center: 0.96, tilt: 0.31, aspect: 1.25 },
+      { size: 288, span: 1.73, center: 0.88, tilt: 0.31, aspect: 1.25 },
     )
   return { panorama, portrait }
 }

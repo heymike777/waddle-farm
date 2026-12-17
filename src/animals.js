@@ -38,7 +38,7 @@ function accessory(head, hat, color) {
   }
 }
 const sides = [-1, 1]
-function eyes(head, x, y, z, size) {
+export function eyes(head, x, y, z, size) {
   const all = []
   for (const s of sides) {
     const eye = group(head, s * x, y, z)
@@ -49,7 +49,7 @@ function eyes(head, x, y, z, size) {
   }
   return all
 }
-function blink(all, t) {
+export function blink(all, t) {
   const a = 1 - 0.95 * Math.pow(Math.max(0, Math.cos(2.07 * t)), 450)
   for (const eye of all) eye.scale.y = a
 }
@@ -113,6 +113,31 @@ export function bunny(p, id, hills = false, eggs = false, mole = false, wool = f
   ball(head, 0xff867d, 0, -0.196, 0.477, 0.081, 0.066, 0.049)
   ring(body, scarf, 0, 0.762, 0, 0.311, 0.117)
   box(body, scarf, 0.261, 0.606, 0.325, 0.169, 0.324, 0.066).rotation.z = 0.42
+  const { basket, landing, fill } = harvestBasket(body, trim, hills, eggs, wool)
+  return {
+    base,
+    head,
+    landing,
+    animate(time, { x, z, angle, hop, happy, received }, potatoes) {
+      const t = time + id * 1.72
+      blink(eye, t + 0.31)
+      base.position.set(x, 0, z)
+      base.rotation.y = angle + 0.085 * Math.sin(t * 1.4)
+      body.position.y = 0.018 * Math.sin(t * 3) + 0.305 * happy + hop * 0.21
+      body.rotation.x = 0.105 * hop
+      const twitch = Math.max(0, Math.sin(2.1 * t)) ** 4
+      tail.position.x = (0.052 * twitch + 0.104 * happy + 0.04 * hop) * Math.sin(18 * t)
+      tail.position.y = 0.348 + 0.055 * hop + 0.074 * happy + 0.019 * twitch
+      basket.rotation.x = -0.08 * hop
+      head.rotation.y = Math.min(0.52, Math.max(0, -angle - 1.02)) * (1 - 0.75 * hop)
+      head.rotation.z = 0.09 * Math.sin(t * 1.6) + 0.16 * happy
+      ears[0].rotation.x = -0.299 + 0.096 * Math.sin(t * 2.8) - 0.23 * hop
+      ears[1].rotation.x = -0.258 + 0.091 * Math.cos(t * 2.7) - 0.18 * hop
+      fill(received, potatoes)
+    },
+  }
+}
+export function harvestBasket(body, trim, hills, eggs = false, wool = false) {
   const basket = group(body, 0, 0.349, 0.664)
   basket.scale.set(1.262, 1.291, 1.262)
   cyl(basket, 0xc97a29, 0, 0, 0, 0.257, 0.325, 1.18)
@@ -139,35 +164,18 @@ export function bunny(p, id, hills = false, eggs = false, mole = false, wool = f
     return { piece, veg, spud }
   })
   const landing = group(basket, 0, 0.25, 0)
-  return {
-    base,
-    head,
-    landing,
-    animate(time, { x, z, angle, hop, happy, received }, potatoes) {
-      const t = time + id * 1.72
-      blink(eye, t + 0.31)
-      base.position.set(x, 0, z)
-      base.rotation.y = angle + 0.085 * Math.sin(t * 1.4)
-      body.position.y = 0.018 * Math.sin(t * 3) + 0.305 * happy + hop * 0.21
-      body.rotation.x = 0.105 * hop
-      const twitch = Math.max(0, Math.sin(2.1 * t)) ** 4
-      tail.position.x = (0.052 * twitch + 0.104 * happy + 0.04 * hop) * Math.sin(18 * t)
-      tail.position.y = 0.348 + 0.055 * hop + 0.074 * happy + 0.019 * twitch
-      basket.rotation.x = -0.08 * hop
-      head.rotation.y = Math.min(0.52, Math.max(0, -angle - 1.02)) * (1 - 0.75 * hop)
-      head.rotation.z = 0.09 * Math.sin(t * 1.6) + 0.16 * happy
-      ears[0].rotation.x = -0.299 + 0.096 * Math.sin(t * 2.8) - 0.23 * hop
-      ears[1].rotation.x = -0.258 + 0.091 * Math.cos(t * 2.7) - 0.18 * hop
-      contents.forEach(({ piece, veg, spud }, i) => {
-        piece.scale.setScalar(i < received ? 1 : 0.001)
-        if (spud) {
-          veg.scale.setScalar(potatoes ? 0.001 : 1)
-          spud.scale.setScalar(potatoes ? 1 : 0.001)
-        }
-      })
-    },
+  function fill(received, potatoes) {
+    contents.forEach(({ piece, veg, spud }, i) => {
+      piece.scale.setScalar(i < received ? 1 : 0.001)
+      if (spud) {
+        veg.scale.setScalar(potatoes ? 0.001 : 1)
+        spud.scale.setScalar(potatoes ? 1 : 0.001)
+      }
+    })
   }
+  return { basket, landing, fill }
 }
+
 export function carrot(p) {
   const root = group(p)
   lathe(root, 0xff790e, 0, 0, 0, [
