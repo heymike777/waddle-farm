@@ -11,10 +11,13 @@ import {
   crewReady,
   sites,
 } from './chapter.js'
+import { contact, coopAt, feeder, nests } from './coop.js'
+import { plotAt, sale } from './rules.js'
 const $ = (id) => document.getElementById(id)
 const seconds = () => Math.floor(Date.now() / 1000)
 export function production({ account, player, walk, stop, changed }) {
   const i = account.state.active
+  const coop = i === 2
   const text = (items) =>
     items.map(([id, n]) => (i === 3 && id === 0 ? '🌿' : icons[id]) + ' ' + n).join('  ')
   const menu = $('work-menu'),
@@ -30,10 +33,28 @@ export function production({ account, player, walk, stop, changed }) {
     upgrading = false
   work.hidden = false
   document.body.classList.add('producing')
+  if (coop) {
+    document.body.classList.add('coop')
+    $('work-shop').textContent = 'Coop ↑'
+    $('work-shop').setAttribute('aria-label', 'Coop upgrades')
+    $('work-close').setAttribute('aria-label', 'Close upgrades')
+    $('trough-label').hidden = false
+  }
   function stock() {
     return s.stock.flatMap((n, id) => (n ? [[id, n]] : []))
   }
   function draw() {
+    if (coop) {
+      const { feed, eggs, next } = coopAt(s, seconds())
+      $('trough-label').textContent =
+        '🌾 ' +
+        feed +
+        (eggs === 63 ? ' · Full' : next ? ' · ' + Math.max(0, next - seconds()) + 's' : ' · Feed')
+      $('work-stock').textContent =
+        text(stock()) || (eggs ? 'Walk over eggs' : next ? 'Hens are laying' : 'Walk through wheat')
+      if (menu.open) fill()
+      return
+    }
     const { order, next: step } = jobsFor(i, s, seconds(), stall)
     const vip = i === 9 && s.stalls[stall] % 10 === 9
     orders.textContent = (i === 9 ? (vip ? '★ ' : '') + markets[stall] + ' › ' : 'Order  ') + text(order)
@@ -118,7 +139,7 @@ export function production({ account, player, walk, stop, changed }) {
     panel.scrollTop = top
   }
   function open(upgrade) {
-    if (busy) return
+    if (busy || (coop && !upgrade)) return
     stop()
     upgrading = upgrade
     if (!menu.open) menu.showModal()
@@ -130,7 +151,7 @@ export function production({ account, player, walk, stop, changed }) {
   $('work-close').onclick = () => menu.close()
   $('work-list').onclick = () => open(false)
   $('work-shop').onclick = () => open(true)
-  next.onclick = () => start(jobsFor(i, s, seconds(), stall).next)
+  if (!coop) next.onclick = () => start(jobsFor(i, s, seconds(), stall).next)
   orders.onclick = () => {
     if (i === 9) {
       stall = (stall + 1) % 4
@@ -146,21 +167,58 @@ export function production({ account, player, walk, stop, changed }) {
     walk(...stops[job.loc])
     draw()
   }
-  async function submit(job) {
+  async function submit(job, point = player, at = Date.now()) {
     busy = true
     going = null
     for (const id of ['mode-button', 'gear', 'wallet', 'work-shop', 'work-list', 'work-order'])
       $(id).disabled = true
     draw()
-    const state = await account.work({ op: job.op, arg: job.arg, x: player.x, z: player.z, at: Date.now() })
+    const state = await account.work({ op: job.op, arg: job.arg, x: point.x, z: point.z, at })
     if (!state) return
     const prior = s
     s = state
     busy = false
     for (const id of ['mode-button', 'gear', 'wallet', 'work-shop', 'work-list', 'work-order'])
       $(id).disabled = false
+    if (coop && state.sales > prior.sales) saleAt = Date.now() + 1460
     changed(prior, state, job)
     draw()
+  }
+  // Keep the path while a rollup confirmation is in flight. Re-evaluate each
+  // contact against the confirmed bag so a fast walk never picks an egg twice.
+  const path = []
+  let saleAt = 0
+  function checkGround() {
+    const at = Date.now()
+    const last = path.at(-1)
+    if (!last || Math.hypot(last.x - player.x, last.z - player.z) > 0.18)
+      path.push({ x: player.x, z: player.z, at })
+    if (busy) return
+    while (path.length) {
+      const p = path.shift()
+      if (at - p.at > 15000) continue
+      const job = contact(s, p, Math.floor(p.at / 1000))
+      if (job && (job.op !== 7 || p.at >= saleAt)) {
+        void submit(job, p, p.at)
+        return
+      }
+    }
+  }
+  function coopTap(x, z, market) {
+    let point
+    if (market) point = sale
+    else if (Math.hypot(x - feeder.x, z - feeder.z + 0.38) < 1.02)
+      point = { x: feeder.x + 0.65, z: feeder.z + 0.28 }
+    else if (z < -3.2) {
+      const { cut } = coopAt(s, seconds())
+      const d = (p) => Math.hypot(x - p.x, z - p.z + 1)
+      point = Array.from({ length: 20 }, (_, k) => plotAt(k))
+        .filter((p, k) => !(cut & (1 << k)) && d(p) < 1.65)
+        .sort((a, b) => d(a) - d(b))[0]
+    } else point = nests.find((p) => Math.hypot(x - p.x, z - p.z + 0.32) < 0.66)
+    if (!point) return false
+    walk(point.x, point.z)
+    return true
   }
   draw()
   return {
@@ -181,6 +239,7 @@ export function production({ account, player, walk, stop, changed }) {
       }
     },
     tap(x, z, hitOrder) {
+      if (coop) return coopTap(x, z, hitOrder)
       if (busy) return false
       if (i === 9) {
         const counter = festivalStalls.findIndex(([sx, sz]) => Math.hypot(sx - x, sz - z - 0.95) < 1.05)
@@ -208,6 +267,7 @@ export function production({ account, player, walk, stop, changed }) {
         last = t
         draw()
       }
+      if (coop) return checkGround()
       if (going) {
         const [x, z] = stops[going.loc]
         if (Math.hypot(player.x - x, player.z - z) < 0.32) void submit(going)

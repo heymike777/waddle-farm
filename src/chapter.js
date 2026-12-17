@@ -13,7 +13,7 @@ export const farms = [
 export const hints = [
   'Sell 50 carrots to unlock Potato Hills. Each star gives 250 XP.',
   'Pick the crop each rabbit asks for. Orders alternate between potatoes and carrots.',
-  'Gather wheat, feed your hens and collect eggs. Every third rabbit wants carrots.',
+  'Walk through wheat, fill the trough, then pick up eggs in the pen and take them to the egg stand.',
   'Grow grass, graze your sheep and shear their wool. Expand your flock for bigger batches.',
   'Load three wheat per sack of flour. A second mill doubles the batch.',
   'Combine milk, eggs and carrots. Deliver in parts and get paid for the full basket.',
@@ -150,7 +150,7 @@ export function orderFor(i, s, k = 0) {
   return [
     [],
     [],
-    s.sales % 3 === 2 ? [[1, 4]] : [[2, q]],
+    [[2, q]],
     [[3, q + 1]],
     [[4, 2 + (s.sales % 2)]],
     [
@@ -173,6 +173,7 @@ export function orderFor(i, s, k = 0) {
 // These are previews for the action buttons. Only the program updates balances,
 // consumes inputs and decides whether a job, sale or upgrade succeeds.
 export function jobsFor(i, s, now, stall = 0) {
+  if (i === 2) throw Error('Sunny Coop uses world contacts')
   const u = s.upgrades,
     stock = s.stock,
     order = orderFor(i, s, stall)
@@ -215,8 +216,8 @@ export function jobsFor(i, s, now, stall = 0) {
     i === 7 ? 'Pick apples' : i === 3 ? 'Cut grass' : 'Gather wheat',
     i === 7 ? 3 + count(s.site & 37) : i === 3 ? 2 + u[1] : 9,
   )
-  if ([2, 5, 9].includes(i)) job(6, 0, 1, 'Pick carrots', 4, [], 0)
-  if ([2, 5, 6, 8].includes(i)) job(1, 0, 2, 'Feed hens', i === 2 ? 2 + u[0] : 3, [[0, 1]])
+  if ([5, 9].includes(i)) job(6, 0, 1, 'Pick carrots', 4, [], 0)
+  if ([5, 6, 8].includes(i)) job(1, 0, 2, 'Feed hens', 3, [[0, 1]])
   if (i === 3) job(1, 0, 3, 'Graze sheep', 3 + u[0], [[0, 1]])
   if ([4, 6, 8, 9].includes(i)) {
     const sacks = i === 4 ? 1 + u[0] : 2

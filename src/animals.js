@@ -53,7 +53,7 @@ function blink(all, t) {
   const a = 1 - 0.95 * Math.pow(Math.max(0, Math.cos(2.07 * t)), 450)
   for (const eye of all) eye.scale.y = a
 }
-export function bunny(p, id, hills = false) {
+export function bunny(p, id, hills = false, eggs = false) {
   const { fur, scarf, trim, hat, size } = customers[id]
   const base = group(p)
   base.scale.setScalar(size)
@@ -100,8 +100,9 @@ export function bunny(p, id, hills = false) {
     const piece = group(basket, Math.cos(a) * 0.154, 0.23 + (i % 2) * 0.05, Math.sin(a) * 0.154)
     piece.rotation.set(Math.sin(a) * 0.33, 0, -Math.cos(a) * 0.33)
     const veg = group(piece)
-    const spud = hills ? group(piece) : null
-    if (spud) ball(spud, 0xffc262, 0, 0.04, 0, 0.25, 0.255, 0.23)
+    const spud = hills || eggs ? group(piece) : null
+    if (eggs) ball(spud, 0xfff9e4, 0, 0.04, 0, 0.24, 0.31, 0.24)
+    else if (spud) ball(spud, 0xffc262, 0, 0.04, 0, 0.25, 0.255, 0.23)
     ball(veg, 0xff7309, 0, 0, 0, 0.195, 0.34, 0.19)
     for (const s of sides)
       ball(veg, s > 0 ? 0x8ac926 : 0x50ac27, 0.036 * s, 0.18, 0, 0.087, 0.172, 0.08).rotation.z = -s * 0.42

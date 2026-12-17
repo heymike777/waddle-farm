@@ -1,3 +1,4 @@
+import { feeder, eggsDue, eggOrder } from './coop.js'
 import { landscape, colors } from './chapter-art.js'
 import { production } from './production.js'
 import { modes } from './modes.js'
@@ -96,7 +97,7 @@ window.addEventListener('resize', () => {
 })
 const player = new T.Vector3(saved?.position.x ?? 0, 0, saved?.position.z ?? 0.81)
 let line = market(customers.length, saved?.sales, saved?.received, hills)
-const rabbits = line.customers.map(({ id }) => bunny(actors, id, hills))
+const rabbits = line.customers.map(({ id }) => bunny(actors, id, hills, stage === 2))
 const focus = new T.Vector3(0.22, 0, -1.49)
 const orderUI = $('order')
 function updateCamera(dt) {
@@ -112,6 +113,13 @@ function updateCamera(dt) {
     ((player.z - 0.81) * 0.63 - 0.42 - 0.83 * portrait - Math.max(0, inventory - 5) * 0.81 - focus.z) * k
   camera.position.set(focus.x, Math.sin(pitch) * 25, focus.z + Math.cos(pitch) * 25)
   camera.updateMatrixWorld()
+  if (stage === 2 && producing()) {
+    const nearby = distance(feeder) < 1.65
+    const feed = new T.Vector3(feeder.x + (nearby ? 1.92 : 0), 0.71, feeder.z).project(camera)
+    const label = $('trough-label')
+    label.style.left = Math.max(label.offsetWidth / 2 + 6, ((1 + feed.x) * width) / 2) + 'px'
+    label.style.top = ((1 - feed.y) * height) / 2 + 'px'
+  }
   const buyer = rabbits[line.bubble(clock).id].base.position
   const close = 1 - squash((distance(rabbit) - 1.75) / 1.1)
   const bubble = new T.Vector3(buyer.x - 0.129 + close * 0.63, 2.51 + 0.23 * close, buyer.z - 0.394).project(
@@ -265,6 +273,13 @@ canvas.onpointerup = (e) => {
       Math.hypot(x - counter.x, z - counter.z + 1.62) < 2.06 ||
       rabbits.some(({ base }) => Math.hypot(x - base.position.x, z - base.position.z + 1.47) < 1.29) ||
       Math.hypot(x - sale.x, z - sale.z) < 1.12
+    if (producing() && stage === 2) {
+      const r = $('trough-label').getBoundingClientRect()
+      if (e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom) {
+        x = feeder.x
+        z = feeder.z
+      }
+    }
     if (producing() && work.tap(x, z, atMarket)) {
       inputEnd()
       return
@@ -575,9 +590,20 @@ function stack(dt) {
   }
 }
 function updateCustomers() {
+  const eggs = producing() && stage === 2
   for (const customer of line.customers) {
     const pose = line.pose(customer, clock)
-    rabbits[customer.id].animate(clock, pose, customer.potatoes)
+    rabbits[customer.id].animate(clock, pose, eggs || customer.potatoes)
+  }
+  if (eggs) {
+    const due = eggsDue(account.state)
+    if (due !== shownOrder) {
+      shownOrder = due
+      $('need').textContent = due
+      orderUI.setAttribute('aria-label', due + (due === 1 ? ' egg' : ' eggs'))
+      pop(orderUI)
+    }
+    return
   }
   if (producing()) return
   const remaining = line.bubble(clock) === line.front() ? line.remaining : 0
@@ -750,7 +776,8 @@ function pack(state, preferred) {
     for (const id of ids) if (n < state.stock[id] && displayStock.length < 5) displayStock.push(id)
 }
 if (chapter) {
-  pack(saved)
+  if (stage === 2) line.front().received = eggOrder(saved) - eggsDue(saved)
+  else pack(saved)
   work = production({
     account,
     player,
@@ -760,7 +787,10 @@ if (chapter) {
       target = new T.Vector2(x, z)
     },
     changed(old, state, job) {
-      pack(state, job.product)
+      if (stage === 2) {
+        chapter.changed(old, state, job)
+        line.front().received = state.sales > old.sales ? eggOrder(old) : eggOrder(state) - eggsDue(state)
+      } else pack(state, job.product)
       const reward = state.coins - old.coins
       if (state.sales > old.sales) {
         if (line.sales < state.sales) line.advance(clock)
@@ -775,7 +805,7 @@ if (chapter) {
       else if (reward > 0)
         toast((state.active === 9 && state.extra > old.extra ? 'Special! ' : '') + copy.coins(reward))
       else if (job.op === 8) toast('Upgrade complete!')
-      else if (job.op === 7) toast('Basket updated')
+      else if (job.op === 7) toast(stage === 2 ? 'Eggs delivered' : 'Basket updated')
       if (state.active === 9 && old.sales < 100 && state.sales === 100) {
         for (let j = 0; j < 12; j++)
           setTimeout(

@@ -2,6 +2,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { chapterSize, decodeFarm, readStage } from './src/chain.js'
 import { jobsFor, orderFor, stageProgress, crewReady, stops } from './src/chapter.js'
+import { coopAt, coopVisit, feeder, nests, eggsDue, contact } from './src/coop.js'
 import { market } from './src/market.js'
 
 const empty = () => readStage(new Uint8Array(88))
@@ -48,7 +49,7 @@ test('profile upgrades keep the first two farms and decode little-endian product
 })
 
 test('every rotating order has a reachable first task and a valid destination', () => {
-  for (let i = 2; i <= 9; i++) {
+  for (let i = 3; i <= 9; i++) {
     for (let sales = 0; sales < 12; sales++) {
       const s = { ...empty(), sales, stalls: [sales, sales, sales, sales] }
       for (let k = 0; k < (i === 9 ? 4 : 1); k++) {
@@ -131,7 +132,7 @@ test('crew respects the manual oven, shift cooldown, stock and enabled roles', (
 })
 
 test('bonus stars alone never unlock another farm and moving hives retains the blossom star', () => {
-  for (let i = 2; i <= 9; i++) {
+  for (let i = 3; i <= 9; i++) {
     const s = { ...empty(), mask: 6 }
     assert.equal(stageProgress(i, s).complete, false)
     assert.equal(stageProgress(i, s).stars, 2)
@@ -139,4 +140,68 @@ test('bonus stars alone never unlock another farm and moving hives retains the b
     s.mask = 7
     assert.equal(stageProgress(i, s).complete, true)
   }
+})
+
+test('walk through wheat, deposit it at the trough, pick up a single egg at its own nest', () => {
+  const s = empty()
+  const field = { x: -2.1, z: -5.3 }
+  const visit = (op, point, t, arg = 0) => coopVisit(s, { ...point, at: t * 1000, op, arg })
+  visit(0, field, 10)
+  const wheat = s.stock[0]
+  assert.ok(wheat >= 2)
+  assert.equal(contact(s, field, 11), undefined)
+  assert.throws(() => visit(1, field, 11))
+  visit(1, feeder, 12)
+  assert.equal(s.stock[0], 0)
+  assert.equal(s.stalls[0], wheat)
+  assert.equal(coopAt(s, 17).eggs, 0)
+  assert.equal(coopAt(s, 18).eggs, 3)
+  assert.throws(() => visit(12, nests[1], 18))
+  visit(12, nests[0], 18)
+  assert.equal(s.stock[2], 1)
+  assert.equal(s.site, 2)
+  assert.throws(() => visit(12, nests[0], 19))
+  assert.equal(s.stalls[0], wheat - 2)
+  assert.equal(contact(s, field, 19).op, 0)
+})
+test('hens conserve feed, stop at six nests and resume after collection', () => {
+  const s = empty()
+  s.stock[0] = 20
+  coopVisit(s, { ...feeder, at: 10000, op: 1, arg: 0 })
+  assert.equal(s.stock[0], 2)
+  const full = coopAt(s, 9999)
+  assert.equal(full.eggs, 63)
+  assert.equal(full.feed, 12)
+  assert.equal(full.next, 0)
+  coopVisit(s, { ...nests[5], at: 9999000, op: 12, arg: 5 })
+  assert.equal(coopAt(s, 10004).eggs, 31)
+  assert.equal(coopAt(s, 10005).eggs, 63)
+  assert.equal(coopAt(s, 10005).feed, 11)
+})
+test('coop upgrades change batch rate, a single grain never yields extra eggs', () => {
+  const s = empty()
+  s.upgrades[0] = 3
+  s.upgrades[1] = 2
+  s.stock[0] = 1
+  coopVisit(s, { ...feeder, at: 10000, op: 1, arg: 0 })
+  assert.equal(coopAt(s, 13).eggs, 0)
+  assert.equal(coopAt(s, 14).eggs, 1)
+  assert.equal(coopAt(s, 99).eggs, 1)
+})
+test('existing egg jobs finish once, old carrot orders become feed, all new orders ask for eggs', () => {
+  const s = empty()
+  s.sales = 2
+  s.delivered[0] = 2
+  s.jobs[0] = 34
+  s.ready[1] = 15
+  assert.equal(eggsDue(s), 4)
+  assert.equal(coopAt(s, 14).eggs, 0)
+  coopVisit(s, { ...nests[0], at: 15000, op: 12, arg: 0 })
+  assert.equal(s.jobs[0], 0)
+  assert.equal(s.stock[2], 1)
+  assert.equal(s.site, 2)
+  assert.equal(s.stalls[0], 2)
+  assert.equal(s.delivered[0], 0)
+  assert.deepEqual(orderFor(2, s), [[2, 4]])
+  assert.equal(coopAt(s, 21).eggs, 7)
 })

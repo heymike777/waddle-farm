@@ -1,4 +1,5 @@
 import { group, ball, cyl, ring, box, shade, PI, TAU } from './toys.js'
+import { coopScene } from './coop-art.js'
 import { carrot, bunny } from './animals.js'
 import { windmill, fence } from './farm.js'
 import { prime, festivalStalls } from './chapter.js'
@@ -165,6 +166,7 @@ function goods(p, n) {
   return g
 }
 export function landscape(root, i, plots) {
+  if (i === 2) return coopScene(root, plots, grain, critter)
   const g = group(root)
   const tick = []
   const here = (o, x, z, size = 1) => {
@@ -197,7 +199,7 @@ export function landscape(root, i, plots) {
       }
       return apples
     }
-    const crop = [2, 5, 9].includes(i) && j % 4 >= 2 ? carrot(g) : grain(g, i === 3)
+    const crop = [5, 9].includes(i) && j % 4 >= 2 ? carrot(g) : grain(g, i === 3)
     crop.position.set(p.x, 0.676, p.z)
     return crop
   })
@@ -207,18 +209,18 @@ export function landscape(root, i, plots) {
       o.rotation.z = 0.12 * Math.sin(t * 2.3 + j)
     }),
   )
-  if ([2, 3, 5, 6, 8].includes(i)) {
+  if ([3, 5, 6, 8].includes(i)) {
     fence(g, -3.69, -2.8, -3.69, 1.21, 4)
     const pen = group(g, -2.81, 0, -1.34)
     for (const s of sides) box(pen, 0xd18c35, 0, 0.18, s * 0.203, 1.3, 0.32, 0.079)
     box(pen, gold, 0, 0.154, 0, 1.24, 0.19, 0.36)
-    const herd = i === 3 ? 8 : i === 2 ? 5 : 3
+    const herd = i === 3 ? 8 : 3
     for (let j = 0; j < herd; j++) {
       const a = critter(g, i === 3 ? 3 : 2)
       tick.push((s, t, now) => {
         const phase = t * 0.96 + j * 2.39
         const feeding = s.jobs[0] && s.ready[1] > now
-        const visible = j < (i === 3 ? 3 + s.upgrades[0] : i === 2 ? 2 + s.upgrades[0] : 3)
+        const visible = j < (i === 3 ? 3 + s.upgrades[0] : 3)
         a.base.scale.setScalar(visible ? (i === 3 ? 0.69 : 0.64) : 0.001)
         a.base.position.set(
           -2.22 + Math.sin(phase) * (feeding ? 0.58 : 1),

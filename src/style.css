@@ -2013,3 +2013,59 @@ button[data-item='blaze'] {
     margin-bottom: 0.25em;
   }
 }
+
+/* Sunny Coop is played on the ground, with the order over the queue. */
+.order-egg,
+.coop #work :is(#work-order, #work-list, #work-next),
+.coop #work-menu > div:not(#work-items),
+.coop:not(.practicing) #order svg,
+.practicing #trough-label {
+  display: none;
+}
+.coop:not(.practicing) #order {
+  display: flex;
+  gap: 0.8em;
+  padding-left: 1.15em;
+}
+.coop:not(.practicing) .order-egg {
+  display: block;
+  width: 3.25em;
+  height: 4.12em;
+  border-radius: 50% 50% 48% 48% / 63% 63% 38% 38%;
+  border: 0.19em solid #bd7e46;
+  background: radial-gradient(ellipse at 34% 30%, #fff, #fff2cc 46%, #efb779);
+  rotate: 14deg;
+}
+.coop #work:not([hidden]) {
+  width: auto;
+  justify-items: end;
+  gap: 0.6em;
+  pointer-events: none;
+}
+.coop #work-shop {
+  pointer-events: auto;
+  padding-inline: 1em;
+}
+.coop:not(.practicing) #toast {
+  top: max(20vh, calc(env(safe-area-inset-top) + 10em));
+}
+.coop #work-stock {
+  position: fixed;
+  top: max(calc(env(safe-area-inset-top) + 6em), 12.5vh);
+  left: 50%;
+  transform: translateX(-50%);
+}
+.coop #work-stock,
+#trough-label {
+  padding: 0.38em 0.85em;
+  border-radius: 2em;
+  white-space: nowrap;
+  background: #593114ec;
+  color: #fff5c3;
+  box-shadow: 0 0.14em 0 #36180766;
+}
+#trough-label {
+  font-size: clamp(11px, min(3.4vw, 2vh), 16px);
+  transform: translate(-50%, -100%);
+  border: 0.14em solid #fff4bb;
+}

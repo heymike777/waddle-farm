@@ -3,7 +3,8 @@ import {
   getTransactionEncoder,
   getCompiledTransactionMessageDecoder,
 } from '@solana/kit'
-import { chapterSize, stageSize, farmFor, storeFor, program } from './src/chain.js'
+import { coopVisit } from './src/coop.js'
+import { chapterSize, readStage, stageSize, farmFor, storeFor, program } from './src/chain.js'
 import { farms, hints, upgrades } from './src/chapter.js'
 import { useTestWallet } from './src/wallets.js'
 import { chromium } from 'playwright'
@@ -114,26 +115,25 @@ try {
             offset = 486
           assert.equal(b.length, 19)
           const [x, z] = [b.readInt16LE(6), b.readInt16LE(8)]
-          const [X, Z] = { 0: [-2100, -5300], 1: [-2100, -900], 7: [1160, 4740] }[op]
-          assert.ok(Math.hypot(X - x, Z - z) < 975)
-          if (op === 0) farm[offset + 20] = 9
-          else if (op === 1 && !farm[offset + 58]) {
-            assert.equal(farm[offset + 20], 9)
-            farm[offset + 20]--
-            farm[offset + 58] = 34
-            farm.writeUInt32LE(Math.floor(Date.now() / 1000) + 2, offset + 42)
-          } else if (op === 1) {
-            assert.ok(farm.readUInt32LE(offset + 42) <= Math.floor(Date.now() / 1000))
-            farm[offset + 58] = 0
-            farm[offset + 22] = 2
-          } else {
-            assert.equal(op, 7)
-            assert.equal(farm[offset + 22], 2)
-            farm[offset + 22] = 0
+          const stage = readStage(farm, offset)
+          coopVisit(stage, { op, arg: b[18], x: x / 1000, z: z / 1000, at: Number(b.readBigInt64LE(10)) })
+          if (op === 7) {
+            assert.equal(stage.sales, 0)
+            assert.ok(stage.stock[2] >= 2)
+            stage.stock[2] -= 2
             farm[offset] = 16
             farm[offset + 4] = 1
             farm[offset + 8] = 2
           }
+          farm.set(stage.stock, offset + 20)
+          farm.writeUInt32LE(stage.extra, offset + 12)
+          stage.ready.forEach((v, j) => farm.writeUInt32LE(v, offset + 38 + j * 4))
+          farm.writeUInt16LE(stage.stalls[0], offset + 65)
+          farm.writeInt16LE(x, offset + 73)
+          farm.writeInt16LE(z, offset + 75)
+          farm.writeBigInt64LE(b.readBigInt64LE(10), offset + 77)
+          farm[offset + 85] = stage.site
+          farm[offset + 87] = stage.flags
         } else if (ix.data[0] === 1) {
           assert.equal(farm[475], 1)
           for (let offset = 5; offset < ix.data.length; offset += 13) {
@@ -215,9 +215,10 @@ try {
     await tap('#wallet')
     await wait('farm-address', 'Test wallet')
     assert.ok(await page.locator('#connect').isHidden())
-    await tap('#wallet-back')
-    await tap('#gear')
-    await tap('[data-slot=hats]')
+    await page.locator('#wallet-back').tap()
+    await page.locator('#account').waitFor({ state: 'hidden' })
+    await page.locator('#gear').tap()
+    await page.locator('[data-slot=hats]').tap()
     await tap('[data-item=sprout]')
     await wait('resume', 'Save & play')
     await tap('#resume')
@@ -486,13 +487,26 @@ try {
   await tap('#mode-go')
   await wait('mode-progress', '0 / 40')
   await page.screenshot({ path: 'test-results/farm-3.png' })
-  for (const name of ['Gather wheat', 'Feed hens', 'Collect eggs', 'Deliver order']) {
-    const b = page.locator('#work-next').filter({ hasText: name })
-    await b.tap({ timeout: 18000 })
-  }
+  assert.ok(await page.locator('#work-next').isHidden())
+  assert.ok(await page.locator('#work-list').isHidden())
+  await page.waitForTimeout(600)
+  await page.touchscreen.tap(102, 207)
+  await page.locator('#work-stock').filter({ hasText: '🌾' }).waitFor()
+  await page.waitForTimeout(1500)
+  await tap('#trough-label')
+  await wait('work-stock', 'Hens are laying')
+  await wait('work-stock', 'Walk over eggs')
+  await page.waitForTimeout(450)
+  await page.screenshot({ path: 'test-results/eggs.png' })
+  await page.touchscreen.tap(86, 531)
+  await wait('work-stock', '🥚 1')
+  await page.waitForTimeout(1150)
+  await page.touchscreen.tap(127, 482)
+  await wait('work-stock', '🥚 2')
+  await tap('#order')
   await wait('total', 16)
   await wait('mode-progress', '2 / 40')
-  await tap('#mode-button')
+  await page.locator('#mode-button').tap()
   await tap('#weekly-tab')
   await tap('#mode-go')
   await page.locator('body.practicing').waitFor()

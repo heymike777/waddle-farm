@@ -4,6 +4,7 @@ import { localFarm } from './src/local-farm.js'
 import { useTestWallet, gameLink } from './src/wallets.js'
 import { jobsFor, upgrades, crewReady, stops } from './src/chapter.js'
 import { orderSize } from './src/market.js'
+import { coopAt, feeder, nests, contact } from './src/coop.js'
 import { plotAt, sale } from './src/rules.js'
 
 test('test wallets are limited to loopback and Devnet remains available on the same origin', () => {
@@ -90,6 +91,24 @@ test('local Adventure plays through all ten islands, with saved hires, stock and
       at += 10000
       const now = Math.floor(at / 1000)
       const buy = upgrades[i].findIndex(([, max, cost], arg) => s.upgrades[arg] < max && s.coins >= cost)
+      if (i === 2 && buy < 0) {
+        const { eggs } = coopAt(s, now)
+        const point = s.stock[2]
+          ? sale
+          : eggs
+            ? nests.find((p, k) => eggs & (1 << k))
+            : s.stock[0]
+              ? feeder
+              : { x: -2.1, z: -5.3 }
+        const action = { ...contact(s, point, now), ...point, at }
+        update(10, action)
+        if (n === 1) {
+          assert.ok(s.stalls[0] > 0 && !s.stock[0])
+          assert.deepEqual(localFarm(db).state, s)
+          assert.throws(() => update(10, { op: 12, arg: 0, ...nests[0], at }))
+        }
+        continue
+      }
       const job =
         buy >= 0
           ? { op: 8, arg: buy }
@@ -98,11 +117,6 @@ test('local Adventure plays through all ten islands, with saved hires, stock and
             : jobsFor(i, s, now, i === 9 ? s.sales % 4 : 0).next
       const [x, z] = stops[job.loc] ?? [0, 0]
       update(10, { op: job.op, arg: job.arg, x, z, at })
-      if (i === 2 && n === 1) {
-        assert.equal(s.jobs[0], 34)
-        assert.deepEqual(localFarm(db).state, s)
-        assert.throws(() => update(10, { op: 1, arg: 0, x, z, at }))
-      }
     }
     assert.equal(s.mask, 7, 'island ' + i)
     if (i < 9) update(7, i + 1)

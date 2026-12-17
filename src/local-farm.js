@@ -1,5 +1,6 @@
 // Browser-only test wallet. Its identifier, inventory and saves are never sent
 // to Solana. Reuse the game's order and production previews for local play.
+import { coopVisit } from './coop.js'
 import { readStage, stageSize } from './chain.js'
 import { farms, jobsFor, orderFor, stageProgress, upgrades, crewReady, prime } from './chapter.js'
 import { adventure } from './progression.js'
@@ -114,7 +115,6 @@ function shift(s, t) {
 function duration(i, s, { op, arg }) {
   const u = s.upgrades
   if (op === 1 && i === 3) return 8 - u[1] - u[2]
-  if (op === 1 && i === 2) return 6 - u[1]
   if (op === 3 && i === 5) return 7 - u[1]
   if (op === 4) return 5 + arg - (i === 6 ? u[0] : 0)
   if (op === 5) return i === 7 ? 9 - 2 * prime.filter((k) => u[k]).length : 7
@@ -145,6 +145,7 @@ function runJob(s, i, job, t) {
 function production(s, i, { op, arg, at, x, z }) {
   const t = Math.floor(at / 1000)
   const u = s.upgrades
+  if (i === 2) coopVisit(s, { op, arg, at, x, z })
   if (op === 8) {
     const [, limit, cost] = upgrades[i][arg]
     if (u[arg] >= limit || s.coins < cost) throw Error('Upgrade unavailable')
@@ -152,6 +153,8 @@ function production(s, i, { op, arg, at, x, z }) {
     u[arg]++
     if (i === 7) s.site |= 1 << arg
     if (i === 8) s.flags |= 1 << arg
+  } else if (i === 2) {
+    if (op === 7) deliver(s, i, 0)
   } else if (op === 9 && i === 8) shift(s, t)
   else if (op === 10 && i === 8 && u[arg]) s.flags ^= 1 << arg
   else if (op === 11 && i === 7 && u[arg] && u.includes(0)) {

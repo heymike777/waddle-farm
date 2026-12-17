@@ -2,6 +2,7 @@
 import { readFileSync } from 'node:fs'
 import assert from 'node:assert/strict'
 import { sessionSigner, storeFor, farmFor, base, rpc, program } from '../src/chain.js'
+import { coopAt, feeder, nests, eggsDue } from '../src/coop.js'
 import { plotAt, sale } from '../src/rules.js'
 import { orderSize, soldCarrots } from '../src/market.js'
 import { setTimeout as wait } from 'node:timers/promises'
@@ -139,20 +140,24 @@ if (process.argv.includes('--shop')) {
       while (state.sales < 20) await deliver()
       await update(7, 2)
       assert.equal(state.active, 2)
-      async function visit(op, x, z) {
+      async function visit(op, point, arg = 0) {
         await wait(1800)
-        await update(10, { op, arg: 0, x, z, at: Date.now() })
+        await update(10, { op, arg, ...point, at: Date.now() })
       }
-      if (!state.sales) {
-        if (!state.jobs[0]) {
-          if (!state.stock[0]) await visit(0, -2.1, -5.3)
-          await visit(1, -2.1, -0.9)
+      const priorSales = state.sales
+      for (let n = 0; n < 12 && state.stock[2] < eggsDue(state); n++) {
+        const { eggs, next } = coopAt(state, Math.floor(Date.now() / 1000))
+        const j = nests.findIndex((p, k) => eggs & (1 << k))
+        if (j >= 0) await visit(12, nests[j], j)
+        else if (next) await wait(Math.max(100, next * 1000 - Date.now() + 100))
+        else if (state.stock[0]) await visit(1, feeder)
+        else {
+          await wait(Math.max(0, state.ready[0] * 1000 - Date.now() + 100))
+          await visit(0, { x: -2.1, z: -5.3 })
         }
-        await wait(6000)
-        await visit(1, -2.1, -0.9)
-        await visit(7, 1.16, 4.74)
-        assert.equal(state.coins, 16)
       }
+      await visit(7, sale)
+      assert.equal(state.sales, priorSales + 1)
     }
     const hills = state.fields[1]
     await update(7, 0)
