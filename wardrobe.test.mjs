@@ -1,10 +1,8 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { wardrobe, catalog, slots } from './src/wardrobe.js'
-import { Group } from 'three'
-import { jupiter } from './src/jupiter.js'
-import { duck } from './src/duck.js'
-import { bonk } from './src/bonk.js'
+import { makeHero } from './src/studio.js'
+import { disposeModel } from './src/toys.js'
 
 test('old character choice, independent outfits and shared purchases survive a reload', () => {
   const values = new Map([['pocket-harvest.character', 'bonk']])
@@ -37,14 +35,15 @@ test('unavailable or invalid storage still allows free items', () => {
     assert.equal(w.outfit().glasses, 'round')
   }
 })
-for (const make of [duck, bonk, jupiter])
-  test(make.name + ' can wear every item and keeps the same cargo anchor', () => {
-    const defaults = wardrobe().outfit(make.name)
+for (const { id: character, name } of catalog.characters)
+  test(name + ' can wear every item and keeps the same cargo anchor', () => {
+    const defaults = wardrobe().outfit(character)
     const pose = (look) => {
-      const hero = make(new Group(), look)
+      const hero = makeHero(character, look)
       hero.animate(4, 1, 1, 0.1, 0.4)
       hero.base.updateMatrixWorld()
       hero.base.traverse((o) => assert.ok(o.matrixWorld.elements.every(Number.isFinite)))
+      disposeModel(hero.graphics)
       return hero.rack.matrixWorld.elements
     }
     const rack = pose(defaults)
@@ -53,3 +52,33 @@ for (const make of [duck, bonk, jupiter])
         assert.deepEqual(pose({ ...defaults, [slot]: id }), rack)
       }
   })
+
+test('Danger Valley Ducks keep their own outfits and Oracle has four animated arms', () => {
+  const values = new Map()
+  const storage = { getItem: (k) => values.get(k) ?? null, setItem: (k, v) => values.set(k, v) }
+  const w = wardrobe(storage)
+  const ducks = catalog.characters.filter((c) => c.collection === 'Danger Valley Ducks')
+  assert.equal(ducks.length, 4)
+  for (const { id } of ducks) {
+    const hero = makeHero(id, w.outfit(id))
+    assert.equal(hero.arms.length, id === 'oracle' ? 4 : 2)
+    hero.animate(0, 0, 0, 0, 0)
+    hero.sync()
+    const rest = hero.arms.map((a) => a.hand.matrixWorld.clone())
+    hero.animate(1, 1, 1, 0, 0.4)
+    hero.sync()
+    hero.arms.forEach((a, i) => assert.ok(!a.hand.matrixWorld.equals(rest[i])))
+    disposeModel(hero.graphics)
+    const outfit = w.outfit(id)
+    if (id === 'stitches') outfit.glasses = 'round'
+    if (id === 'oracle') outfit.backpacks = 'orbit'
+    if (id === 'sol') outfit.hats = 'straw'
+    if (id === 'blaze') outfit.effects = 'spark'
+    assert.ok(w.apply(id, outfit))
+  }
+  const saved = wardrobe(storage)
+  assert.equal(saved.character, 'blaze')
+  for (const { id } of ducks) assert.deepEqual(saved.outfit(id), w.outfit(id))
+  assert.equal(saved.outfit('oracle').hats, 'none')
+  assert.equal(saved.outfit('sol').hats, 'straw')
+})

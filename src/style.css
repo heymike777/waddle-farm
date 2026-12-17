@@ -529,7 +529,40 @@ button:focus-visible {
   touch-action: pan-y;
 }
 .choices[data-category='characters'] {
-  grid-auto-rows: 14.38em;
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+  grid-template-rows: 6.19em 1.33em 6.19em;
+  gap: 0.28em 0.38em;
+}
+.collection-title {
+  grid-column: 1/-1;
+  display: flex;
+  align-items: center;
+  gap: 0.5em;
+  font-size: 0.84em;
+  color: #894417;
+}
+.collection-title::before,
+.collection-title::after {
+  content: '';
+  flex: 1;
+  height: 0.14em;
+  background: #eeba6b;
+  border-radius: 1em;
+}
+button[data-item='stitches'] {
+  --card: #9ce0ba;
+}
+button[data-item='oracle'] {
+  --card: #90b4ff;
+}
+button[data-item='sol'] {
+  --card: #c7aeff;
+}
+button[data-item='blaze'] {
+  --card: #ff947a;
+}
+.choices[data-category='characters'] button[data-collection] {
+  grid-column: span 3;
 }
 [data-rarity] {
   --card: #f7d99a;
@@ -621,14 +654,13 @@ button:focus-visible {
   text-shadow: 0 0.1em #388211;
 }
 .choices[data-category='characters'] span {
-  font-size: .908em;
-  margin-bottom: 0.17em;
+  font-size: 0.766em;
+  white-space: nowrap;
 }
 .choices[data-category='characters'] button {
-  padding-bottom: 0.8em;
-}
-.choices[data-category='characters'] small {
-  font-size: 0.8em;
+  grid-column: span 4;
+  grid-template-rows: minmax(0, 1fr) auto;
+  padding: 0.03em 0.05em 0.26em;
 }
 .choices button:focus-visible {
   outline-offset: -0.25em;
@@ -745,7 +777,7 @@ button:focus-visible {
     max-height: 13.7em;
   }
   .choices[data-category='characters'] {
-    grid-auto-rows: 13.34em;
+    grid-template-rows: 5.72em 1.33em 5.72em;
   }
   .choices span {
     font-size: 0.79em;

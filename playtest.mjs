@@ -54,8 +54,8 @@ try {
   assert.equal(await duck.getAttribute('aria-pressed'), 'true')
   const distinct = await page
     .locator('.choices canvas')
-    .evaluateAll(([a, b]) => a.toDataURL() !== b.toDataURL())
-  assert.ok(distinct, 'The two characters need different portraits')
+    .evaluateAll((cards) => new Set(cards.map((card) => card.toDataURL())).size)
+  assert.equal(distinct, 7, 'Each character should have a unique portrait')
   await dog.click()
   assert.equal(await dog.getAttribute('aria-pressed'), 'true')
   await shot('characters')
@@ -167,6 +167,44 @@ try {
   await wait('need', 2)
   assert.deepEqual(errors, [])
   console.log('Jupiter Cat selection, default pack and touch sale OK')
+  await page.setViewportSize({ width: 320, height: 568 })
+  for (const id of ['stitches', 'sol', 'blaze', 'oracle']) {
+    await gear.tap()
+    const card = page.locator('[data-collection="Danger Valley Ducks"][data-item="' + id + '"]')
+    assert.ok(
+      await card.evaluate((node) => {
+        const rect = node.getBoundingClientRect()
+        const grid = node.parentElement.getBoundingClientRect()
+        return (
+          rect.left >= grid.left &&
+          rect.right <= grid.right &&
+          rect.top >= grid.top &&
+          rect.bottom <= grid.bottom
+        )
+      }),
+      id + ' must fit on screen',
+    )
+    await card.tap()
+    await wait('rarity', 'Danger Valley Ducks')
+    if (id === 'sol') await choose('hats', 'sprout')
+    if (id === 'oracle') await choose('backpacks', 'orbit')
+    await resume.tap()
+    assert.equal(await gear.getAttribute('data-current'), id)
+    await wait('total', 56)
+    await frames(3)
+  }
+  await page.reload()
+  await frames(5)
+  assert.equal(await gear.getAttribute('data-current'), 'oracle')
+  await gear.tap()
+  await page.locator('[data-slot=backpacks]').tap()
+  assert.equal(await page.locator('[data-item=orbit]').getAttribute('aria-pressed'), 'true')
+  await resume.tap()
+  await page.locator('#order').tap({ force: true })
+  await wait('total', 72)
+  await wait('need', 2)
+  assert.deepEqual(errors, [])
+  console.log('Danger Valley Ducks selection, reload and touch sale OK')
 } finally {
   await browser.close()
 }

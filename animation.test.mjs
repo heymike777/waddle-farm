@@ -1,12 +1,19 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { Box3, Group, Matrix4, Sphere, Triangle, Vector3 } from 'three'
+import { valley, valleyDuck } from './src/valley.js'
 import { jupiter } from './src/jupiter.js'
 import { duck } from './src/duck.js'
 import { bonk } from './src/bonk.js'
 import { carrotStack } from './src/cargo.js'
 
+const ducks = Object.entries(valley).map(([id, { name }]) => [
+  name,
+  (root, look) => valleyDuck(root, id, look),
+  0.13,
+])
 for (const [name, make, height] of [
+  ...ducks,
   ['Duckling', duck, 0.103],
   ['BONK Dog', bonk, 0.15],
   ['Jupiter Cat', jupiter, 0.127],
@@ -27,10 +34,7 @@ for (const [name, make, height] of [
   })
 }
 
-for (const [name, make] of [
-  ['Jupiter Cat', jupiter],
-  ['BONK Dog', bonk],
-])
+for (const [name, make] of [...ducks, ['Jupiter Cat', jupiter], ['BONK Dog', bonk]])
   for (const backpacks of ['crate', 'ladybug', 'jet', 'reef', 'orbit'])
     test(name + ' clears ' + backpacks + ' throughout the stride', () => {
       const hero = make(new Group(), { hats: 'none', backpacks })

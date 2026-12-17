@@ -67,6 +67,7 @@ function visor() {
 }
 export function surface(finish) {
   if (finish === 'visor') return visor()
+  if (finish === 'aether') return new T.MeshBasicMaterial()
   const gloss = finish === 'gloss' || finish === 'produce',
     plumage = finish === 'down'
   const material = new T.MeshPhongMaterial({

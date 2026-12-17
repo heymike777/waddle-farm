@@ -1,10 +1,20 @@
+import { valley } from './valley.js'
+
 // Item IDs are shared across characters. Only the equipped slots belong to a hero.
 function item(id, name, price = 0, rarity = 'Common') {
   return { id, name, price, rarity }
 }
 const none = item('none', 'None')
 export const catalog = {
-  characters: [item('duck', 'Duckling'), item('bonk', 'BONK Dog'), item('jupiter', 'Jupiter Cat')],
+  characters: [
+    item('duck', 'Duckling'),
+    item('bonk', 'BONK Dog'),
+    item('jupiter', 'Jupiter Cat'),
+    ...Object.entries(valley).map(([id, { name }]) => ({
+      ...item(id, name),
+      collection: 'Danger Valley Ducks',
+    })),
+  ],
   hats: [
     none,
     item('straw', 'Straw Hat'),

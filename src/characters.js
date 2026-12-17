@@ -32,12 +32,16 @@ export function characters(scene, renderer, stopMovement) {
   equip()
   function refresh(changed = true) {
     const active = slot === 'characters' ? character : look[slot]
-    for (const button of choices.children)
+    for (const button of choices.querySelectorAll('button'))
       button.setAttribute('aria-pressed', String(button.dataset.item === active))
     const entry = catalog[slot].find((o) => o.id === active)
     $('item-name').textContent = entry.name
     $('rarity').textContent =
-      entry.id === 'none' ? 'Unequipped' : slot === 'characters' ? 'Character' : entry.rarity
+      entry.id === 'none'
+        ? 'Unequipped'
+        : slot === 'characters'
+          ? entry.collection || 'Character'
+          : entry.rarity
     $('rarity').dataset.rarity = entry.rarity
     const { items, cost } = profile.quote(look)
     action.disabled = cost > profile.coins
@@ -54,10 +58,19 @@ export function characters(scene, renderer, stopMovement) {
     for (const tab of tabs) tab.setAttribute('aria-pressed', String(tab.dataset.slot === slot))
     choices.replaceChildren()
     choices.dataset.category = slot
+    let collection
     for (const entry of catalog[slot]) {
+      if (entry.collection && entry.collection !== collection) {
+        collection = entry.collection
+        const title = document.createElement('div')
+        title.className = 'collection-title'
+        title.textContent = collection
+        choices.append(title)
+      }
       const button = document.createElement('button')
       button.type = 'button'
       button.dataset.item = entry.id
+      if (entry.collection) button.dataset.collection = entry.collection
       button.dataset.rarity = entry.rarity
       const label = document.createElement('span')
       label.textContent = entry.name
@@ -74,7 +87,8 @@ export function characters(scene, renderer, stopMovement) {
         empty.className = 'empty'
         button.append(empty)
       } else button.append(view.thumbnail(slot, entry.id))
-      button.append(label, status)
+      button.append(label)
+      if (slot !== 'characters') button.append(status)
       button.onclick = () => {
         if (slot === 'characters') {
           if (character === entry.id) return
