@@ -1,4 +1,4 @@
-import { feeder, eggsDue, eggOrder } from './coop.js'
+import { feeder, basket, eggsDue, eggOrder } from './coop.js'
 import { district } from './district.js'
 import { pads, padPrice, unlocked, span } from './estate.js'
 import { farms } from './chapter.js'
@@ -137,10 +137,14 @@ function updateCamera(dt) {
   camera.updateMatrixWorld()
   if (stage === 2 && producing()) {
     const nearby = distance(feeder) < 1.65
-    const feed = new T.Vector3(feeder.x + (nearby ? 1.92 : 0), 0.71, feeder.z).project(camera)
+    const feed = new T.Vector3(feeder.x + (nearby ? 1.92 : 0), 1.38, feeder.z).project(camera)
     const label = $('trough-label')
     label.style.left = Math.max(label.offsetWidth / 2 + 6, ((1 + feed.x) * width) / 2) + 'px'
     label.style.top = ((1 - feed.y) * height) / 2 + 'px'
+    const count = $('basket-label')
+    const anchor = pos.set(basket.x, 0, basket.z + 0.62).project(camera)
+    count.style.left = Math.max(count.offsetWidth / 2 + 6, ((1 + anchor.x) * width) / 2) + 'px'
+    count.style.top = ((1 - anchor.y) * height) / 2 + 'px'
   }
   if (saved) projectSigns()
   const buyer = rabbits[line.bubble(clock).id].base.position
@@ -540,10 +544,16 @@ canvas.onpointerup = (e) => {
       rabbits.some(({ base }) => Math.hypot(x - base.position.x, z - base.position.z + 1.47) < 1.29) ||
       Math.hypot(x - sale.x, z - sale.z) < 1.12
     if (producing() && stage === 2) {
-      const r = $('trough-label').getBoundingClientRect()
-      if (e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom) {
-        x = feeder.x
-        z = feeder.z
+      for (const [id, point] of [
+        ['trough-label', feeder],
+        ['basket-label', basket],
+      ]) {
+        const r = $(id).getBoundingClientRect()
+        if (e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom) {
+          work.tap(point.x, point.z, false)
+          inputEnd()
+          return
+        }
       }
     }
     if (producing() && work.tap(x, z, atMarket)) {
@@ -1110,7 +1120,7 @@ function pack(state, preferred) {
 }
 function mountWork() {
   document.body.classList.remove('producing', 'coop')
-  $('work').hidden = $('trough-label').hidden = true
+  $('work').hidden = $('trough-label').hidden = $('basket-label').hidden = true
   $('work-shop').textContent = 'Upgrades'
   $('work-shop').removeAttribute('aria-label')
   $('work-close').setAttribute('aria-label', 'Close tasks')

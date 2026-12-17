@@ -129,6 +129,7 @@ try {
           farm.writeUInt32LE(stage.extra, offset + 12)
           stage.ready.forEach((v, j) => farm.writeUInt32LE(v, offset + 38 + j * 4))
           farm.writeUInt16LE(stage.stalls[0], offset + 65)
+          farm.writeUInt16LE(stage.stalls[1], offset + 67)
           farm.writeInt16LE(x, offset + 73)
           farm.writeInt16LE(z, offset + 75)
           farm.writeBigInt64LE(b.readBigInt64LE(10), offset + 77)
@@ -279,6 +280,26 @@ try {
     await tap('#mode-go')
     await wait('mode-progress', '0 / 40')
     assert.ok(await page.locator('#modes').isHidden())
+    // An unattended coop can finish the whole trough. Collect its surplus in one visit.
+    await page.evaluate(() => {
+      const key = 'pocket-harvest.local.v1'
+      const profile = JSON.parse(localStorage.getItem(key))
+      const coop = profile.fields[2]
+      coop.site = 63
+      coop.stalls[0] = 60
+      coop.ready[1] = Math.floor(Date.now() / 1000) - 200
+      localStorage.setItem(key, JSON.stringify(profile))
+    })
+    await page.reload()
+    await wait('basket-label', '🥚 60 · Collect')
+    await page.waitForTimeout(700)
+    await tap('#basket-label')
+    await wait('basket-label', '🥚 0')
+    await page.reload()
+    await wait('basket-label', '🥚 0')
+    const collected = await page.evaluate(() => JSON.parse(localStorage['pocket-harvest.local.v1']).fields[2])
+    assert.equal(collected.stalls[0] + collected.stalls[1], 0)
+    assert.equal(collected.stock[2] + collected.site.toString(2).replaceAll('0', '').length, 66)
     assert.equal(approvals, 0)
     assert.deepEqual(calls, [])
     page.off('request', track)

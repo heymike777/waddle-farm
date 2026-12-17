@@ -324,8 +324,8 @@ impl Stage {
     // Sunny Coop has its own use for the existing stage fields. No profile resize:
     // extra = harvested stalks, site = occupied nests, stalls[0] = wheat in the trough.
     fn coop(&mut self, a: &super::Action, k: usize, t: u32) -> ProgramResult {
-        const FULL: u8 = 0x3f;
-        const LIMIT: u16 = 18;
+        const LIMIT: u16 = 60;
+        const BASKET: u16 = 600; // stalls[1] is the Sunny Coop overflow basket.
         if self.flags == 0 {
             // Previous carrot orders can no longer be filled. Recover partial deposits as feed.
             if self.sales % 3 == 2 {
@@ -335,29 +335,35 @@ impl Stage {
             self.flags = 1;
         }
         let delay = 6 - u32::from(self.upgrades[1]);
-        if self.ready[1] == 0 && self.stalls[0] > 0 && self.site != FULL {
-            self.ready[1] = t.checked_add(delay).ok_or(INVALID)?;
-        }
-        // At most six eggs even after a long absence. A full pen pauses the clock.
-        while self.ready[1] != 0 && t >= self.ready[1] && self.site != FULL {
-            let legacy = self.jobs[0] & 15;
-            let mut laying = if legacy != 0 {
-                self.jobs[0] = 0;
-                legacy
+        if self.ready[1] == 0 && self.stalls[0] > 0 {
+            // Previous full pens paused the clock. Resume from the last visit.
+            let start = if self.site == 63 && self.last >= 1000 {
+                u32::try_from(self.last / 1000).map_err(|_| INVALID)?
             } else {
-                (2 + self.upgrades[0]).min(self.stalls[0] as u8)
+                t
             };
+            self.ready[1] = start.checked_add(delay).ok_or(INVALID)?;
+        }
+        let next = self.ready[1];
+        if next != 0 && t >= next {
+            let cycles = 1 + (t - next) / delay;
+            let legacy = self.jobs[0] & 15;
+            self.jobs[0] = 0;
+            let used = (cycles - u32::from(legacy != 0))
+                .saturating_mul(2 + u32::from(self.upgrades[0]))
+                .min(u32::from(self.stalls[0])) as u16;
+            self.stalls[0] -= used;
+            let mut laying = used + u16::from(legacy);
             for j in 0..6 {
                 if laying > 0 && self.site & (1 << j) == 0 {
                     self.site |= 1 << j;
                     laying -= 1;
-                    if legacy == 0 {
-                        self.stalls[0] -= 1;
-                    }
                 }
             }
-            self.ready[1] = if self.stalls[0] > 0 && self.site != FULL {
-                self.ready[1].checked_add(delay).ok_or(INVALID)?
+            self.stalls[1] = self.stalls[1].checked_add(laying).ok_or(INVALID)?;
+            check(self.stalls[1] <= BASKET)?;
+            self.ready[1] = if self.stalls[0] > 0 {
+                next.checked_add(cycles * delay).ok_or(INVALID)?
             } else {
                 0
             };
@@ -383,8 +389,11 @@ impl Stage {
             1 if k == 0 => {
                 check(near(a.position, (-2320, -1840), 870))?;
                 let before = self.stalls[0];
+                // Every accepted portion has a guaranteed place, even with full nests.
+                let pending = u16::from(self.jobs[0] & 15);
+                let limit = LIMIT.min(BASKET.saturating_sub(self.stalls[1] + pending));
                 for item in [GRAIN, ROOT] {
-                    let amount = self.stock[item].min((LIMIT - self.stalls[0]) as u8);
+                    let amount = self.stock[item].min(limit.saturating_sub(self.stalls[0]) as u8);
                     self.stock[item] -= amount;
                     self.stalls[0] += u16::from(amount);
                 }
@@ -399,6 +408,13 @@ impl Stage {
                 self.site &= !(1 << k);
                 self.add(EGG, 1)?;
             }
+            13 if k == 0 => {
+                check(near(a.position, (-1200, 3730), 1080))?;
+                let amount = self.stalls[1].min(u16::from(255 - self.stock[EGG]));
+                check(amount > 0)?;
+                self.stalls[1] -= amount;
+                self.add(EGG, amount as u8)?;
+            }
             7 if k == 0 => {
                 check(near(a.position, super::SALE, 975))?;
                 self.ship(2, 0)?;
@@ -406,7 +422,7 @@ impl Stage {
             8 => self.buy(2, k)?,
             _ => return Err(INVALID),
         }
-        if self.ready[1] == 0 && self.stalls[0] > 0 && self.site != FULL {
+        if self.ready[1] == 0 && self.stalls[0] > 0 {
             self.ready[1] = t.checked_add(delay).ok_or(INVALID)?;
         }
         Ok(())
@@ -424,10 +440,12 @@ impl Stage {
                     self.position,
                     (a.at - self.last).min(20000) * 625 / 100 + 30,
                 ))?;
+            }
+            self.coop(&a, k, t)?;
+            if a.kind != 8 {
                 self.position = a.position;
                 self.last = a.at;
             }
-            self.coop(&a, k, t)?;
             self.update_stars(i);
             return Ok(());
         }
@@ -624,16 +642,40 @@ mod tests {
         assert_eq!((s.coins, s.units, s.sales), (16, 2, 1));
     }
     #[test]
-    fn coop_full_pen_preserves_grain_and_restarts_after_pickup() {
+    fn coop_full_pen_fills_basket_and_collects_only_once() {
         let mut s = Stage::default();
-        s.stock[GRAIN] = 20;
+        let basket = (-1200, 3730);
+        s.stock[GRAIN] = 65;
         visit(&mut s, 1, 0, FEED, 3).unwrap();
-        assert_eq!(s.stock[GRAIN], 2);
-        visit(&mut s, 12, 0, FIRST, 10000).unwrap();
-        assert_eq!((s.stalls[0], s.site, s.ready[1]), (12, 62, 10006));
-        assert!(visit(&mut s, 12, 0, FIRST, 10001).is_err());
-        visit(&mut s, 12, 0, FIRST, 10006).unwrap();
-        assert_eq!((s.stalls[0], s.stock[EGG]), (11, 2));
+        assert_eq!(s.stock[GRAIN], 5);
+        assert!(visit(&mut s, 13, 0, basket, 21).is_err());
+        assert!(visit(&mut s, 13, 0, FEED, 27).is_err());
+        visit(&mut s, 13, 0, basket, 27).unwrap();
+        assert_eq!((s.stock[EGG], s.site, s.stalls[0]), (2, 63, 52));
+        visit(&mut s, 13, 0, basket, 10000).unwrap();
+        assert_eq!(
+            (s.stalls[0], s.stalls[1], s.stock[EGG], s.ready[1]),
+            (0, 0, 54, 0)
+        );
+        assert!(visit(&mut s, 13, 0, basket, 10001).is_err());
+    }
+    #[test]
+    fn coop_legacy_clock_reservation_and_partial_pickup() {
+        let mut s = Stage::default();
+        s.site = 63;
+        s.last = 10000;
+        s.stalls[0] = 12;
+        s.stock[GRAIN] = 60;
+        visit(&mut s, 1, 0, FEED, 46).unwrap();
+        assert_eq!(s.stalls[1], 12);
+        s.stalls[1] = 540;
+        s.stock[GRAIN] = 3;
+        assert!(visit(&mut s, 1, 0, FEED, 500).is_err());
+        s.stock[EGG] = 254;
+        visit(&mut s, 13, 0, (-1200, 3730), 501).unwrap();
+        assert_eq!((s.stock[EGG], s.stalls[1]), (255, 599));
+        visit(&mut s, 1, 0, FEED, 503).unwrap();
+        assert_eq!((s.stock[GRAIN], s.stalls[0]), (2, 1));
     }
     #[test]
     fn coop_three_stars_from_empty_stock() {

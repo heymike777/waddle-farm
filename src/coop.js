@@ -8,7 +8,9 @@ export const nests = Array.from({ length: 6 }, (_, j) => ({
 const wheat = Array.from({ length: 20 }, (_, j) => plotAt(j))
 const mm = (x) => Math.round(1000 * x)
 const near = (a, b, r) => (mm(a.x) - mm(b.x)) ** 2 + (mm(a.z) - mm(b.z)) ** 2 <= r * r
-export const feedLimit = 18
+export const basket = { x: -1.2, z: 3.73 }
+export const feedLimit = 60
+export const basketLimit = 600
 export const eggOrder = (s) => 2 + (s.sales % 3)
 const legacyCarrots = (s) => (!s.flags && s.sales % 3 === 2 ? s.delivered[0] : 0)
 export const eggsDue = (s) => eggOrder(s) - (legacyCarrots(s) ? 0 : s.delivered[0])
@@ -18,23 +20,30 @@ export const eggsDue = (s) => eggOrder(s) - (legacyCarrots(s) ? 0 : s.delivered[
 export function coopAt(s, now) {
   let feed = s.stalls[0] + legacyCarrots(s)
   let eggs = s.site
+  let stored = s.stalls[1]
   let next = s.ready[1]
   let pending = s.jobs[0] & 15
   const delay = 6 - s.upgrades[1]
-  if (!next && feed && eggs !== 63) next = now + delay
-  while (next && now >= next && eggs !== 63) {
-    // Honour the old in-progress batch, which was paid for before the update.
-    let amount = pending || Math.min(feed, 2 + s.upgrades[0])
-    for (let j = 0; j < 6 && amount; j++) {
+  // A legacy full pen paused its clock. Resume from its last confirmed visit.
+  if (!next && feed) next = (eggs === 63 ? Math.floor(s.position.at / 1000) || now : now) + delay
+  if (next && now >= next) {
+    // Settle all elapsed cycles in constant time, including prepaid legacy eggs.
+    const cycles = 1 + Math.floor((now - next) / delay)
+    const used = Math.min(feed, (cycles - Number(!!pending)) * (2 + s.upgrades[0]))
+    feed -= used
+    let amount = pending + used
+    pending = 0
+    for (let j = 0; j < nests.length && amount; j++) {
       if (eggs & (1 << j)) continue
       eggs |= 1 << j
       amount--
-      if (pending) pending--
-      else feed--
     }
-    next = feed && eggs !== 63 ? next + delay : 0
+    stored += amount
+    next = feed ? next + cycles * delay : 0
   }
-  return { feed, eggs, next, delay, pending, cut: s.ready[0] > now ? s.extra : 0 }
+  // Reserve space even if no one visits the pen before the last cycle.
+  const room = Math.min(feedLimit - feed, basketLimit - stored - feed - pending)
+  return { feed, eggs, stored, room, next, delay, pending, cut: s.ready[0] > now ? s.extra : 0 }
 }
 
 export function harvestMask(player, cut) {
@@ -46,10 +55,11 @@ export function harvestMask(player, cut) {
 }
 
 export function contact(s, player, now) {
-  const { feed, eggs, cut } = coopAt(s, now)
+  const { room, stored, eggs, cut } = coopAt(s, now)
   if (s.stock[2] && near(player, sale, 975)) return { op: 7, arg: 0 }
-  if (feed < feedLimit && (s.stock[0] || s.stock[1]) && near(player, feeder, 870)) return { op: 1, arg: 0 }
+  if (room > 0 && (s.stock[0] || s.stock[1]) && near(player, feeder, 870)) return { op: 1, arg: 0 }
   if (s.stock[2] < 255) {
+    if (stored && near(player, basket, 1080)) return { op: 13, arg: 0, product: 2 }
     const j = nests.findIndex((p, k) => eggs & (1 << k) && near(player, p, 605))
     if (j >= 0) return { op: 12, arg: j, product: 2 }
   }
@@ -60,7 +70,7 @@ export function contact(s, player, now) {
 export function coopVisit(s, action) {
   const { op, arg, x, z, at } = action
   const now = Math.floor(at / 1000)
-  const { feed, eggs, next, delay, pending, cut } = coopAt(s, now)
+  const { feed, eggs, stored, room, next, delay, pending, cut } = coopAt(s, now)
   if (op !== 8) {
     const expected = contact(s, action, now)
     if (expected?.op !== op || expected.arg !== arg) throw Error('Invalid coop contact')
@@ -70,6 +80,7 @@ export function coopVisit(s, action) {
   s.flags = 1
   s.site = eggs
   s.stalls[0] = feed
+  s.stalls[1] = stored
   s.ready[1] = next
   if (!pending) s.jobs[0] = 0
   if (op === 0) {
@@ -83,13 +94,17 @@ export function coopVisit(s, action) {
     }
   } else if (op === 1) {
     for (const id of [0, 1]) {
-      const n = Math.min(feedLimit - s.stalls[0], s.stock[id])
+      const n = Math.min(feed + room - s.stalls[0], s.stock[id])
       s.stalls[0] += n
       s.stock[id] -= n
     }
   } else if (op === 12) {
     s.site &= ~(1 << arg)
     s.stock[2]++
+  } else if (op === 13) {
+    const n = Math.min(255 - s.stock[2], stored)
+    s.stock[2] += n
+    s.stalls[1] -= n
   }
-  if (!s.ready[1] && s.stalls[0] && s.site !== 63) s.ready[1] = now + delay
+  if (!s.ready[1] && s.stalls[0]) s.ready[1] = now + delay
 }

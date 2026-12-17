@@ -11,7 +11,7 @@ import {
   crewReady,
   sites,
 } from './chapter.js'
-import { contact, coopAt, feeder, nests } from './coop.js'
+import { contact, coopAt, basket, feeder, nests } from './coop.js'
 import { plotAt, sale } from './rules.js'
 const $ = (id) => document.getElementById(id)
 const seconds = () => Math.floor(Date.now() / 1000)
@@ -38,20 +38,29 @@ export function production({ account, player, walk, stop, changed }) {
     $('work-shop').textContent = 'Coop ↑'
     $('work-shop').setAttribute('aria-label', 'Coop upgrades')
     $('work-close').setAttribute('aria-label', 'Close upgrades')
-    $('trough-label').hidden = false
+    $('trough-label').hidden = $('basket-label').hidden = false
   }
   function stock() {
     return s.stock.flatMap((n, id) => (n ? [[id, n]] : []))
   }
   function draw() {
     if (coop) {
-      const { feed, eggs, next } = coopAt(s, seconds())
+      const { feed, eggs, stored, next, room } = coopAt(s, seconds())
+      $('basket-label').textContent = '🥚 ' + stored + (stored ? ' · Collect' : '')
+      $('basket-label').classList.toggle('empty', !stored)
       $('trough-label').textContent =
         '🌾 ' +
         feed +
-        (eggs === 63 ? ' · Full' : next ? ' · ' + Math.max(0, next - seconds()) + 's' : ' · Feed')
+        (next ? ' · ' + Math.max(0, next - seconds()) + 's' : room ? ' · Feed' : ' · Basket full')
       $('work-stock').textContent =
-        text(stock()) || (eggs ? 'Walk over eggs' : next ? 'Hens are laying' : 'Walk through wheat')
+        text(stock()) ||
+        (stored
+          ? 'Collect from the basket'
+          : eggs
+            ? 'Walk over eggs'
+            : next
+              ? 'Hens are laying'
+              : 'Walk through wheat')
       if (menu.open) fill()
       return
     }
@@ -208,7 +217,9 @@ export function production({ account, player, walk, stop, changed }) {
     let point
     if (market) point = sale
     else if (Math.hypot(x - feeder.x, z - feeder.z + 0.38) < 1.02)
-      point = { x: feeder.x + 0.65, z: feeder.z + 0.28 }
+      point = { x: feeder.x + 0.82, z: feeder.z + 0.1 }
+    else if (Math.hypot(x - basket.x, z - basket.z + 0.42) < 1.07)
+      point = { x: basket.x + 0.78, z: basket.z - 0.18 }
     else if (z < -3.2) {
       const { cut } = coopAt(s, seconds())
       const d = (p) => Math.hypot(x - p.x, z - p.z + 1)

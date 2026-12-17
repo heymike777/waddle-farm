@@ -13,7 +13,7 @@ export const farms = [
 export const hints = [
   'Sell 50 carrots to unlock Potato Hills. Each star gives 250 XP.',
   'Take potatoes to the moles. Walk right to visit the carrot stand. Both crops share your bag.',
-  'Walk through wheat, fill the trough, then pick up eggs in the pen and take them to the egg stand.',
+  'Walk through wheat, fill the trough, then collect eggs from the nests and overflow basket for the egg stand.',
   'Grow grass, graze your sheep and shear their wool. Expand your flock for bigger batches.',
   'Load three wheat per sack of flour. A second mill doubles the batch.',
   'Combine milk, eggs and carrots. Deliver in parts and get paid for the full basket.',

@@ -2,7 +2,7 @@
 import { readFileSync } from 'node:fs'
 import assert from 'node:assert/strict'
 import { sessionSigner, storeFor, farmFor, base, rpc, program } from '../src/chain.js'
-import { coopAt, feeder, nests, eggsDue } from '../src/coop.js'
+import { coopAt, basket, feeder, nests, eggsDue } from '../src/coop.js'
 import { plotAt, sale } from '../src/rules.js'
 import { orderSize, soldCarrots } from '../src/market.js'
 import { setTimeout as wait } from 'node:timers/promises'
@@ -176,6 +176,27 @@ if (process.argv.includes('--shop')) {
       async function visit(op, point, arg = 0) {
         await wait(1800)
         await update(10, { op, arg, ...point, at: Date.now() })
+      }
+      if (process.argv.includes('--basket')) {
+        // Use the ordinary harvesting and movement instructions on a test profile.
+        const project = () => coopAt(state, Math.floor(Date.now() / 1000))
+        for (let n = 0; n < 8 && !project().stored && project().feed < 8; n++) {
+          if (state.stock[0]) await visit(1, feeder)
+          else {
+            await wait(Math.max(0, state.ready[0] * 1000 - Date.now() + 100))
+            await visit(0, { x: -2.1, z: -5.3 })
+          }
+        }
+        for (let n = 0; n < 5 && !project().stored && project().next; n++)
+          await wait(Math.max(100, project().next * 1000 - Date.now() + 100))
+        const before = project()
+        assert.ok(before.stored > 0 && state.stock[2] < 255)
+        const held = state.stock[2]
+        await visit(13, basket)
+        assert.ok(state.stock[2] > held)
+        assert.equal(state.site, 63)
+        assert.equal(state.stock[2] + state.stalls[0] + state.stalls[1], held + before.stored + before.feed)
+        console.log('Verified overflow pickup with six occupied nests', state.stock[2] - held)
       }
       const priorSales = state.sales
       for (let n = 0; n < 12 && state.stock[2] < eggsDue(state); n++) {

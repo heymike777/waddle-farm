@@ -2,7 +2,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { chapterSize, decodeFarm, readStage } from './src/chain.js'
 import { jobsFor, orderFor, stageProgress, crewReady, stops } from './src/chapter.js'
-import { coopAt, coopVisit, feeder, nests, eggsDue, contact } from './src/coop.js'
+import { coopAt, coopVisit, basket, feeder, nests, eggsDue, contact } from './src/coop.js'
 import { market } from './src/market.js'
 
 const empty = () => readStage(new Uint8Array(88))
@@ -164,19 +164,42 @@ test('walk through wheat, deposit it at the trough, pick up a single egg at its 
   assert.equal(s.stalls[0], wheat - 2)
   assert.equal(contact(s, field, 19).op, 0)
 })
-test('hens conserve feed, stop at six nests and resume after collection', () => {
+test('a full trough keeps producing into the basket while away, including a partial final cycle', () => {
   const s = empty()
-  s.stock[0] = 20
+  s.stock[0] = 65
   coopVisit(s, { ...feeder, at: 10000, op: 1, arg: 0 })
-  assert.equal(s.stock[0], 2)
+  assert.equal(s.stock[0], 5)
+  assert.equal(coopAt(s, 28).eggs, 63)
+  assert.equal(coopAt(s, 28).stored, 0)
+  assert.equal(coopAt(s, 34).stored, 2)
+  assert.equal(coopAt(s, 34).feed, 52)
+  assert.throws(() => coopVisit(s, { ...feeder, at: 34000, op: 13, arg: 0 }))
+  coopVisit(s, { ...nests[5], at: 35000, op: 12, arg: 5 })
+  assert.equal(coopAt(s, 40).stored, 3)
   const full = coopAt(s, 9999)
-  assert.equal(full.eggs, 63)
-  assert.equal(full.feed, 12)
-  assert.equal(full.next, 0)
-  coopVisit(s, { ...nests[5], at: 9999000, op: 12, arg: 5 })
-  assert.equal(coopAt(s, 10004).eggs, 31)
-  assert.equal(coopAt(s, 10005).eggs, 63)
-  assert.equal(coopAt(s, 10005).feed, 11)
+  assert.deepEqual([full.eggs, full.stored, full.feed, full.next], [63, 53, 0, 0])
+  coopVisit(s, { ...basket, at: 9999000, op: 13, arg: 0 })
+  assert.equal(s.stock[2], 54)
+  assert.equal(s.stalls[1], 0)
+  assert.throws(() => coopVisit(s, { ...basket, at: 10000000, op: 13, arg: 0 }))
+})
+test('old paused pens catch up, reserve room for feed and keep excess eggs or grain', () => {
+  const s = empty()
+  s.site = 63
+  s.position.at = 10000
+  s.stalls[0] = 12
+  assert.equal(coopAt(s, 46).stored, 12)
+  s.stalls[1] = 585
+  s.stock[0] = 15
+  coopVisit(s, { ...feeder, at: 46000, op: 1, arg: 0 })
+  assert.equal(s.stock[0], 12)
+  assert.equal(contact(s, feeder, 100), undefined)
+  assert.equal(coopAt(s, 100).stored, 600)
+  s.stock[2] = 250
+  coopVisit(s, { ...basket, at: 100000, op: 13, arg: 0 })
+  assert.equal(s.stock[2], 255)
+  assert.equal(s.stalls[1], 595)
+  assert.equal(contact(s, basket, 101), undefined)
 })
 test('coop upgrades change batch rate, a single grain never yields extra eggs', () => {
   const s = empty()

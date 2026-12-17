@@ -2019,7 +2019,7 @@ button[data-item='blaze'] {
 .coop #work :is(#work-order, #work-list, #work-next),
 .coop #work-menu > div:not(#work-items),
 .coop:not(.practicing) #order svg,
-.practicing #trough-label {
+.practicing :is(#trough-label, #basket-label) {
   display: none;
 }
 .coop:not(.practicing) #order {
@@ -2056,7 +2056,7 @@ button[data-item='blaze'] {
   transform: translateX(-50%);
 }
 .coop #work-stock,
-#trough-label {
+:is(#trough-label, #basket-label) {
   padding: 0.38em 0.85em;
   border-radius: 2em;
   white-space: nowrap;
@@ -2064,10 +2064,18 @@ button[data-item='blaze'] {
   color: #fff5c3;
   box-shadow: 0 0.14em 0 #36180766;
 }
-#trough-label {
+:is(#trough-label, #basket-label) {
   font-size: clamp(11px, min(3.4vw, 2vh), 16px);
   transform: translate(-50%, -100%);
   border: 0.14em solid #fff4bb;
+}
+
+#basket-label {
+  transform: translate(-50%, -10%);
+  background: #13687b;
+}
+#basket-label.empty {
+  background: #75411f;
 }
 
 /* The lane stays open under both arrow buttons. Pad prices follow their anchors. */
