@@ -1,6 +1,7 @@
 import { group, ball, box, cyl, ring, line, shade, PI } from './toys.js'
+import { yarn } from './animals.js'
 import { counter, fence } from './farm.js'
-import { coopAt, basket, feeder, nests, harvestMask } from './coop.js'
+import { penAt, basket, feeder, nests } from './coop.js'
 
 function egg(parent, x, y, z, size = 1) {
   const o = group(parent, x, y, z)
@@ -30,9 +31,9 @@ export function carton(parent) {
 }
 
 // A tied sheaf keeps the green stem visible above the trough lip.
-function sheaf(parent, grain) {
+function sheaf(parent, grain, sheep) {
   const bundle = group(parent)
-  const ears = grain(bundle, false)
+  const ears = grain(bundle, sheep)
   ears.position.y = 0.26
   for (const d of [-1, 0, 1]) {
     const stem = cyl(bundle, 0x589425, d * 0.063, 0.18, 0, 0.038, 0.7)
@@ -43,7 +44,34 @@ function sheaf(parent, grain) {
   return bundle
 }
 
-function eggBasket(g) {
+function tuft(parent, j) {
+  const base = group(parent)
+  for (let n = 0; n < 9; n++) {
+    const a = n * 2.4 + j
+    const blade = group(base)
+    blade.rotation.y = a
+    const length = 0.56 + 0.18 * Math.cos(a * 3.2)
+    const leaf = ball(blade, [0x45b237, 0xb3df28, 0x6dcc25][n % 3], 0, length * 0.42, 0.16, 0.13, length, 0.1)
+    leaf.rotation.x = 0.18 + (0.58 * (n % 4)) / 3
+  }
+  return base
+}
+
+export function woolBundle(parent) {
+  const base = group(parent)
+  const balls = [-1, 0, 1].map((d) => yarn(base, 0.44 * d, 0, 0))
+  return {
+    base,
+    fill(n) {
+      balls.forEach((o, j) => {
+        o.scale.setScalar(j < n ? 1 : 0.001)
+        o.position.x = 0.44 * (j - (Math.min(n, 3) - 1) / 2)
+      })
+    },
+  }
+}
+
+function produceBasket(g, sheep) {
   const base = group(g, basket.x, 0, basket.z)
   shade(base, 0, 0, 2.82, 1.94)
   const weave = group(base)
@@ -82,8 +110,8 @@ function eggBasket(g) {
       const a = (j * 2 * PI) / n + y
       pile.push([r * Math.cos(a), y, 0.73 * r * Math.sin(a)])
     }
-  const eggs = pile.map(([x, y, z], i) => {
-    const o = egg(base, x, 0.84 + y, z)
+  const goods = pile.map(([x, y, z], i) => {
+    const o = (sheep ? yarn : egg)(base, x, 0.84 + y, z)
     o.rotation.z = 0.32 * Math.sin(i * 1.8)
     return o
   })
@@ -94,14 +122,17 @@ function eggBasket(g) {
     last = count
     const a = Math.min(1, (t - bounce) * 2.8)
     base.scale.y = 1 + 0.09 * Math.sin(2 * PI * a)
-    eggs.forEach((o, j) => o.scale.setScalar(j < count ? 1 : 0.001))
+    goods.forEach((o, j) => o.scale.setScalar(j < count ? 1 : 0.001))
   }
 }
 
-export function coopScene(root, plots, grain, critter) {
+export function penScene(root, plots, grain, critter, zone) {
+  const sheep = zone === 3
+  const pack = sheep ? woolBundle : carton
+  const perLayer = sheep ? 3 : 6
   const g = group(root)
   const plants = plots.map((p, j) => {
-    const crop = grain(g, false)
+    const crop = sheep ? tuft(g, j) : grain(g, false)
     crop.position.set(p.x, 0.66, p.z)
     crop.rotation.y = 0.45 * Math.sin(j)
     return crop
@@ -118,69 +149,79 @@ export function coopScene(root, plots, grain, critter) {
     box(trough, 0xe68b3b, d * 0.85, 0.32, 0, 0.122, 0.49, 0.75)
     for (const k of [-1, 1]) ball(trough, 0x91512d, 0.76 * k, 0.34, d * 0.39, 0.09)
   }
-  const fillBasket = eggBasket(g)
+  const fillBasket = produceBasket(g, sheep)
   const bundles = [0, -1, 1, -2, 2, 0, -1, 1, -2, 2].map((x, j) => {
-    const o = sheaf(trough, grain)
+    const o = sheaf(trough, grain, sheep)
     const back = j >= 5
     o.position.set(x * 0.283, back ? 0.64 : 0.49, back ? -0.18 : 0.14)
     o.rotation.set(back ? -0.32 : 0.28, 0.18 * Math.sin(j), -x * 0.18)
     return o
   })
-  const hens = Array.from({ length: 5 }, () => critter(g, 2))
-  const beds = nests.map(({ x, z }, j) => {
-    const nest = group(g, x, 0, z)
-    shade(nest, 0, 0, 1.52, 1.36)
-    cyl(nest, 0xba6227, 0, 0.065, 0, 0.44, 0.11)
-    ring(nest, 0xe6942e, 0, 0.146, 0, 0.405, 0.074)
-    for (let k = 0; k < 12; k++) {
-      const a = (k * PI) / 6
-      const straw = ball(
-        nest,
-        k % 2 ? 0xffd564 : 0xf4af36,
-        Math.sin(a) * 0.393,
-        0.17 + Math.sin(k * 3) * 0.027,
-        Math.cos(a) * 0.393,
-        0.42,
-        0.103,
-        0.114,
-      )
-      straw.rotation.y = a + 0.24
-    }
-    const o = egg(nest, 0, 0.41, 0)
-    o.rotation.z = 0.19 * Math.sin(3 + j)
-    return o
-  })
+  const animals = Array.from({ length: sheep ? 8 : 5 }, () => critter(g, zone))
+  const beds = sheep
+    ? []
+    : nests.map(({ x, z }, j) => {
+        const nest = group(g, x, 0, z)
+        shade(nest, 0, 0, 1.52, 1.36)
+        cyl(nest, 0xba6227, 0, 0.065, 0, 0.44, 0.11)
+        ring(nest, 0xe6942e, 0, 0.146, 0, 0.405, 0.074)
+        for (let k = 0; k < 12; k++) {
+          const a = (k * PI) / 6
+          const straw = ball(
+            nest,
+            k % 2 ? 0xffd564 : 0xf4af36,
+            Math.sin(a) * 0.393,
+            0.17 + Math.sin(k * 3) * 0.027,
+            Math.cos(a) * 0.393,
+            0.42,
+            0.103,
+            0.114,
+          )
+          straw.rotation.y = a + 0.24
+        }
+        const o = egg(nest, 0, 0.41, 0)
+        o.rotation.z = 0.19 * Math.sin(3 + j)
+        return o
+      })
   const stall = group(g, counter.x, 0, counter.z)
   stall.rotation.y = counter.angle
   for (const d of [-1, 1]) {
-    const tray = carton(stall)
-    tray.base.position.set(d * 0.89, 1.28, 0.41)
+    const tray = pack(stall)
+    tray.base.position.set(d * 0.89, sheep ? 1.39 : 1.28, 0.41)
     tray.base.scale.setScalar(0.73)
   }
-  // An egg emblem above the striped awning, visible even with customers in front.
+  // A product emblem above the striped awning, visible even with customers in front.
   cyl(stall, 0x864518, 0, 3.04, 0.86, 0.57, 0.14).rotation.x = PI / 2
   cyl(stall, 0x4bbcd7, 0, 3.04, 0.95, 0.51, 0.1).rotation.x = PI / 2
-  egg(stall, 0, 3.06, 1.05, 1.38)
+  if (sheep) yarn(stall, 0, 3.06, 1.05, 1.64)
+  else egg(stall, 0, 3.06, 1.05, 1.38)
   const layers = Array.from({ length: 5 }, () => {
     const wheat = group(g)
     for (const d of [-1, 1]) {
-      const o = grain(wheat, false)
+      const o = grain(wheat, sheep)
       o.position.set(-0.49, d * 0.055, d * 0.136)
       o.rotation.z = -PI / 2
       o.scale.setScalar(1.48)
     }
     const tie = ring(wheat, 0xb06527, 0, 0, 0, 0.26, 0.06)
     tie.rotation.set(0, PI / 2, 0)
-    return { tray: carton(g), wheat }
+    return { tray: pack(g), wheat }
   })
+  const clippings = sheep
+    ? Array.from({ length: 24 }, (_, j) => ({
+        blade: ball(g, j % 2 ? 0x88d417 : 0xd9f94b, 0, -60, 0, 0.07, 0.23, 0.055),
+        start: -1,
+      }))
+    : []
+  let clipped = 0
   // Reuse a small pool of moving goods for harvest, feed, pickups and sales.
   const movers = Array.from({ length: 12 }, () => {
     const holder = group(g, 0, -60, 0)
     return {
       holder,
       egg: egg(holder, 0, 0, 0),
-      grain: sheaf(holder, grain),
-      tray: carton(holder),
+      grain: sheaf(holder, grain, sheep),
+      tray: pack(holder),
       start: -10,
     }
   })
@@ -205,10 +246,19 @@ export function coopScene(root, plots, grain, critter) {
     changed(old, s, job) {
       if (!bag) return
       if (job.op === 0) {
-        const mask = harvestMask(s.position, coopAt(old, Math.floor(s.position.at / 1000)).cut)
+        const mask = s.extra & ~penAt(old, Math.floor(s.position.at / 1000), zone).cut
         let n = 0
-        for (const [j, p] of plots.entries())
-          if (mask & (1 << j)) fly('grain', { x: p.x, y: 0.9, z: p.z }, null, 0.04 * n++)
+        for (const [j, p] of plots.entries()) {
+          if (!(mask & (1 << j))) continue
+          fly('grain', { x: p.x, y: 0.9, z: p.z }, null, 0.04 * n++)
+          if (sheep)
+            for (let k = 0; k < 5; k++) {
+              const f = clippings[clipped++ % clippings.length]
+              f.start = time
+              f.origin = p
+              f.angle = j + k * 2.4
+            }
+        }
       }
       if (job.op === 1) {
         const amount = old.stock[0] + old.stock[1] - s.stock[0] - s.stock[1]
@@ -220,21 +270,36 @@ export function coopScene(root, plots, grain, critter) {
         }
       }
       if (job.op === 13) {
-        const count = s.stock[2] - old.stock[2]
-        for (let j = 0; j < Math.min(5, Math.ceil(count / 6)); j++)
-          fly('tray', { ...basket, y: 1.04 }, null, 0.09 * j, Math.min(6, count - 6 * j))
+        const count = s.stock[zone] - old.stock[zone]
+        for (let j = 0; j < Math.min(5, Math.ceil(count / perLayer)); j++)
+          fly('tray', { ...basket, y: 1.04 }, null, 0.09 * j, Math.min(perLayer, count - perLayer * j))
       }
       if (job.op === 12) fly('egg', { ...nests[job.arg], y: 0.4 }, null)
-      if (job.op === 7) fly('tray', bag, { x: 2.64, y: 1.55, z: 3.27 }, 0, old.stock[2] - s.stock[2])
+      if (job.op === 7) fly('tray', bag, { x: 2.64, y: 1.55, z: 3.27 }, 0, old.stock[zone] - s.stock[zone])
     },
     update(s, t, now) {
       stock = s.stock
       time = t
-      const { eggs, stored, cut, feed, next } = coopAt(s, now)
+      const { eggs, stored, cut, feed, next } = penAt(s, now, zone)
       plants.forEach((o, j) => {
-        o.scale.setScalar(cut & (1 << j) ? 0.18 : 1.27)
+        if (sheep) o.scale.set(1.37, cut & (1 << j) ? 0.22 : 1.37, 1.37)
+        else o.scale.setScalar(cut & (1 << j) ? 0.18 : 1.27)
         o.rotation.z = 0.14 * Math.sin(t * 2.7 + j)
       })
+      for (const f of clippings) {
+        const age = (t - f.start) / 0.38
+        if (age >= 1) {
+          f.blade.position.y = -60
+          continue
+        }
+        const { origin, angle } = f
+        f.blade.position.set(
+          origin.x + Math.cos(angle) * age * 0.8,
+          0.72 + age * (2.5 - 2.7 * age),
+          origin.z + Math.sin(angle) * age * 0.8,
+        )
+        f.blade.rotation.z = angle + age * 7
+      }
       fillBasket(stored, t)
       let visible = feed
       if (unloading) {
@@ -252,9 +317,21 @@ export function coopScene(root, plots, grain, critter) {
         o.position.y = 0.46 + 0.046 * Math.sin(t * 3 + j)
       })
       lastEggs = eggs
-      hens.forEach((h, j) => {
+      animals.forEach((h, j) => {
         const feeding = !!next
         const phase = t * 1.6 + j * 2.1
+        if (sheep) {
+          const row = Math.floor(j / 3)
+          h.base.scale.setScalar(j < 3 + s.upgrades[0] ? 0.87 : 0.001)
+          h.base.position.set(
+            -2.51 + (j % 3) * 1.32 + (row === 2 ? 0.52 : 0) + 0.21 * Math.sin(phase * 0.66),
+            0,
+            -0.5 + row * 1.12 + 0.19 * Math.cos(phase),
+          )
+          h.base.rotation.y = 0.34 + 0.6 * Math.cos(phase * 0.5)
+          h.pose(t + 0.36 * j, feeding, true)
+          return
+        }
         h.base.scale.setScalar(j < 2 + s.upgrades[0] ? 0.83 : 0.001)
         h.base.position.set(-2.51 + j * 0.765 + 0.16 * Math.sin(phase), 0, -0.65 + 0.33 * Math.cos(phase))
         h.base.rotation.y = (feeding ? -2.68 : 0) + 0.4 * Math.cos(phase)
@@ -268,7 +345,7 @@ export function coopScene(root, plots, grain, critter) {
     stack(links) {
       bag = links[0].position
       topSheaf = null
-      const trays = Math.min(stock[0] || stock[1] ? 4 : 5, Math.ceil(stock[2] / 6))
+      const trays = Math.min(stock[0] || stock[1] ? 4 : 5, Math.ceil(stock[zone] / perLayer))
       layers.forEach(({ tray, wheat }, j) => {
         const link = links[j]
         const item = j < trays ? tray.base : wheat
@@ -276,7 +353,7 @@ export function coopScene(root, plots, grain, critter) {
         if (j >= trays + stock[0] + stock[1]) return
         item.position.copy(link.position)
         item.rotation.set(link.pitch, 0, link.tilt + (j >= trays ? 0.1 * Math.sin(j * 3.5) : 0))
-        if (j < trays) tray.fill(stock[2] - 6 * j)
+        if (j < trays) tray.fill(stock[zone] - perLayer * j)
         else topSheaf = link.position
       })
       for (const f of movers) {

@@ -2,7 +2,7 @@
 import { readFileSync } from 'node:fs'
 import assert from 'node:assert/strict'
 import { sessionSigner, storeFor, farmFor, base, rpc, program } from '../src/chain.js'
-import { coopAt, basket, feeder, nests, eggsDue } from '../src/coop.js'
+import { penAt, basket, feeder, nests, eggsDue } from '../src/coop.js'
 import { plotAt, sale } from '../src/rules.js'
 import { orderSize, soldCarrots } from '../src/market.js'
 import { setTimeout as wait } from 'node:timers/promises'
@@ -179,7 +179,7 @@ if (process.argv.includes('--shop')) {
       }
       if (process.argv.includes('--basket')) {
         // Use the ordinary harvesting and movement instructions on a test profile.
-        const project = () => coopAt(state, Math.floor(Date.now() / 1000))
+        const project = () => penAt(state, Math.floor(Date.now() / 1000))
         for (let n = 0; n < 8 && !project().stored && project().feed < 8; n++) {
           if (state.stock[0]) await visit(1, feeder)
           else {
@@ -200,7 +200,7 @@ if (process.argv.includes('--shop')) {
       }
       const priorSales = state.sales
       for (let n = 0; n < 12 && state.stock[2] < eggsDue(state); n++) {
-        const { eggs, next } = coopAt(state, Math.floor(Date.now() / 1000))
+        const { eggs, next } = penAt(state, Math.floor(Date.now() / 1000))
         const j = nests.findIndex((p, k) => eggs & (1 << k))
         if (j >= 0) await visit(12, nests[j], j)
         else if (next) await wait(Math.max(100, next * 1000 - Date.now() + 100))

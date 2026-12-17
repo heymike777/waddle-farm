@@ -6,8 +6,9 @@
 - [x] Give the farm one coin balance and one overall player level. Preserve earlier order histories, helpers, partial baskets, earnings and bag upgrades. Keep Weekly Harvest practice and cosmetic ownership separate.
 - [x] Give carrots and potatoes separate gardens, buyers and counters. Share vegetable slots, accept partial deliveries and support paid bag and local farmhand platforms.
 - [x] Keep previously started timers running. Let the coop fill its nests, crops regrow, production jobs mature and the Golden Acres crew work while the player visits other zones.
-- [ ] Replace the remaining task menus from Woolly Meadows onwards with walkable interactions. Start with shearing and wool drop-off.
-- [ ] Connect downstream recipes to goods from earlier zones. The first release carries both vegetables, wheat and egg cartons visually. Later recipes still use their own station stock.
+- [x] Mow grass by walking through it, feed sheep, pick up wool from the basket and sell it at the teal stall.
+- [ ] Replace the remaining task menus from Windmill Fields onwards with walkable interactions.
+- [ ] Connect downstream recipes to goods from earlier zones. The first release carries both vegetables, wheat, egg cartons, grass and wool visually. Later recipes still use their own station stock.
 - [ ] Playtest travel times, upgrade prices, route discovery and the shift limit before changing the economy or adding ranked rewards.
 
 | Zone | Main goal | Two optional goals |

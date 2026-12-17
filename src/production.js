@@ -11,13 +11,14 @@ import {
   crewReady,
   sites,
 } from './chapter.js'
-import { contact, coopAt, basket, feeder, nests } from './coop.js'
+import { contact, penAt, basket, feeder, nests } from './coop.js'
 import { plotAt, sale } from './rules.js'
 const $ = (id) => document.getElementById(id)
 const seconds = () => Math.floor(Date.now() / 1000)
 export function production({ account, player, walk, stop, changed }) {
   const i = account.state.active
-  const coop = i === 2
+  const pen = i === 2 || i === 3
+  const sheep = i === 3
   const text = (items) =>
     items.map(([id, n]) => (i === 3 && id === 0 ? '🌿' : icons[id]) + ' ' + n).join('  ')
   const menu = $('work-menu'),
@@ -33,10 +34,10 @@ export function production({ account, player, walk, stop, changed }) {
     upgrading = false
   work.hidden = false
   document.body.classList.add('producing')
-  if (coop) {
-    document.body.classList.add('coop')
-    $('work-shop').textContent = 'Coop ↑'
-    $('work-shop').setAttribute('aria-label', 'Coop upgrades')
+  if (pen) {
+    document.body.classList.add('pen', sheep ? 'pasture' : 'coop')
+    $('work-shop').textContent = sheep ? 'Pasture ↑' : 'Coop ↑'
+    $('work-shop').setAttribute('aria-label', sheep ? 'Pasture upgrades' : 'Coop upgrades')
     $('work-close').setAttribute('aria-label', 'Close upgrades')
     $('trough-label').hidden = $('basket-label').hidden = false
   }
@@ -44,12 +45,12 @@ export function production({ account, player, walk, stop, changed }) {
     return s.stock.flatMap((n, id) => (n ? [[id, n]] : []))
   }
   function draw() {
-    if (coop) {
-      const { feed, eggs, stored, next, room } = coopAt(s, seconds())
-      $('basket-label').textContent = '🥚 ' + stored + (stored ? ' · Collect' : '')
-      $('basket-label').classList.toggle('empty', !stored)
+    if (pen) {
+      const { feed, eggs, stored, next, room } = penAt(s, seconds(), i)
+      $('basket-label').textContent = icons[i] + ' ' + stored + (stored ? ' · Collect' : '')
+      $('basket-label').classList.toggle('basket-empty', !stored)
       $('trough-label').textContent =
-        '🌾 ' +
+        (sheep ? '🌿 ' : '🌾 ') +
         feed +
         (next ? ' · ' + Math.max(0, next - seconds()) + 's' : room ? ' · Feed' : ' · Basket full')
       $('work-stock').textContent =
@@ -59,8 +60,12 @@ export function production({ account, player, walk, stop, changed }) {
           : eggs
             ? 'Walk over eggs'
             : next
-              ? 'Hens are laying'
-              : 'Walk through wheat')
+              ? sheep
+                ? 'Sheep are grazing'
+                : 'Hens are laying'
+              : sheep
+                ? 'Walk through grass'
+                : 'Walk through wheat')
       if (menu.open) fill()
       return
     }
@@ -148,7 +153,7 @@ export function production({ account, player, walk, stop, changed }) {
     panel.scrollTop = top
   }
   function open(upgrade) {
-    if (busy || (coop && !upgrade)) return
+    if (busy || (pen && !upgrade)) return
     stop()
     upgrading = upgrade
     if (!menu.open) menu.showModal()
@@ -160,7 +165,7 @@ export function production({ account, player, walk, stop, changed }) {
   $('work-close').onclick = () => menu.close()
   $('work-list').onclick = () => open(false)
   $('work-shop').onclick = () => open(true)
-  if (!coop) next.onclick = () => start(jobsFor(i, s, seconds(), stall).next)
+  if (!pen) next.onclick = () => start(jobsFor(i, s, seconds(), stall).next)
   orders.onclick = () => {
     if (i === 9) {
       stall = (stall + 1) % 4
@@ -189,12 +194,12 @@ export function production({ account, player, walk, stop, changed }) {
     busy = false
     for (const id of ['mode-button', 'gear', 'wallet', 'work-shop', 'work-list', 'work-order'])
       $(id).disabled = false
-    if (coop && state.sales > prior.sales) saleAt = Date.now() + 1460
+    if (pen && state.sales > prior.sales) saleAt = Date.now() + 1460
     changed(prior, state, job)
     draw()
   }
   // Keep the path while a rollup confirmation is in flight. Re-evaluate each
-  // contact against the confirmed bag so a fast walk never picks an egg twice.
+  // contact against the confirmed bag so a fast walk never collects the same goods twice.
   const path = []
   let saleAt = 0
   function checkGround() {
@@ -206,14 +211,14 @@ export function production({ account, player, walk, stop, changed }) {
     while (path.length) {
       const p = path.shift()
       if (at - p.at > 15000) continue
-      const job = contact(s, p, Math.floor(p.at / 1000))
+      const job = contact(s, p, Math.floor(p.at / 1000), i)
       if (job && (job.op !== 7 || p.at >= saleAt)) {
         void submit(job, p, p.at)
         return
       }
     }
   }
-  function coopTap(x, z, market) {
+  function penTap(x, z, market) {
     let point
     if (market) point = sale
     else if (Math.hypot(x - feeder.x, z - feeder.z + 0.38) < 1.02)
@@ -221,12 +226,12 @@ export function production({ account, player, walk, stop, changed }) {
     else if (Math.hypot(x - basket.x, z - basket.z + 0.42) < 1.07)
       point = { x: basket.x + 0.78, z: basket.z - 0.18 }
     else if (z < -3.2) {
-      const { cut } = coopAt(s, seconds())
+      const { cut } = penAt(s, seconds(), i)
       const d = (p) => Math.hypot(x - p.x, z - p.z + 1)
       point = Array.from({ length: 20 }, (_, k) => plotAt(k))
         .filter((p, k) => !(cut & (1 << k)) && d(p) < 1.65)
         .sort((a, b) => d(a) - d(b))[0]
-    } else point = nests.find((p) => Math.hypot(x - p.x, z - p.z + 0.32) < 0.66)
+    } else if (!sheep) point = nests.find((p) => Math.hypot(x - p.x, z - p.z + 0.32) < 0.66)
     if (!point) return false
     walk(point.x, point.z)
     return true
@@ -253,7 +258,7 @@ export function production({ account, player, walk, stop, changed }) {
       }
     },
     tap(x, z, hitOrder) {
-      if (coop) return coopTap(x, z, hitOrder)
+      if (pen) return penTap(x, z, hitOrder)
       if (busy) return false
       if (i === 9) {
         const counter = festivalStalls.findIndex(([sx, sz]) => Math.hypot(sx - x, sz - z - 0.95) < 1.05)
@@ -281,7 +286,7 @@ export function production({ account, player, walk, stop, changed }) {
         last = t
         draw()
       }
-      if (coop) return checkGround()
+      if (pen) return checkGround()
       if (going) {
         const [x, z] = stops[going.loc]
         if (Math.hypot(player.x - x, player.z - z) < 0.32) void submit(going)

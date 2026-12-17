@@ -2,7 +2,7 @@ import { feeder, basket, eggsDue, eggOrder } from './coop.js'
 import { district } from './district.js'
 import { pads, padPrice, unlocked, span } from './estate.js'
 import { farms } from './chapter.js'
-import { carton } from './coop-art.js'
+import { carton, woolBundle } from './coop-art.js'
 import { grain } from './chapter-art.js'
 import { production } from './production.js'
 import { modes } from './modes.js'
@@ -135,7 +135,7 @@ function updateCamera(dt) {
     k
   camera.position.set(focus.x, Math.sin(pitch) * 25, focus.z + Math.cos(pitch) * 25)
   camera.updateMatrixWorld()
-  if (stage === 2 && producing()) {
+  if (inPen()) {
     const nearby = distance(feeder) < 1.65
     const feed = new T.Vector3(feeder.x + (nearby ? 1.92 : 0), 1.38, feeder.z).project(camera)
     const label = $('trough-label')
@@ -186,9 +186,16 @@ function hide(o) {
   o.position.y = -60
 }
 const load = Array.from({ length: 10 }, () => crop())
-const coopCargo =
-  saved && Array.from({ length: 5 }, () => ({ tray: carton(actors), wheat: grain(actors, false) }))
-let updateStack = carrotStack(20)
+const penCargo = saved
+  ? [2, 3].map((zone) => ({
+      zone,
+      layers: Array.from({ length: 5 }, () => ({
+        pack: zone === 2 ? carton(actors) : woolBundle(actors),
+        feed: grain(actors, zone === 3),
+      })),
+    }))
+  : []
+let updateStack = carrotStack(25)
 const delivery = Array.from({ length: 6 }, () => {
   const model = crop()
   hide(model)
@@ -285,7 +292,7 @@ async function travelTo(next, crossing = false) {
   nextHarvest = chapter ? 0 : clock + (saved.pickAt - Date.now()) / 1000
   shownOrder = -1
   flights.clear()
-  updateStack = carrotStack(20)
+  updateStack = carrotStack(25)
   restorePlots()
   mountWork()
   roster.syncCoins()
@@ -345,6 +352,7 @@ function projectSigns() {
     const carrots = stage === 0 ? inventory : otherCrops(),
       spuds = stage === 1 ? inventory : otherCrops()
     const stock = account.state.fields[2]?.stock
+    const pasture = account.state.fields[3]?.stock
     info.textContent =
       '🎒 ' +
       (carrots + spuds) +
@@ -353,7 +361,9 @@ function projectSigns() {
       (carrots ? '   🥕 ' + carrots : '') +
       (spuds ? '   🥔 ' + spuds : '') +
       (stock?.[0] ? '   🌾 ' + stock[0] : '') +
-      (stock?.[2] ? '   🥚 ' + stock[2] : '')
+      (stock?.[2] ? '   🥚 ' + stock[2] : '') +
+      (pasture?.[0] ? '   🌿 ' + pasture[0] : '') +
+      (pasture?.[3] ? '   🧶 ' + pasture[3] : '')
     info.classList.toggle('full', carrots + spuds >= capacity)
   }
 }
@@ -428,7 +438,7 @@ function updateEstate(dt) {
         for (const [j, p] of z.plots.entries())
           p.model.scale.setScalar(s.ready[j] <= Date.now() ? 1.225 : 0.001)
       for (const c of z.line.customers)
-        z.rabbits[c.id].animate(clock, z.line.pose(c, clock), i === 1 || i === 2)
+        z.rabbits[c.id].animate(clock, z.line.pose(c, clock), i === 1 || i === 2 || i === 3)
     }
     if (z.helper) {
       z.helper.base.scale.setScalar(s.worker ? 0.79 : 0.001)
@@ -543,7 +553,7 @@ canvas.onpointerup = (e) => {
       Math.hypot(x - counter.x, z - counter.z + 1.62) < 2.06 ||
       rabbits.some(({ base }) => Math.hypot(x - base.position.x, z - base.position.z + 1.47) < 1.29) ||
       Math.hypot(x - sale.x, z - sale.z) < 1.12
-    if (producing() && stage === 2) {
+    if (inPen()) {
       for (const [id, point] of [
         ['trough-label', feeder],
         ['basket-label', basket],
@@ -767,7 +777,7 @@ function swapRound(round) {
   velocity.set(0, 0)
   speed = 0
   face = round.face
-  updateStack = carrotStack(20)
+  updateStack = carrotStack(25)
   for (const f of [...delivery, ...coinFx, ...dust]) {
     f.age = 1
     hide(f.model ?? f.o)
@@ -889,20 +899,22 @@ function stack(dt) {
     estate && stage >= 2 ? account.state.fields[0].inventory + account.state.fields[1].inventory : 0
   const count = Math.min(10, inventory + otherCrops() + roots)
   const potatoes = estate ? (hills ? inventory : (account.state.fields[1]?.inventory ?? 0)) : 0
-  const stock = estate && account.state.fields[2]?.stock
   let height = count
-  if (coopCargo)
-    for (const [j, { tray, wheat }] of coopCargo.entries()) {
-      tray.base.position.y = wheat.position.y = -60
-      if (!stock || stage === 2) continue
-      const n = Math.min(4, Math.ceil(stock[2] / 6))
+  for (const { zone, layers } of penCargo) {
+    const stock = estate && stage !== zone && account.state.fields[zone]?.stock
+    const perLayer = zone === 2 ? 6 : 3
+    for (const [j, { pack, feed }] of layers.entries()) {
+      pack.base.position.y = feed.position.y = -60
+      if (!stock) continue
+      const n = Math.min(4, Math.ceil(stock[zone] / perLayer))
       if (j >= n + stock[0] + stock[1]) continue
-      const o = j < n ? tray.base : wheat,
+      const o = j < n ? pack.base : feed,
         link = links[height++]
-      if (j < n) tray.fill(stock[2] - 6 * j)
+      if (j < n) pack.fill(stock[zone] - perLayer * j)
       o.position.copy(link.position)
       o.rotation.set(link.pitch, 0, link.tilt + (j < n ? 0 : -PI / 2))
     }
+  }
   if (producing()) chapter.stack(links.slice(height), displayStock)
   for (const [i, o] of load.entries()) {
     arc(i, null)
@@ -932,18 +944,27 @@ function stack(dt) {
     o.scale.setScalar(1.384)
   }
 }
+function inPen() {
+  return producing() && (stage === 2 || stage === 3)
+}
+function penOrder(s) {
+  return eggOrder(s) + (stage === 3 ? 1 : 0)
+}
+function penDue(s) {
+  return stage === 3 ? penOrder(s) - s.delivered[0] : eggsDue(s)
+}
 function updateCustomers() {
-  const eggs = producing() && stage === 2
+  const pen = inPen()
   for (const customer of line.customers) {
     const pose = line.pose(customer, clock)
-    rabbits[customer.id].animate(clock, pose, eggs || customer.potatoes)
+    rabbits[customer.id].animate(clock, pose, pen || customer.potatoes)
   }
-  if (eggs) {
-    const due = eggsDue(account.state)
+  if (pen) {
+    const due = penDue(account.state)
     if (due !== shownOrder) {
       shownOrder = due
       $('need').textContent = due
-      orderUI.setAttribute('aria-label', due + (due === 1 ? ' egg' : ' eggs'))
+      orderUI.setAttribute('aria-label', due + (stage === 3 ? ' wool' : due === 1 ? ' egg' : ' eggs'))
       pop(orderUI)
     }
     return
@@ -1119,7 +1140,7 @@ function pack(state, preferred) {
     for (const id of ids) if (n < state.stock[id] && displayStock.length < 5) displayStock.push(id)
 }
 function mountWork() {
-  document.body.classList.remove('producing', 'coop')
+  document.body.classList.remove('producing', 'pen', 'coop', 'pasture')
   $('work').hidden = $('trough-label').hidden = $('basket-label').hidden = true
   $('work-shop').textContent = 'Upgrades'
   $('work-shop').removeAttribute('aria-label')
@@ -1127,7 +1148,7 @@ function mountWork() {
   work = null
   if (!chapter) return
   orderUI.classList.remove('potatoes')
-  if (stage === 2) line.front().received = eggOrder(saved) - eggsDue(saved)
+  if (stage === 2 || stage === 3) line.front().received = penOrder(saved) - penDue(saved)
   else pack(saved)
   work = production({
     account,
@@ -1138,9 +1159,9 @@ function mountWork() {
       target = new T.Vector2(x, z)
     },
     changed(old, state, job) {
-      if (stage === 2) {
+      if (stage === 2 || stage === 3) {
         chapter.changed(old, state, job)
-        line.front().received = state.sales > old.sales ? eggOrder(old) : eggOrder(state) - eggsDue(state)
+        line.front().received = state.sales > old.sales ? penOrder(old) : penOrder(state) - penDue(state)
       } else pack(state, job.product)
       const reward = state.coins - old.coins
       if (state.sales > old.sales) {
@@ -1156,7 +1177,8 @@ function mountWork() {
       else if (reward > 0)
         toast((state.active === 9 && state.extra > old.extra ? 'Special! ' : '') + copy.coins(reward))
       else if (job.op === 8) toast('Upgrade complete!')
-      else if (job.op === 7) toast(stage === 2 ? 'Eggs delivered' : 'Basket updated')
+      else if (job.op === 7)
+        toast(stage === 2 ? 'Eggs delivered' : stage === 3 ? 'Wool delivered' : 'Basket updated')
       if (state.active === 9 && old.sales < 100 && state.sales === 100) {
         for (let j = 0; j < 12; j++)
           setTimeout(

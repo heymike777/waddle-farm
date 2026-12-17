@@ -130,7 +130,7 @@ export function district(i, field) {
   }
   const chapter = i >= 2 ? landscape(actors, i, plots) : null
   const line = market(customers.length, field?.sales, field?.received, i === 1)
-  const rabbits = line.customers.map(({ id }) => bunny(actors, id, i === 1, i === 2, i === 1))
+  const rabbits = line.customers.map(({ id }) => bunny(actors, id, i === 1, i === 2, i === 1, i === 3))
   const platforms = i < 2 ? pads.map((p, j) => platform(actors, p, j)) : []
   const helper = i < 2 ? bunny(actors, 2, i === 1) : null
   if (i < 2)

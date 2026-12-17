@@ -53,7 +53,19 @@ function blink(all, t) {
   const a = 1 - 0.95 * Math.pow(Math.max(0, Math.cos(2.07 * t)), 450)
   for (const eye of all) eye.scale.y = a
 }
-export function bunny(p, id, hills = false, eggs = false, mole = false) {
+export function yarn(parent, x = 0, y = 0, z = 0, size = 1) {
+  const g = group(parent, x, y, z)
+  ball(g, 0xff9951, 0, 0, 0, 0.455, 0.45, 0.45)
+  for (const d of [-1, 1]) {
+    const wrap = group(g)
+    wrap.rotation.z = d * 0.77
+    for (let n = 0; n < 3; n++)
+      ring(wrap, n === 1 ? 0xffc475 : 0xf57b42, 0, d * (0.03 + n * 0.054), 0, 0.218 - 0.017 * n, 0.031)
+  }
+  g.scale.setScalar(size)
+  return g
+}
+export function bunny(p, id, hills = false, eggs = false, mole = false, wool = false) {
   const { scarf, trim, hat, size } = customers[id]
   const fur = mole ? [0x513843, 0x645162, 0x775044, 0x423e53][id % 4] : customers[id].fur
   const base = group(p)
@@ -117,8 +129,9 @@ export function bunny(p, id, hills = false, eggs = false, mole = false) {
     const piece = group(basket, Math.cos(a) * 0.154, 0.23 + (i % 2) * 0.05, Math.sin(a) * 0.154)
     piece.rotation.set(Math.sin(a) * 0.33, 0, -Math.cos(a) * 0.33)
     const veg = group(piece)
-    const spud = hills || eggs ? group(piece) : null
-    if (eggs) ball(spud, 0xfff9e4, 0, 0.04, 0, 0.24, 0.31, 0.24)
+    const spud = hills || eggs || wool ? group(piece) : null
+    if (wool) yarn(spud, 0, 0.04, 0, 0.52)
+    else if (eggs) ball(spud, 0xfff9e4, 0, 0.04, 0, 0.24, 0.31, 0.24)
     else if (spud) ball(spud, 0xffc262, 0, 0.04, 0, 0.25, 0.255, 0.23)
     ball(veg, 0xff7309, 0, 0, 0, 0.195, 0.34, 0.19)
     for (const s of sides)

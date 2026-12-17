@@ -206,10 +206,6 @@ impl Stage {
         }
         let u = self.upgrades;
         let (item, count, seconds) = match op {
-            1 if i == 3 => {
-                self.take(GRAIN, 1)?;
-                (WOOL, 3 + u[0], 8 - u32::from(u[1] + u[2]))
-            }
             1 if matches!(i, 5 | 6 | 8) => {
                 self.take(GRAIN, 1)?;
                 (EGG, 3, 5)
@@ -321,23 +317,30 @@ impl Stage {
         self.ready[4] = t + 8;
         Ok(())
     }
-    // Sunny Coop has its own use for the existing stage fields. No profile resize:
-    // extra = harvested stalks, site = occupied nests, stalls[0] = wheat in the trough.
-    fn coop(&mut self, a: &super::Action, k: usize, t: u32) -> ProgramResult {
+    // Pens use extra for cut plots, site for occupied nests and stalls for feed and output.
+    fn pen(&mut self, i: u8, a: &super::Action, k: usize, t: u32) -> ProgramResult {
         const LIMIT: u16 = 60;
-        const BASKET: u16 = 600; // stalls[1] is the Sunny Coop overflow basket.
+        const BASKET: u16 = 600;
+        let sheep = i == 3;
+        let product = if sheep { WOOL } else { EGG };
+        // One grass bundle feeds the whole flock. Reserve for future sheep upgrades too.
+        let reserve = if sheep { 8 } else { 1 };
         if self.flags == 0 {
             // Previous carrot orders can no longer be filled. Recover partial deposits as feed.
-            if self.sales % 3 == 2 {
+            if !sheep && self.sales % 3 == 2 {
                 self.stalls[0] = self.delivered[0].into();
                 self.delivered[0] = 0;
             }
             self.flags = 1;
         }
-        let delay = 6 - u32::from(self.upgrades[1]);
+        let delay = if sheep {
+            8 - u32::from(self.upgrades[1] + self.upgrades[2])
+        } else {
+            6 - u32::from(self.upgrades[1])
+        };
         if self.ready[1] == 0 && self.stalls[0] > 0 {
             // Previous full pens paused the clock. Resume from the last visit.
-            let start = if self.site == 63 && self.last >= 1000 {
+            let start = if !sheep && self.site == 63 && self.last >= 1000 {
                 u32::try_from(self.last / 1000).map_err(|_| INVALID)?
             } else {
                 t
@@ -350,17 +353,26 @@ impl Stage {
             let legacy = self.jobs[0] & 15;
             self.jobs[0] = 0;
             let used = (cycles - u32::from(legacy != 0))
-                .saturating_mul(2 + u32::from(self.upgrades[0]))
+                .saturating_mul(if sheep {
+                    1
+                } else {
+                    2 + u32::from(self.upgrades[0])
+                })
                 .min(u32::from(self.stalls[0])) as u16;
             self.stalls[0] -= used;
-            let mut laying = used + u16::from(legacy);
+            let mut output =
+                used * (if sheep {
+                    3 + u16::from(self.upgrades[0])
+                } else {
+                    1
+                }) + u16::from(legacy);
             for j in 0..6 {
-                if laying > 0 && self.site & (1 << j) == 0 {
+                if !sheep && output > 0 && self.site & (1 << j) == 0 {
                     self.site |= 1 << j;
-                    laying -= 1;
+                    output -= 1;
                 }
             }
-            self.stalls[1] = self.stalls[1].checked_add(laying).ok_or(INVALID)?;
+            self.stalls[1] = self.stalls[1].checked_add(output).ok_or(INVALID)?;
             check(self.stalls[1] <= BASKET)?;
             self.ready[1] = if self.stalls[0] > 0 {
                 next.checked_add(cycles * delay).ok_or(INVALID)?
@@ -372,13 +384,13 @@ impl Stage {
             0 if k == 0 => {
                 if t >= self.ready[0] {
                     self.extra = 0;
-                    self.ready[0] = t.checked_add(6).ok_or(INVALID)?;
+                    self.ready[0] = t.checked_add(if sheep { 4 } else { 6 }).ok_or(INVALID)?;
                 }
                 let before = self.stock[GRAIN];
                 for (j, &plot) in super::PLOTS.iter().enumerate() {
                     if self.extra & (1 << j) == 0
                         && self.stock[GRAIN] < 255
-                        && near(a.position, plot, 950)
+                        && near(a.position, plot, if sheep { 680 } else { 950 })
                     {
                         self.extra |= 1 << j;
                         self.stock[GRAIN] += 1;
@@ -391,15 +403,18 @@ impl Stage {
                 let before = self.stalls[0];
                 // Every accepted portion has a guaranteed place, even with full nests.
                 let pending = u16::from(self.jobs[0] & 15);
-                let limit = LIMIT.min(BASKET.saturating_sub(self.stalls[1] + pending));
+                let limit = LIMIT.min(BASKET.saturating_sub(self.stalls[1] + pending) / reserve);
                 for item in [GRAIN, ROOT] {
+                    if sheep && item == ROOT {
+                        break;
+                    }
                     let amount = self.stock[item].min(limit.saturating_sub(self.stalls[0]) as u8);
                     self.stock[item] -= amount;
                     self.stalls[0] += u16::from(amount);
                 }
                 check(before < self.stalls[0])?;
             }
-            12 => {
+            12 if !sheep => {
                 let nest = (
                     -2350 + 1320 * (k as i16 % 3),
                     if k < 3 { 550 } else { 1880 },
@@ -410,16 +425,16 @@ impl Stage {
             }
             13 if k == 0 => {
                 check(near(a.position, (-1200, 3730), 1080))?;
-                let amount = self.stalls[1].min(u16::from(255 - self.stock[EGG]));
+                let amount = self.stalls[1].min(u16::from(255 - self.stock[product]));
                 check(amount > 0)?;
                 self.stalls[1] -= amount;
-                self.add(EGG, amount as u8)?;
+                self.add(product, amount as u8)?;
             }
             7 if k == 0 => {
                 check(near(a.position, super::SALE, 975))?;
-                self.ship(2, 0)?;
+                self.ship(i, 0)?;
             }
-            8 => self.buy(2, k)?,
+            8 => self.buy(i, k)?,
             _ => return Err(INVALID),
         }
         if self.ready[1] == 0 && self.stalls[0] > 0 {
@@ -433,7 +448,7 @@ impl Stage {
         let k = usize::from(payload[13]);
         let t = u32::try_from(a.at / 1000).map_err(|_| INVALID)?;
         check(k < 6 && a.at >= now - 20000 && a.at <= now + 2000 && a.at >= self.last)?;
-        if i == 2 {
+        if matches!(i, 2 | 3) {
             if a.kind != 8 {
                 check(near(
                     a.position,
@@ -441,7 +456,7 @@ impl Stage {
                     (a.at - self.last).min(20000) * 625 / 100 + 30,
                 ))?;
             }
-            self.coop(&a, k, t)?;
+            self.pen(i, &a, k, t)?;
             if a.kind != 8 {
                 self.position = a.position;
                 self.last = a.at;
@@ -473,7 +488,7 @@ impl Stage {
         self.act(i, a.kind, k, t)
     }
     pub fn act(&mut self, i: u8, op: u8, k: usize, t: u32) -> ProgramResult {
-        check((3..10).contains(&i) && k < 6)?;
+        check((4..10).contains(&i) && k < 6)?;
         check(k == 0 || matches!(op, 4 | 7 | 8 | 10 | 11))?;
         let u = self.upgrades;
         match op {
@@ -485,7 +500,7 @@ impl Stage {
                 } else if i == 7 {
                     (APPLE, 3 + (self.site & 0b100101).count_ones() as u8)
                 } else {
-                    (GRAIN, if i == 3 { 2 + u[1] } else { 9 })
+                    (GRAIN, 9)
                 };
                 self.add(item, n)?;
                 self.ready[0] = t + 4;
@@ -575,10 +590,9 @@ mod tests {
     #[test]
     fn three_stars_from_empty_stock() {
         assert_eq!(borsh::object_length(&Stage::default()).unwrap(), SIZE);
-        for i in 3..10 {
+        for i in 4..10 {
             let mut s = Stage::default();
             let upgrades: &[usize] = match i {
-                3 => &[0, 0, 0, 0, 0, 1, 1],
                 4 => &[0],
                 5 => &[0, 0, 1, 1],
                 6 => &[0],
@@ -609,15 +623,61 @@ mod tests {
         }
     }
     fn visit(s: &mut Stage, kind: u8, k: u8, p: (i16, i16), t: i64) -> ProgramResult {
+        pen_visit(s, 2, kind, k, p, t)
+    }
+    fn pen_visit(s: &mut Stage, zone: u8, kind: u8, k: u8, p: (i16, i16), t: i64) -> ProgramResult {
         let bytes = borsh::to_vec(&(kind, p, t * 1000, k)).unwrap();
         let mut copy = s.clone();
-        copy.visit(2, &bytes, t * 1000)?;
+        copy.visit(zone, &bytes, t * 1000)?;
         *s = copy;
         Ok(())
     }
     const FEED: (i16, i16) = (-2320, -1840);
     const FIELD: (i16, i16) = (-2100, -5300);
     const FIRST: (i16, i16) = (-2350, 550);
+    const BASKET_POINT: (i16, i16) = (-1200, 3730);
+    #[test]
+    fn pasture_checks_contact_cooldown_and_old_jobs() {
+        let mut s = Stage::default();
+        s.sales = 2;
+        s.delivered[0] = 1;
+        s.jobs[0] = 0x34;
+        s.ready[1] = 12;
+        assert!(pen_visit(&mut s, 3, 0, 0, FEED, 6).is_err());
+        pen_visit(&mut s, 3, 0, 0, FIELD, 6).unwrap();
+        assert_eq!(s.delivered[0], 1);
+        assert!(pen_visit(&mut s, 3, 0, 0, FIELD, 7).is_err());
+        pen_visit(&mut s, 3, 1, 0, FEED, 8).unwrap();
+        assert!(pen_visit(&mut s, 3, 13, 0, BASKET_POINT, 11).is_err());
+        assert!(pen_visit(&mut s, 3, 12, 0, FIRST, 12).is_err());
+        pen_visit(&mut s, 3, 13, 0, BASKET_POINT, 12).unwrap();
+        assert_eq!(s.stock[WOOL], 4);
+        assert!(pen_visit(&mut s, 3, 13, 0, BASKET_POINT, 13).is_err());
+        pen_visit(&mut s, 3, 7, 0, super::super::SALE, 14).unwrap();
+        assert_eq!((s.sales, s.units, s.stock[WOOL]), (3, 5, 0));
+        pen_visit(&mut s, 3, 13, 0, BASKET_POINT, 20).unwrap();
+        assert_eq!(s.stock[WOOL], 3);
+    }
+    #[test]
+    fn pasture_three_stars_by_walking() {
+        let mut s = Stage::default();
+        for n in 1..=90 {
+            let t = n * 40;
+            pen_visit(&mut s, 3, 0, 0, FIELD, t).unwrap();
+            pen_visit(&mut s, 3, 1, 0, FEED, t + 2).unwrap();
+            pen_visit(&mut s, 3, 13, 0, BASKET_POINT, t + 24).unwrap();
+            pen_visit(&mut s, 3, 7, 0, super::super::SALE, t + 25).unwrap();
+            if s.upgrades[0] < 5 && s.coins >= 24 {
+                pen_visit(&mut s, 3, 8, 0, FEED, t + 26).unwrap();
+            } else if s.upgrades[1] < 2 && s.coins >= 40 {
+                pen_visit(&mut s, 3, 8, 1, FEED, t + 26).unwrap();
+            }
+            if s.stars == 7 {
+                break;
+            }
+        }
+        assert_eq!(s.stars, 7);
+    }
     #[test]
     fn coop_contacts_time_and_partial_sales() {
         let mut s = Stage::default();

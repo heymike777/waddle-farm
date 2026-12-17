@@ -4,7 +4,7 @@ import { localFarm } from './src/local-farm.js'
 import { useTestWallet, gameLink } from './src/wallets.js'
 import { jobsFor, upgrades, crewReady, stops } from './src/chapter.js'
 import { orderSize } from './src/market.js'
-import { coopAt, feeder, nests, contact } from './src/coop.js'
+import { penAt, basket, feeder, nests, contact } from './src/coop.js'
 import { plotAt, sale } from './src/rules.js'
 
 test('test wallets are limited to loopback and Devnet remains available on the same origin', () => {
@@ -92,8 +92,14 @@ test('local Adventure plays through all ten islands, with saved hires, stock and
       at += 10000
       const now = Math.floor(at / 1000)
       const buy = upgrades[i].findIndex(([, max, cost], arg) => s.upgrades[arg] < max && s.coins >= cost)
+      if (i === 3 && buy < 0) {
+        const { stored } = penAt(s, now, i)
+        const point = s.stock[3] ? sale : stored ? basket : s.stock[0] ? feeder : { x: -2.1, z: -5.3 }
+        update(10, { ...contact(s, point, now, i), ...point, at })
+        continue
+      }
       if (i === 2 && buy < 0) {
-        const { eggs } = coopAt(s, now)
+        const { eggs } = penAt(s, now)
         const point = s.stock[2]
           ? sale
           : eggs

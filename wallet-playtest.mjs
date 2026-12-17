@@ -3,7 +3,7 @@ import {
   getTransactionEncoder,
   getCompiledTransactionMessageDecoder,
 } from '@solana/kit'
-import { coopVisit } from './src/coop.js'
+import { penVisit } from './src/coop.js'
 import { chapterSize, readStage, stageSize, farmFor, storeFor, program } from './src/chain.js'
 import { farms, hints, upgrades } from './src/chapter.js'
 import { useTestWallet } from './src/wallets.js'
@@ -116,7 +116,7 @@ try {
           assert.equal(b.length, 19)
           const [x, z] = [b.readInt16LE(6), b.readInt16LE(8)]
           const stage = readStage(farm, offset)
-          coopVisit(stage, { op, arg: b[18], x: x / 1000, z: z / 1000, at: Number(b.readBigInt64LE(10)) })
+          penVisit(stage, { op, arg: b[18], x: x / 1000, z: z / 1000, at: Number(b.readBigInt64LE(10)) })
           if (op === 7) {
             assert.equal(stage.sales, 0)
             assert.ok(stage.stock[2] >= 2)
@@ -300,6 +300,31 @@ try {
     const collected = await page.evaluate(() => JSON.parse(localStorage['pocket-harvest.local.v1']).fields[2])
     assert.equal(collected.stalls[0] + collected.stalls[1], 0)
     assert.equal(collected.stock[2] + collected.site.toString(2).replaceAll('0', '').length, 66)
+    await page.evaluate(() => {
+      const key = 'pocket-harvest.local.v1'
+      const profile = JSON.parse(localStorage.getItem(key))
+      profile.fields[2].mask = 1
+      profile.fields[2].stock[2] = 0
+      profile.active = 3
+      localStorage.setItem(key, JSON.stringify(profile))
+    })
+    await page.reload()
+    await wait('work-stock', 'Walk through grass')
+    const coins = Number(await page.locator('#total').textContent())
+    await page.waitForTimeout(900)
+    await page.touchscreen.tap(102, 207)
+    await page.locator('#work-stock').filter({ hasText: '🌿' }).waitFor()
+    await page.waitForTimeout(1100)
+    await tap('#trough-label')
+    await wait('work-stock', 'Sheep are grazing')
+    await wait('basket-label', '🧶 3 · Collect')
+    await tap('#basket-label')
+    await wait('work-stock', '🧶 3')
+    await page.waitForTimeout(1000)
+    await tap('#order')
+    await wait('total', coins + 27)
+    await wait('mode-progress', '3 / 60')
+    console.log('Walk through grass, load trough, collect and sell wool OK')
     assert.equal(approvals, 0)
     assert.deepEqual(calls, [])
     page.off('request', track)
@@ -564,13 +589,20 @@ try {
       await wait('mode-go', 'Go to ' + farms[i])
       await tap('#mode-go')
       await page.locator('#modes').waitFor({ state: 'hidden' })
-      await page.locator('#work-next').waitFor()
+      await page.locator(i === 3 ? 'body.pasture' : '#work-next').waitFor()
       assert.equal(farm[475], i)
       await page.screenshot({ path: 'test-results/farm-' + (i + 1) + '.png' })
-      await tap('#work-list')
-      await wait('work-title', farms[i])
-      await page.screenshot({ path: 'test-results/tasks-' + (i + 1) + '.png' })
-      await tap('#upgrades')
+      if (i === 3) {
+        for (const id of ['work-next', 'work-list', 'work-order'])
+          assert.ok(await page.locator('#' + id).isHidden())
+        await tap('#work-shop')
+        await wait('work-title', farms[i])
+      } else {
+        await tap('#work-list')
+        await wait('work-title', farms[i])
+        await page.screenshot({ path: 'test-results/tasks-' + (i + 1) + '.png' })
+        await tap('#upgrades')
+      }
       assert.equal(await page.locator('#work-items button').count(), upgrades[i].length)
       await tap('#work-close')
       await tap('#mode-button')

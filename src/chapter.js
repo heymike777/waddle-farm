@@ -14,7 +14,7 @@ export const hints = [
   'Sell 50 carrots to unlock Potato Hills. Each star gives 250 XP.',
   'Take potatoes to the moles. Walk right to visit the carrot stand. Both crops share your bag.',
   'Walk through wheat, fill the trough, then collect eggs from the nests and overflow basket for the egg stand.',
-  'Grow grass, graze your sheep and shear their wool. Expand your flock for bigger batches.',
+  'Walk through grass, fill the trough, then collect wool from the basket and take it to the teal stand.',
   'Load three wheat per sack of flour. A second mill doubles the batch.',
   'Combine milk, eggs and carrots. Deliver in parts and get paid for the full basket.',
   'Mill flour and gather milk and eggs. Follow the recipe for each pastry.',
@@ -173,7 +173,7 @@ export function orderFor(i, s, k = 0) {
 // These are previews for the action buttons. Only the program updates balances,
 // consumes inputs and decides whether a job, sale or upgrade succeeds.
 export function jobsFor(i, s, now, stall = 0) {
-  if (i === 2) throw Error('Sunny Coop uses world contacts')
+  if (i === 2 || i === 3) throw Error('Animal pens use world contacts')
   const u = s.upgrades,
     stock = s.stock,
     order = orderFor(i, s, stall)
@@ -204,21 +204,14 @@ export function jobsFor(i, s, now, stall = 0) {
       wait,
       missing,
       full,
-      icon: i === 3 && product === 0 ? '🌿' : icons[product],
+      icon: icons[product],
       loc: [0, 1, 2, 2, 3, 3, 0][op],
       disabled: !!(wait || missing || full),
     })
   }
-  job(
-    0,
-    0,
-    i === 7 ? 10 : 0,
-    i === 7 ? 'Pick apples' : i === 3 ? 'Cut grass' : 'Gather wheat',
-    i === 7 ? 3 + count(s.site & 37) : i === 3 ? 2 + u[1] : 9,
-  )
+  job(0, 0, i === 7 ? 10 : 0, i === 7 ? 'Pick apples' : 'Gather wheat', i === 7 ? 3 + count(s.site & 37) : 9)
   if ([5, 9].includes(i)) job(6, 0, 1, 'Pick carrots', 4, [], 0)
   if ([5, 6, 8].includes(i)) job(1, 0, 2, 'Feed hens', 3, [[0, 1]])
-  if (i === 3) job(1, 0, 3, 'Graze sheep', 3 + u[0], [[0, 1]])
   if ([4, 6, 8, 9].includes(i)) {
     const sacks = i === 4 ? 1 + u[0] : 2
     job(2, 0, 4, 'Mill flour', sacks, [[0, 3 * sacks]])

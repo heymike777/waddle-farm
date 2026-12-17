@@ -1,8 +1,9 @@
+import { plotAt } from './src/rules.js'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { chapterSize, decodeFarm, readStage } from './src/chain.js'
 import { jobsFor, orderFor, stageProgress, crewReady, stops } from './src/chapter.js'
-import { coopAt, coopVisit, basket, feeder, nests, eggsDue, contact } from './src/coop.js'
+import { penAt, penVisit, basket, feeder, nests, eggsDue, contact } from './src/coop.js'
 import { market } from './src/market.js'
 
 const empty = () => readStage(new Uint8Array(88))
@@ -49,7 +50,7 @@ test('profile upgrades keep the first two farms and decode little-endian product
 })
 
 test('every rotating order has a reachable first task and a valid destination', () => {
-  for (let i = 3; i <= 9; i++) {
+  for (let i = 4; i <= 9; i++) {
     for (let sales = 0; sales < 12; sales++) {
       const s = { ...empty(), sales, stalls: [sales, sales, sales, sales] }
       for (let k = 0; k < (i === 9 ? 4 : 1); k++) {
@@ -145,7 +146,7 @@ test('bonus stars alone never unlock another farm and moving hives retains the b
 test('walk through wheat, deposit it at the trough, pick up a single egg at its own nest', () => {
   const s = empty()
   const field = { x: -2.1, z: -5.3 }
-  const visit = (op, point, t, arg = 0) => coopVisit(s, { ...point, at: t * 1000, op, arg })
+  const visit = (op, point, t, arg = 0) => penVisit(s, { ...point, at: t * 1000, op, arg })
   visit(0, field, 10)
   const wheat = s.stock[0]
   assert.ok(wheat >= 2)
@@ -154,8 +155,8 @@ test('walk through wheat, deposit it at the trough, pick up a single egg at its 
   visit(1, feeder, 12)
   assert.equal(s.stock[0], 0)
   assert.equal(s.stalls[0], wheat)
-  assert.equal(coopAt(s, 17).eggs, 0)
-  assert.equal(coopAt(s, 18).eggs, 3)
+  assert.equal(penAt(s, 17).eggs, 0)
+  assert.equal(penAt(s, 18).eggs, 3)
   assert.throws(() => visit(12, nests[1], 18))
   visit(12, nests[0], 18)
   assert.equal(s.stock[2], 1)
@@ -167,36 +168,36 @@ test('walk through wheat, deposit it at the trough, pick up a single egg at its 
 test('a full trough keeps producing into the basket while away, including a partial final cycle', () => {
   const s = empty()
   s.stock[0] = 65
-  coopVisit(s, { ...feeder, at: 10000, op: 1, arg: 0 })
+  penVisit(s, { ...feeder, at: 10000, op: 1, arg: 0 })
   assert.equal(s.stock[0], 5)
-  assert.equal(coopAt(s, 28).eggs, 63)
-  assert.equal(coopAt(s, 28).stored, 0)
-  assert.equal(coopAt(s, 34).stored, 2)
-  assert.equal(coopAt(s, 34).feed, 52)
-  assert.throws(() => coopVisit(s, { ...feeder, at: 34000, op: 13, arg: 0 }))
-  coopVisit(s, { ...nests[5], at: 35000, op: 12, arg: 5 })
-  assert.equal(coopAt(s, 40).stored, 3)
-  const full = coopAt(s, 9999)
+  assert.equal(penAt(s, 28).eggs, 63)
+  assert.equal(penAt(s, 28).stored, 0)
+  assert.equal(penAt(s, 34).stored, 2)
+  assert.equal(penAt(s, 34).feed, 52)
+  assert.throws(() => penVisit(s, { ...feeder, at: 34000, op: 13, arg: 0 }))
+  penVisit(s, { ...nests[5], at: 35000, op: 12, arg: 5 })
+  assert.equal(penAt(s, 40).stored, 3)
+  const full = penAt(s, 9999)
   assert.deepEqual([full.eggs, full.stored, full.feed, full.next], [63, 53, 0, 0])
-  coopVisit(s, { ...basket, at: 9999000, op: 13, arg: 0 })
+  penVisit(s, { ...basket, at: 9999000, op: 13, arg: 0 })
   assert.equal(s.stock[2], 54)
   assert.equal(s.stalls[1], 0)
-  assert.throws(() => coopVisit(s, { ...basket, at: 10000000, op: 13, arg: 0 }))
+  assert.throws(() => penVisit(s, { ...basket, at: 10000000, op: 13, arg: 0 }))
 })
 test('old paused pens catch up, reserve room for feed and keep excess eggs or grain', () => {
   const s = empty()
   s.site = 63
   s.position.at = 10000
   s.stalls[0] = 12
-  assert.equal(coopAt(s, 46).stored, 12)
+  assert.equal(penAt(s, 46).stored, 12)
   s.stalls[1] = 585
   s.stock[0] = 15
-  coopVisit(s, { ...feeder, at: 46000, op: 1, arg: 0 })
+  penVisit(s, { ...feeder, at: 46000, op: 1, arg: 0 })
   assert.equal(s.stock[0], 12)
   assert.equal(contact(s, feeder, 100), undefined)
-  assert.equal(coopAt(s, 100).stored, 600)
+  assert.equal(penAt(s, 100).stored, 600)
   s.stock[2] = 250
-  coopVisit(s, { ...basket, at: 100000, op: 13, arg: 0 })
+  penVisit(s, { ...basket, at: 100000, op: 13, arg: 0 })
   assert.equal(s.stock[2], 255)
   assert.equal(s.stalls[1], 595)
   assert.equal(contact(s, basket, 101), undefined)
@@ -206,10 +207,10 @@ test('coop upgrades change batch rate, a single grain never yields extra eggs', 
   s.upgrades[0] = 3
   s.upgrades[1] = 2
   s.stock[0] = 1
-  coopVisit(s, { ...feeder, at: 10000, op: 1, arg: 0 })
-  assert.equal(coopAt(s, 13).eggs, 0)
-  assert.equal(coopAt(s, 14).eggs, 1)
-  assert.equal(coopAt(s, 99).eggs, 1)
+  penVisit(s, { ...feeder, at: 10000, op: 1, arg: 0 })
+  assert.equal(penAt(s, 13).eggs, 0)
+  assert.equal(penAt(s, 14).eggs, 1)
+  assert.equal(penAt(s, 99).eggs, 1)
 })
 test('existing egg jobs finish once, old carrot orders become feed, all new orders ask for eggs', () => {
   const s = empty()
@@ -218,13 +219,47 @@ test('existing egg jobs finish once, old carrot orders become feed, all new orde
   s.jobs[0] = 34
   s.ready[1] = 15
   assert.equal(eggsDue(s), 4)
-  assert.equal(coopAt(s, 14).eggs, 0)
-  coopVisit(s, { ...nests[0], at: 15000, op: 12, arg: 0 })
+  assert.equal(penAt(s, 14).eggs, 0)
+  penVisit(s, { ...nests[0], at: 15000, op: 12, arg: 0 })
   assert.equal(s.jobs[0], 0)
   assert.equal(s.stock[2], 1)
   assert.equal(s.site, 2)
   assert.equal(s.stalls[0], 2)
   assert.equal(s.delivered[0], 0)
   assert.deepEqual(orderFor(2, s), [[2, 4]])
-  assert.equal(coopAt(s, 21).eggs, 7)
+  assert.equal(penAt(s, 21).eggs, 7)
+})
+
+test('walking cuts only the touched grass, leaving stubble until regrowth', () => {
+  const s = empty()
+  const mow = (p, t) => penVisit(s, { ...p, op: 0, arg: 0, at: t * 1000 }, 3)
+  assert.equal(contact(s, feeder, 1, 3), undefined)
+  mow(plotAt(0), 10)
+  assert.deepEqual([s.stock[0], s.extra], [1, 1])
+  assert.throws(() => mow(plotAt(0), 11))
+  mow(plotAt(1), 11)
+  assert.deepEqual([s.stock[0], s.extra], [2, 3])
+  assert.equal(penAt(s, 14, 3).cut, 0)
+  mow(plotAt(0), 14)
+  assert.equal(s.stock[0], 3)
+})
+test('sheep graze through stored grass and old paid jobs finish exactly once', () => {
+  const s = empty()
+  s.stock[0] = 62
+  s.jobs[0] = 0x34
+  s.ready[1] = 12
+  s.sales = 2
+  s.delivered[0] = 2
+  s.upgrades[0] = 5
+  s.upgrades[1] = 2
+  s.upgrades[2] = 2
+  penVisit(s, { ...feeder, op: 1, arg: 0, at: 10000 }, 3)
+  assert.deepEqual([s.stalls[0], s.stock[0], s.delivered[0]], [60, 2, 2])
+  assert.equal(contact(s, basket, 11, 3), undefined)
+  assert.equal(penAt(s, 12, 3).stored, 4)
+  assert.equal(penAt(s, 16, 3).stored, 12)
+  assert.equal(penAt(s, 999, 3).stored, 484)
+  penVisit(s, { ...basket, op: 13, arg: 0, at: 999000 }, 3)
+  assert.deepEqual([s.stock[3], s.stalls[1], s.stalls[0], s.jobs[0]], [255, 229, 0, 0])
+  assert.equal(contact(s, basket, 1000, 3), undefined)
 })

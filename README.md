@@ -10,12 +10,16 @@ Sell 50 carrots in Carrot Valley to open Potato Hills. Collect any mix of carrot
 
 In **Sunny Coop**, walk over wheat, approach the wooden trough to unload up to 60 portions and let the hens lay eggs. Each hen consumes one portion per egg every six seconds. Hens fill six individual nests first. The wicker basket holds another 600 eggs. Every accepted portion reserves space for its egg, even while you are away. Surplus wheat stays in your bag. Walk over individual eggs or approach the basket to load up to 255 eggs in cartons. Any remainder stays in the basket. Sell the cartons at the striped egg stand. Tap a destination or use the joystick. The **Coop ↑** button buys extra hens or shorter feeding cycles. Existing carrot stock can be fed to the hens. Previously delivered carrots count as feed, and any batch already in progress finishes once.
 
-From **Woolly Meadows** onward, tap the green action button to walk to a station and perform the suggested step. Use **Tasks** to start another job while you wait, collect a finished batch or deliver part of an order. Tap **Upgrades** to expand production. Stock holds up to 255 of each product. The backpack shows a sample of the stock. Each completed order earns 10 XP plus half the coin payout rounded down. Golden Acres workers run shifts every eight seconds. Changing zones settles up to eight elapsed shifts, including time away. Extra elapsed shifts expire. At Harvest Festival, tap a stall or the order button to switch counters. Festival orders must be delivered in full.
+In **Woolly Meadows**, walk through grass to mow it. Bring the bundles to the wooden trough. Each bundle feeds the whole flock for one cycle, producing one ball of wool per sheep. The cycle takes eight seconds before upgrades and continues while you are away. Walk to the basket to collect wool and sell it at the teal stand. Tap **Pasture ↑** to add sheep, expand the pasture or improve the shears.
+
+From **Windmill Fields** onward, tap the green action button to walk to a station and perform the suggested step. Use **Tasks** to start another job while you wait, collect a finished batch or deliver part of an order. Tap **Upgrades** to expand production. Stock holds up to 255 of each product. The backpack shows a sample of the stock. Each completed order earns 10 XP plus half the coin payout rounded down. Golden Acres workers run shifts every eight seconds. Changing zones settles up to eight elapsed shifts, including time away. Extra elapsed shifts expire. At Harvest Festival, tap a stall or the order button to switch counters. Festival orders must be delivered in full.
 
 **Weekly Harvest** currently offers **Carrot Rush** practice. On the web, complete the tutorial and connect a wallet first. Each three-minute run starts with four carrots, a starter bag and no farmhand. Each completed order earns 10 points plus the number of carrots sold. A bonus of 25 points applies every third, fourth or fifth order, rotating on Mondays at midnight UTC. The timer continues in the practice menu. Only finished runs count toward the personal best on this device. Leaving early discards the run. Returning to Adventure restores the paused farm. Training scores are local, with no ranked attempts or rewards.
 
 ![Adventure goals](preview/adventure.png)
 ![Sunny Coop](preview/coop.png)
+
+![Woolly Meadows](preview/meadow.png)
 ![Weekly Harvest practice](preview/weekly.png)
 
 ## Wardrobe
