@@ -1,3 +1,5 @@
+import { basketBody } from './coop.js'
+
 // Endpoints and number of rail sections, shared with the scene builders.
 const rail = (x, z, endX, endZ, sections) => ({
   a: { x, z },
@@ -9,6 +11,10 @@ const pens = [
   rail(-3.47, 2.38, -1.7, 2.75, 2),
   rail(1.24, -1.72, 1.24, 0.3, 2),
 ]
+const penWithBasket = [...pens, basketBody]
+export function penObstacles(stage) {
+  return stage === 2 || stage === 3 ? penWithBasket : penFences(stage)
+}
 const smallPen = [rail(-3.69, -2.8, -3.69, 1.21, 4)]
 const none = []
 export function penFences(stage) {
@@ -31,18 +37,24 @@ const distance = (a, b) => Math.hypot(a.x - b.x, a.z - b.z)
 // Project out of the rail capsules. Along the rails the tangential component
 // of the step remains, and at the ends the player slides around the post.
 export function resolveFences(p, fences) {
-  for (const { a, b } of fences) {
-    const nearest = closest(p, a, b)
-    const d = distance(p, nearest)
-    if (d >= clearance) continue
-    if (d < 1e-8) {
-      // A save from before collisions could be directly on the fence.
-      p.x += ((b.z - a.z) * clearance) / distance(a, b)
-      p.z -= ((b.x - a.x) * clearance) / distance(a, b)
-    } else {
-      p.x += ((p.x - nearest.x) * (clearance - d)) / d
-      p.z += ((p.z - nearest.z) * (clearance - d)) / d
+  // At the left handle the post and rim overlap. Resolve both constraints.
+  for (let pass = 0; pass < 8; pass++) {
+    let hit = false
+    for (const { a, b, radius = clearance } of fences) {
+      const nearest = closest(p, a, b)
+      const d = distance(p, nearest)
+      if (d >= radius - 1e-8) continue
+      hit = true
+      if (d < 1e-8) {
+        // A save from before collisions could be directly on the fence.
+        p.x += ((b.z - a.z) * radius) / distance(a, b)
+        p.z -= ((b.x - a.x) * radius) / distance(a, b)
+      } else {
+        p.x += ((p.x - nearest.x) * (radius - d)) / d
+        p.z += ((p.z - nearest.z) * (radius - d)) / d
+      }
     }
+    if (!hit) break
   }
 }
 
@@ -53,13 +65,10 @@ export function missesPlayer(from, to, player, radius) {
 
 function clear(from, to, fences, player, radius) {
   if (!missesPlayer(from, to, player, radius)) return false
-  for (const { a, b } of fences) {
+  for (const { a, b, radius: r = clearance } of fences) {
     if (side(a, b, from) * side(a, b, to) < 0 && side(from, to, a) * side(from, to, b) < 0) return false
     // Both endpoints of the walk are already outside the fence.
-    if (
-      distance(a, closest(a, from, to)) < clearance - 1e-6 ||
-      distance(b, closest(b, from, to)) < clearance - 1e-6
-    )
+    if (distance(a, closest(a, from, to)) < r - 1e-6 || distance(b, closest(b, from, to)) < r - 1e-6)
       return false
   }
   return true
@@ -72,24 +81,25 @@ export function penRoute(start, goal, fences, player, radius) {
   resolveFences(goal, fences)
   if (clear(start, goal, fences, player, radius)) return goal
   const nodes = [start, goal]
-  for (const { a, b } of fences) {
-    for (const end of [a, b]) {
-      for (const dx of [-0.74, 0, 0.74])
-        for (const dz of [-0.74, 0, 0.74]) {
-          const p = { x: end.x + dx, z: end.z + dz }
-          if (fences.every(({ a, b }) => distance(p, closest(p, a, b)) >= clearance)) nodes.push(p)
-        }
-    }
+  const add = (p) => {
+    if (fences.every(({ a, b, radius: r = clearance }) => distance(p, closest(p, a, b)) >= r)) nodes.push(p)
   }
-  if (player) {
+  function around(center, r) {
     // The chords between neighbouring points must also clear the circle.
-    const r = radius * 1.06
     for (let i = 0; i < 12; i++) {
       const angle = (i * Math.PI) / 6
-      const p = { x: player.x + r * Math.cos(angle), z: player.z + r * Math.sin(angle) }
-      if (fences.every(({ a, b }) => distance(p, closest(p, a, b)) >= clearance)) nodes.push(p)
+      add({ x: center.x + r * 1.06 * Math.cos(angle), z: center.z + r * 1.06 * Math.sin(angle) })
     }
   }
+  for (const { a, b, radius: r } of fences) {
+    for (const end of [a, b]) {
+      if (r) around(end, r)
+      else
+        for (const dx of [-0.74, 0, 0.74])
+          for (const dz of [-0.74, 0, 0.74]) add({ x: end.x + dx, z: end.z + dz })
+    }
+  }
+  if (player) around(player, radius)
   const costs = nodes.map(() => Infinity)
   const via = []
   const open = new Set(nodes.keys())

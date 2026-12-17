@@ -1,12 +1,12 @@
-import { basket, feeder, nests, penAt, eggsDue } from './coop.js'
+import { basket, basketBody, feeder, nests, penAt, eggsDue } from './coop.js'
 import { walkWorker } from './worker-motion.js'
-import { penFences } from './pen-fences.js'
+import { penObstacles } from './pen-fences.js'
 import { plotAt, sale } from './rules.js'
 
 const plots = Array.from({ length: 20 }, (_, i) => ({ ...plotAt(i), reach: 0.58 }))
 const nestStops = nests.map((p) => ({ ...p, reach: 0.58 }))
 const troughStop = { x: feeder.x + 0.81, z: feeder.z - 0.23, center: feeder, reach: 0.85 }
-const basketStop = { x: basket.x + 1, z: basket.z - 0.35, center: basket, reach: 1.07 }
+const basketStop = { x: basket.x + 0.8, z: basket.z - 1.12, center: basketBody.b, reach: 1.21 }
 const stallStop = { x: sale.x - 0.42, z: sale.z - 0.17, center: sale, reach: 0.96 }
 
 export function penHand(role) {
@@ -67,7 +67,7 @@ export function stepPenHand(h, s, zone, dt, at, player) {
   const job = task(h, s, zone, t, player)
   if (!job) return
   const { point, op, arg } = job
-  if (!walkWorker(h, dt, 3.1, point, player, penFences(zone))) return
+  if (!walkWorker(h, dt, 3.1, point, player, penObstacles(zone))) return
   if (t < s.handTimes[h.role] + 2) return
   return { zone, op, arg, at, x: h.x, z: h.z }
 }

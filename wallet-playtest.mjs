@@ -3,7 +3,7 @@ import {
   getTransactionEncoder,
   getCompiledTransactionMessageDecoder,
 } from '@solana/kit'
-import { penVisit } from './src/coop.js'
+import { penVisit, basketBody, atBasket } from './src/coop.js'
 import { base, rollup, chapterSize, readStage, stageSize, farmFor, storeFor, program } from './src/chain.js'
 import { farms, hints, upgrades } from './src/chapter.js'
 import { useTestWallet } from './src/wallets.js'
@@ -331,6 +331,9 @@ try {
     await page.reload()
     await wait('basket-label', '🥚 0')
     const collected = await page.evaluate(() => JSON.parse(localStorage['pocket-harvest.local.v1']).fields[2])
+    const pickup = collected.position
+    assert.ok(atBasket(pickup))
+    assert.ok(Math.hypot(pickup.x - basketBody.b.x, pickup.z - basketBody.b.z) >= basketBody.radius - 1e-6)
     assert.equal(collected.stalls[0] + collected.stalls[1], 0)
     assert.equal(collected.stock[2] + collected.site.toString(2).replaceAll('0', '').length, 66)
     await page.evaluate(() => {
@@ -608,8 +611,8 @@ try {
   farm[477] = 1
   await page.reload()
   await page.locator('#wallet.linked').waitFor({ state: 'visible' })
-  await tap('#mode-button')
-  await tap('#map-pages button:nth-child(2)')
+  await page.locator('#mode-button').tap()
+  await page.locator('#map-pages button:nth-child(2)').tap()
   await wait('mode-go', 'Visit Sunny Coop')
   await page.screenshot({ path: 'test-results/coop-map.png', animations: 'disabled' })
   await tap('#mode-go')
@@ -649,9 +652,9 @@ try {
       farm[offset] = 100
       await page.reload()
       await page.locator('#wallet.linked').waitFor({ state: 'visible' })
-      await tap('#mode-button')
-      await tap('#map-pages button:nth-child(' + (Math.floor(i / 2) + 1) + ')')
-      await tap('.destination[aria-label="' + farms[i] + '"]')
+      await page.locator('#mode-button').tap()
+      await page.locator('#map-pages button:nth-child(' + (Math.floor(i / 2) + 1) + ')').tap()
+      await page.locator('.destination[aria-label="' + farms[i] + '"]').tap()
       await wait('mode-go', 'Visit ' + farms[i])
       await tap('#mode-go')
       await page.locator('#modes').waitFor({ state: 'hidden' })

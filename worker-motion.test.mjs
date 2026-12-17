@@ -3,9 +3,9 @@ import assert from 'node:assert/strict'
 import { farmhand, stepHand, handAction } from './src/farmhand.js'
 import { penHand, stepPenHand } from './src/pen-hands.js'
 import { resolveWorkers, walkWorker } from './src/worker-motion.js'
-import { penFences, resolveFences, missesPlayer } from './src/pen-fences.js'
+import { penObstacles, penFences, resolveFences, missesPlayer } from './src/pen-fences.js'
 import { plotAt, sale, saleRadius, speedLimit } from './src/rules.js'
-import { feeder, basket } from './src/coop.js'
+import { feeder, basketBody } from './src/coop.js'
 import { readStage, stageSize } from './src/chain.js'
 
 const distance = (a, b) => Math.hypot(a.x - b.x, a.z - b.z)
@@ -80,7 +80,7 @@ test('both pen roles reach valid contact points while avoiding the player and ra
   for (const zone of [2, 3]) {
     for (const [role, player, load, op, center, reach] of [
       [0, { x: -1.51, z: -2.07 }, 1, 15, feeder, 0.87],
-      [1, { x: -0.2, z: 3.38 }, 0, 16, basket, 1.08],
+      [1, { x: -0.4, z: 2.61 }, 0, 16, basketBody.b, 1.24],
       [1, sale, 4, 17, sale, 0.975],
     ]) {
       const h = penHand(role)
@@ -94,7 +94,7 @@ test('both pen roles reach valid contact points while avoiding the player and ra
         action = stepPenHand(h, s, zone, dt, 100000 + i * 66, player)
         assert.ok(missesPlayer(prev, h, player, h.radius))
         const checked = { ...h }
-        resolveFences(checked, penFences(zone))
+        resolveFences(checked, penObstacles(zone))
         assert.ok(distance(h, checked) < 1e-6)
       }
       assert.equal(action?.op, op)

@@ -491,7 +491,9 @@ impl Stage {
                 self.add(EGG, 1)?;
             }
             13 if k == 0 || (hand && k == 6) => {
-                check(near(a.position, (-1200, 3730), 1080))?;
+                // Match the oval pickup area at the basket rim in coop.js.
+                let rim = (a.position.0.clamp(-1560, -840), 3730);
+                check(near(a.position, rim, 1240))?;
                 let limit = if hand { 6 } else { 255 };
                 let amount = self.stalls[1].min(u16::from(limit - self.stock[product]));
                 check(amount > 0)?;
@@ -870,6 +872,24 @@ mod tests {
         visit(&mut s, 12, 1, (-1030, 550), 12).unwrap();
         visit(&mut s, 7, 0, super::super::SALE, 13).unwrap();
         assert_eq!((s.coins, s.units, s.sales), (16, 2, 1));
+    }
+    #[test]
+    fn collect_only_within_reach_of_the_oval_basket() {
+        for zone in [2, 3] {
+            for (inside, outside) in [
+                ((400, 3730), (401, 3730)),
+                ((-2800, 3730), (-2801, 3730)),
+                ((-1200, 2490), (-1200, 2489)),
+                ((-1200, 4970), (-1200, 4971)),
+            ] {
+                let mut s = Stage::default();
+                s.stalls[1] = 4;
+                assert!(pen_visit(&mut s, zone, 13, 0, outside, 10).is_err());
+                pen_visit(&mut s, zone, 13, 0, inside, 10).unwrap();
+                assert_eq!(s.stock[zone as usize], 4);
+                assert_eq!(s.stalls[1], 0);
+            }
+        }
     }
     #[test]
     fn coop_full_pen_fills_basket_and_collects_only_once() {

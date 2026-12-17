@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { penFences, penRoute, resolveFences } from './src/pen-fences.js'
-import { basket, feeder, nests } from './src/coop.js'
+import { penFences, penObstacles, penRoute, resolveFences } from './src/pen-fences.js'
+import { basket, basketBody, atBasket, feeder, nests } from './src/coop.js'
 import { sale, speedLimit, plotAt } from './src/rules.js'
 
 const coop = penFences(2)
@@ -46,23 +46,26 @@ test('tap routes from both roads reach all nests, trough, wheat, basket and mark
   const goals = [
     feeder,
     ...nests,
-    basket,
+    { x: basket.x + 1.53, z: basket.z - 0.29 },
+    { x: basket.x, z: basket.z + 1.21 },
+    { x: basket.x - 1.6, z: basket.z },
     sale,
     plotAt(0),
     plotAt(19),
     { x: -4.65, z: 0.34 },
     { x: 4.65, z: 0.34 },
   ]
+  const obstacles = penObstacles(2)
   for (const start of [...goals, { x: 0, z: 0.81 }, { x: -5.99, z: 0.34 }, { x: 5.99, z: 0.34 }]) {
     for (const goal of goals) {
       let a = start
-      for (let b = penRoute(start, { ...goal }, coop); b; b = b.next) {
+      for (let b = penRoute(start, { ...goal }, obstacles); b; b = b.next) {
         const steps = Math.max(1, Math.ceil(Math.hypot(b.x - a.x, b.z - a.z) / 0.05))
         for (let i = 0; i <= steps; i++) {
           const x = a.x + ((b.x - a.x) * i) / steps,
             z = a.z + ((b.z - a.z) * i) / steps
           const p = { x, z }
-          resolveFences(p, coop)
+          resolveFences(p, obstacles)
           assert.ok(Math.hypot(p.x - x, p.z - z) < 1e-6)
         }
         a = b
@@ -70,5 +73,44 @@ test('tap routes from both roads reach all nests, trough, wheat, basket and mark
       assert.equal(a.x, goal.x)
       assert.equal(a.z, goal.z)
     }
+  }
+})
+
+test('empty and full baskets block a sprint from every exposed side, including old saves', () => {
+  const { a, b, radius } = basketBody
+  function gap(p) {
+    return Math.hypot(p.x - Math.max(a.x, Math.min(p.x, b.x)), p.z - basket.z)
+  }
+  for (const zone of [2, 3]) {
+    const walls = penObstacles(zone)
+    const old = { ...basket }
+    resolveFences(old, walls)
+    assert.ok(gap(old) >= radius - 1e-6)
+    for (let i = 0; i < 32; i++) {
+      const x = Math.cos((i * Math.PI) / 16),
+        z = Math.sin((i * Math.PI) / 16)
+      const p = { x: basket.x + x * 2.7, z: basket.z + z * 2.7 }
+      resolveFences(p, walls)
+      for (let j = 0; j < 10; j++) {
+        p.x -= x * step
+        p.z -= z * step
+        resolveFences(p, walls)
+        assert.ok(gap(p) >= radius - 1e-6)
+      }
+    }
+  }
+  const emptyLane = { ...basket }
+  resolveFences(emptyLane, penObstacles(1))
+  assert.deepEqual(emptyLane, basket)
+})
+test('pickup matches the rollup boundary along both handles and the long sides', () => {
+  for (const [x, z, dx, dz] of [
+    [0.4, 3.73, 0.001, 0],
+    [-2.8, 3.73, -0.001, 0],
+    [-1.2, 2.49, 0, -0.001],
+    [-1.2, 4.97, 0, 0.001],
+  ]) {
+    assert.ok(atBasket({ x, z }))
+    assert.ok(!atBasket({ x: x + dx, z: z + dz }))
   }
 })

@@ -9,6 +9,17 @@ const plots = Array.from({ length: 20 }, (_, j) => plotAt(j))
 const mm = (x) => Math.round(1000 * x)
 const near = (a, b, r) => (mm(a.x) - mm(b.x)) ** 2 + (mm(a.z) - mm(b.z)) ** 2 <= r * r
 export const basket = { x: -1.2, z: 3.73 }
+// Horizontal capsule matching the oval rim plus the character footprint.
+// A small margin allows a pickup without stepping into the solid basket.
+export const basketBody = {
+  a: { x: basket.x - 0.36, z: basket.z },
+  b: { x: basket.x + 0.36, z: basket.z },
+  radius: 1.18,
+}
+export function atBasket(p) {
+  const x = Math.max(basketBody.a.x, Math.min(basketBody.b.x, p.x))
+  return near(p, { x, z: basket.z }, 1240)
+}
 export const feedLimit = 60
 export const basketLimit = 600
 export const eggOrder = (s) => 2 + (s.sales % 3)
@@ -92,7 +103,7 @@ export function contact(s, player, now, zone = 2) {
   if (room > 0 && (s.stock[0] || (zone === 2 && s.stock[1])) && near(player, feeder, 870))
     return { op: 1, arg: 0 }
   if (s.stock[zone] < 255) {
-    if (stored && near(player, basket, 1080)) return { op: 13, arg: 0, product: zone }
+    if (stored && atBasket(player)) return { op: 13, arg: 0, product: zone }
     if (zone === 2) {
       const j = nests.findIndex((p, k) => eggs & (1 << k) && near(player, p, 605))
       if (j >= 0) return { op: 12, arg: j, product: 2 }

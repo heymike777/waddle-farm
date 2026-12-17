@@ -253,7 +253,7 @@ export function production({ account, player, walk, stop, changed }) {
     else if (Math.hypot(x - feeder.x, z - feeder.z + 0.38) < 1.02)
       point = { x: feeder.x + 0.82, z: feeder.z + 0.1 }
     else if (Math.hypot(x - basket.x, z - basket.z + 0.42) < 1.07)
-      point = { x: basket.x + 0.78, z: basket.z - 0.18 }
+      point = { x: basket.x + 1.53, z: basket.z + (player.z > basket.z ? 0.29 : -0.29) }
     else if (z < -3.2) {
       const { cut } = penAt(s, seconds(), i)
       const d = (p) => Math.hypot(x - p.x, z - p.z + 1)
