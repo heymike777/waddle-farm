@@ -196,6 +196,7 @@ function flower(p, x, z, s) {
     ball(g, 0x6dad18, Math.cos(a) * 0.137, 0.05, Math.sin(a) * 0.137, 0.172, 0.095, 0.257).rotation.y = -a
   }
   ball(bloom, 0xffbb15, 0, 0, 0.05, 0.15, 0.145, 0.116)
+  return g
 }
 function barrel(p, x, z) {
   const g = group(p, x, 0, z)

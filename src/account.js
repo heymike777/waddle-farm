@@ -2,6 +2,8 @@ import { getWallets } from '@wallet-standard/app'
 import { walletChoices, gameLink, browseLink } from './wallets.js'
 import bs58 from 'bs58'
 import { farmFor, storeFor, sessionSigner, base, rpc } from './chain.js'
+import { farmPanelArt } from './farm-panel.js'
+import { farms } from './chapter.js'
 
 const $ = (id) => document.getElementById(id)
 const dialog = $('account'),
@@ -15,7 +17,9 @@ const storageKey = 'pocket-harvest.devnet.session'
 const tutorial = 'pocket-harvest.delivery'
 const wallets = () => walletChoices(registry.get())
 function lock(title, detail) {
-  dialog.classList.remove('choosing')
+  dialog.classList.remove('choosing', 'managing', 'saving')
+  $('farmhand').hidden = true
+  back.textContent = 'Back to farm'
   options.inert = false
   $('sign-title').textContent = title
   $('sign-detail').textContent = detail
@@ -30,7 +34,7 @@ function lock(title, detail) {
 }
 function recover() {
   lock('Farm paused', 'Could not confirm your last action. Reload the latest MagicBlock save.')
-  button.textContent = 'Reload farm'
+  $('connect-label').textContent = 'Reload farm'
   button.onclick = () => location.reload()
   const reset = document.createElement('button')
   reset.textContent = 'Reconnect wallet'
@@ -212,7 +216,7 @@ export async function connectFarm() {
       options.append(choice)
     }
     message.textContent = 'Use a Devnet wallet with about 0.009 test SOL for setup. Sessions last 4 hours.'
-    button.textContent = 'Check again'
+    $('connect-label').textContent = 'Check again'
     button.onclick = choose
   }
   function refreshWallets() {
@@ -221,7 +225,10 @@ export async function connectFarm() {
   registry.on('register', refreshWallets)
   registry.on('unregister', refreshWallets)
   async function manage(op) {
+    if (busy) return
     pending(true)
+    dialog.classList.add('saving')
+    $('farmhand').disabled = true
     message.textContent = op === 3 ? 'Saving to Solana Devnet…' : 'Hiring your farmhand…'
     await flush()
     if (failed) return
@@ -235,19 +242,34 @@ export async function connectFarm() {
     stop()
     pickWallet = false
     if (wallet) {
-      lock('My farm', wallet.slice(0, 5) + '…' + wallet.slice(-5) + ' · ' + roster.coins + ' coins')
+      const { active, worker } = state
+      const hire = $('farmhand')
+      const price = 32
+      const coins = roster.coins
+      lock('My farm', active < 2 ? '' : 'Visit Upgrades on ' + farms[active] + ' to spend your coins.')
+      dialog.classList.add('managing')
+      if (!$('farm-view').firstChild) {
+        const { panorama, portrait } = farmPanelArt(roster, active)
+        $('farm-view').append(panorama)
+        if (portrait) $('helper-art').append(portrait)
+      }
+      $('farm-address').textContent = wallet.slice(0, 5) + '…' + wallet.slice(-5)
+      $('farm-coins').textContent = coins.toLocaleString('en-US') + (coins === 1 ? ' coin' : ' coins')
       back.hidden = false
-      button.textContent = 'Save to Solana & sign out'
+      back.setAttribute('aria-label', 'Back to farm')
+      back.textContent = '×'
+      $('connect-label').textContent = 'Save to Solana & sign out'
       button.onclick = () => manage(3)
-      const hire = document.createElement('button')
-      hire.disabled = state.worker || roster.coins < 32
-      hire.textContent = state.worker ? 'Farmhand hired ✓' : 'Hire farmhand · 32 coins'
-      hire.onclick = () => manage(2)
-      if (state.active < 2) options.append(hire)
-      message.textContent =
-        state.active >= 2
-          ? 'Use Upgrades on the farm to spend coins. Adventure saves on MagicBlock Devnet.'
-          : 'A farmhand doubles crop growth speed. Progress saves on MagicBlock Devnet while you play.'
+      if (active < 2) {
+        hire.hidden = false
+        hire.disabled = worker || coins < price
+        hire.classList.toggle('hired', worker)
+        $('hire-title').textContent = worker ? 'Farmhand hired' : 'Hire farmhand'
+        $('hire-price').textContent = worker ? '✓ Working' : price + ' coins'
+        $('hire-shortfall').textContent = !worker && coins < price ? 'Earn ' + (price - coins) + ' more' : ''
+        hire.onclick = () => manage(2)
+      }
+      message.textContent = 'Autosave on · MagicBlock Devnet'
     } else {
       lock(
         complete ? 'First delivery complete!' : 'Welcome back!',

@@ -1610,3 +1610,317 @@ button[data-item='blaze'] {
     width: 13.6em;
   }
 }
+/* My farm uses the map's sky, wood trim and HUD coins. */
+#account:not(.managing) :is(#farm-view, #farm-address, #farm-balance, #connect svg),
+#account.managing :is(#sign-detail, #wallets, #hire-shortfall):empty,
+#farmhand.hired .coin {
+  display: none;
+}
+#account.managing[open] {
+  --rim: #863f11;
+  --leaf: #397315;
+  --gutter: 1em;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  padding: 0 var(--gutter) 0.85em;
+  overflow: auto;
+  scrollbar-width: none;
+}
+#account.managing > * {
+  flex-shrink: 0;
+}
+#farm-view {
+  order: -2;
+  margin: 0 calc(-1 * var(--gutter));
+  background:
+    radial-gradient(circle at 54% 26%, #fffdd1 0 6%, #fff5a8b8 6.5%, transparent 20%),
+    linear-gradient(#43bdfc, #a5eaff 54%, #fffbcd);
+  border-bottom: 0.15em solid var(--rim);
+}
+#farm-view canvas,
+#helper-art canvas {
+  display: block;
+  width: 100%;
+  transform: scaleY(-1);
+}
+#account.managing #sign-title {
+  order: -1;
+  align-self: center;
+  position: relative;
+  margin: -0.84em 0 0.58em;
+  padding: 0.18em 0.97em 0.21em;
+  color: #fffce5;
+  background: linear-gradient(#ffb346, #e87319 65%, #d15e15);
+  border-radius: 0.48em;
+  border: 0.104em solid var(--rim);
+  box-shadow:
+    inset 0 0.1em #ffe292,
+    inset 0 -0.12em #b34c0c,
+    0 0.12em #773815,
+    0 0.24em #bb651534;
+  text-shadow: 0 0.085em #8b390d;
+  transform: rotate(-2deg);
+}
+.managing #sign-title::before,
+.managing #sign-title::after {
+  content: '';
+  position: absolute;
+  top: 42%;
+  width: 0.22em;
+  height: 0.22em;
+  border-radius: 50%;
+  box-shadow:
+    inset 0 0.05em #733008,
+    0 0.04em #ffcd67;
+  background: #aa4810;
+}
+.managing #sign-title::before {
+  left: 0.35em;
+}
+.managing #sign-title::after {
+  right: 0.35em;
+}
+.managing #farm-summary,
+#farm-balance,
+.growth,
+.hire-cost,
+.managing #connect,
+.managing #sign-status {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.45em;
+}
+.managing #farm-summary {
+  margin: 0 0.2em 1em;
+  font-size: 0.94em;
+  flex-wrap: wrap;
+}
+.managing .sign-badge {
+  width: 1.77em;
+  border-radius: 0.5em;
+  margin: 0;
+  transform: none;
+  box-shadow:
+    inset 0 0.09em #8565aa,
+    0 0.11em #160e1c;
+}
+#farm-address {
+  user-select: text;
+  -webkit-user-select: text;
+}
+#farm-balance {
+  margin-left: auto;
+  padding: 0.27em 0.72em 0.27em 0.36em;
+  border-radius: 2em;
+  background: #ffdfa0;
+  box-shadow:
+    inset 0 0.12em #df9c48,
+    0 0.08em white;
+}
+.managing .coin {
+  position: relative;
+  left: auto;
+  font-size: 0.25em;
+}
+.managing #wallet-back {
+  position: absolute;
+  top: 0.22em;
+  right: 0.22em;
+  font-size: 1.77em;
+  line-height: 1;
+  padding: 0 0 0.13em;
+  text-decoration: none;
+  border-radius: 50%;
+  width: max(40px, 1.38em);
+  height: max(40px, 1.38em);
+  color: white;
+  text-shadow: 0 0.065em #b02d15;
+  background: linear-gradient(#ff8d48, #ff3c27);
+  border: 0.092em solid #922b0e;
+  box-shadow:
+    inset 0 0.08em #ffbf78,
+    0 0.1em #8a260d;
+}
+#account #farmhand:not([hidden]) {
+  display: grid;
+  grid-template-columns: 39% 61%;
+  align-items: center;
+  padding: 0.62em 0.7em 0.7em 0.16em;
+  background:
+    radial-gradient(ellipse at 18% 110%, #8abf28 0 19%, transparent 19.5%),
+    radial-gradient(ellipse at 0% 98%, #cde855 0 32%, transparent 32.5%),
+    radial-gradient(circle at 14% 22%, #fff, transparent 56%), linear-gradient(#fff9c9, #ffdc7f);
+  border: 0.16em solid #bd6b1c;
+  box-shadow:
+    inset 0 0.16em #fffff5,
+    inset 0 -0.17em #eaa441,
+    0 0.16em #90470e;
+  border-radius: 1.26em;
+  margin: 0 0 1.05em;
+  opacity: 1;
+}
+#helper-art {
+  position: relative;
+  align-self: stretch;
+}
+#helper-art canvas {
+  position: absolute;
+  width: min(107%, 6.85em);
+  bottom: -0.57em;
+  left: 50%;
+  transform: translateX(-50%) scaleY(-1);
+  filter: drop-shadow(0 0.15em 0.08em #66360650);
+}
+#helper-art::before,
+#helper-art::after {
+  content: '';
+  position: absolute;
+  left: 1%;
+  top: 18%;
+  width: 1em;
+  height: 1.38em;
+  background: #ffb000;
+  clip-path: polygon(50% 0, 65% 36%, 100% 50%, 65% 64%, 50% 100%, 35% 64%, 0 50%, 35% 36%);
+}
+#helper-art::after {
+  left: 91%;
+  top: 3%;
+  font-size: 0.76em;
+}
+.helper-label {
+  display: grid;
+  gap: 0.24em;
+  line-height: 1.2;
+}
+#hire-title {
+  font-size: 1.27em;
+  letter-spacing: -0.045em;
+}
+.growth {
+  font-size: 0.92em;
+  color: #33660f;
+  gap: 0.25em;
+}
+.growth svg {
+  width: 1.3em;
+}
+.hire-cost {
+  min-height: 2.45em;
+  margin: 0.26em 0.15em 0.12em;
+  font-size: 1.09em;
+  border-radius: 2em;
+  border: 0.13em solid var(--leaf);
+  color: #214710;
+  text-shadow: 0 0.08em #d3ff8c;
+  background: linear-gradient(#b8f957, #74ce24);
+  box-shadow:
+    inset 0 0.13em #edffb1,
+    inset 0 -0.16em #53af1b,
+    0 0.15em #275c12;
+}
+#account.managing button:disabled {
+  transform: none;
+  cursor: default;
+}
+#farmhand:disabled:not(.hired) .hire-cost {
+  background: #ffebbd;
+  color: #874313;
+  border-color: #cf8734;
+  text-shadow: none;
+  box-shadow: inset 0 0.12em #ffe0a6;
+}
+#hire-shortfall {
+  font-size: 0.83em;
+  color: #8d3e09;
+}
+#farmhand.hired .hire-cost {
+  background: #efffb3;
+  box-shadow: none;
+}
+#account.managing #connect {
+  font-size: 0.98em;
+  gap: 0.46em;
+  padding: 0.56em 0.32em;
+  margin-bottom: 0.68em;
+  color: #653516;
+  text-shadow: 0 0.08em #fffce5;
+  background: linear-gradient(#fffef2, #ffdf95);
+  border-color: #a25419;
+  box-shadow:
+    inset 0 0.12em white,
+    inset 0 -0.15em #ffbe52,
+    0 0.16em #90470e;
+}
+.managing #connect svg {
+  width: 1.72em;
+}
+.managing #sign-status {
+  margin: 0.28em 0;
+  color: #805127;
+}
+.managing #sign-status::before {
+  content: '✓';
+  border-radius: 50%;
+  color: white;
+  line-height: 1.4;
+  width: 1.4em;
+  background: var(--leaf);
+}
+.saving #sign-status::before {
+  content: '…';
+}
+@media (hover: hover) {
+  .managing button:enabled:hover {
+    filter: brightness(1.05);
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  #account.managing[open] {
+    animation: farm-open 0.24s cubic-bezier(0.2, 0.82, 0.34, 1.18);
+  }
+  @keyframes farm-open {
+    from {
+      opacity: 0;
+      transform: scale(0.89) translateY(0.6em);
+    }
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .managing button {
+    transition: none;
+  }
+}
+@media (max-height: 520px) {
+  #account.managing[open] {
+    font-size: 14px;
+  }
+  #farm-view {
+    height: 5.2em;
+    overflow: hidden;
+  }
+  #farm-view canvas {
+    margin-top: -1.35em;
+  }
+}
+@media (max-height: 425px) {
+  #account.managing[open] {
+    max-height: 95dvh;
+    padding-bottom: 0.56em;
+  }
+  #farm-view {
+    display: none;
+  }
+  #account.managing #sign-title {
+    font-size: 1.34em;
+    margin: 0.3em 0 0.45em;
+  }
+  .managing #farm-summary,
+  #account #farmhand:not([hidden]) {
+    margin-bottom: 0.79em;
+  }
+  #account.managing #connect {
+    margin-bottom: 0.25em;
+  }
+}

@@ -110,6 +110,7 @@ export function bunny(p, id, hills = false) {
   const landing = group(basket, 0, 0.25, 0)
   return {
     base,
+    head,
     landing,
     animate(time, { x, z, angle, hop, happy, received }, potatoes) {
       const t = time + id * 1.72

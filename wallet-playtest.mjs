@@ -94,6 +94,15 @@ try {
           assert.equal(ix.data.length, 6)
           assert.notEqual(ix.data[5], farm[475])
           farm[475] = ix.data[5]
+        } else if (ix.data[0] === 2) {
+          assert.equal(farm[475], 0)
+          assert.equal(farm[87], 0)
+          const coins = farm.readUInt32LE(77)
+          assert.ok(coins >= 32)
+          farm.writeUInt32LE(coins - 32, 77)
+          farm[87] = 1
+          farm[476] |= 2
+          farm.writeBigUInt64LE(farm.readBigUInt64LE(478) + 250n, 478)
         } else if (ix.data[0] === 10) {
           assert.equal(farm[475], 2)
           const b = Buffer.from(ix.data),
@@ -265,6 +274,11 @@ try {
   await wait('total', 16)
   await wait('need', 2)
   await page.screenshot({ path: 'test-results/linked.png' })
+  await tap('#wallet')
+  await wait('hire-shortfall', 'Earn 16 more')
+  assert.ok(await page.locator('#farmhand').isDisabled())
+  await page.keyboard.press('Escape')
+  await page.locator('#account').waitFor({ state: 'hidden' })
   // The competition preview must never write gameplay or change this wallet's farm.
   const calls = []
   const track = (req) => {
@@ -377,6 +391,19 @@ try {
   await wait('total', 204)
   assert.equal(farm[475], 0)
   console.log('Locked farm, travel, crop and practice isolation OK')
+  await tap('#wallet')
+  await wait('farm-coins', '204 coins')
+  await wait('hire-price', '32 coins')
+  assert.ok(await page.locator('#helper-art canvas').isVisible())
+  await page.screenshot({ path: 'test-results/my-farm.png', animations: 'disabled' })
+  await page.locator('#farmhand').tap()
+  await wait('total', 172)
+  await tap('#wallet')
+  await wait('hire-title', 'Farmhand hired')
+  assert.ok(await page.locator('#farmhand').isDisabled())
+  await tap('#wallet-back')
+  await page.locator('#account').waitFor({ state: 'hidden' })
+  console.log('Farmhand price, hire, persistence and close controls OK')
   farm.writeUInt32LE(20, 280)
   farm[477] = 1
   await page.reload()
@@ -431,7 +458,8 @@ try {
     }
   console.log('Production farm, feeding, egg sale and practice return OK')
   await tap('#wallet')
-  await page.screenshot({ path: 'test-results/manage.png' })
+  assert.ok(await page.locator('#farmhand').isHidden())
+  await page.screenshot({ path: 'test-results/manage.png', animations: 'disabled' })
   await tap('#connect')
   await page.locator('#wallet:not(.linked)').waitFor({ state: 'visible' })
   assert.equal(delegated, false)
