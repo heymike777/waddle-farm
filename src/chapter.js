@@ -12,7 +12,7 @@ export const farms = [
 ]
 export const hints = [
   'Sell 50 carrots to unlock Potato Hills. Each star gives 250 XP.',
-  'Pick the crop each rabbit asks for. Orders alternate between potatoes and carrots.',
+  'Take potatoes to the moles. Walk right to visit the carrot stand. Both crops share your bag.',
   'Walk through wheat, fill the trough, then pick up eggs in the pen and take them to the egg stand.',
   'Grow grass, graze your sheep and shear their wool. Expand your flock for bigger batches.',
   'Load three wheat per sack of flour. A second mill doubles the batch.',

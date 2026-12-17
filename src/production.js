@@ -222,6 +222,9 @@ export function production({ account, player, walk, stop, changed }) {
   }
   draw()
   return {
+    get busy() {
+      return busy
+    },
     get paused() {
       return menu.open
     },

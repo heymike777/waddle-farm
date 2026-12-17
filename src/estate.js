@@ -1,0 +1,29 @@
+// Neighbouring zones use local coordinates for interaction with the program.
+// The camera and player cross the shared lane without a page load.
+export const span = 12
+export const bagPrices = [20, 40, 80]
+export const pads = [
+  { x: -2.1, z: 1.8, name: 'Bag' },
+  { x: 1.45, z: -2.72, name: 'Hire' },
+]
+export function joinEstate(fields, active) {
+  const total = fields.reduce((n, f) => n + f.coins, 0)
+  fields.forEach((f, i) => {
+    f.coins = i === active ? total : 0
+  })
+  let bag = 0
+  for (const [i, f] of fields.slice(0, 2).entries()) {
+    if (f.bag === undefined) {
+      f.bag = Math.min(3, Math.floor(f.sales / 3))
+      f.mixedSales = i ? f.sales : 0
+    }
+    bag = Math.max(bag, f.bag)
+  }
+  for (const f of fields.slice(0, 2)) f.bag = bag
+}
+export function unlocked(state, i) {
+  return i === 0 || (i > 0 && !!state?.fields[i] && !!(state.stars?.[i - 1] & 1))
+}
+export function padPrice(s, i) {
+  return i ? (s.worker ? 0 : 32) : (bagPrices[s.bag] ?? 0)
+}

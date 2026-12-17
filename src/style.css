@@ -2069,3 +2069,65 @@ button[data-item='blaze'] {
   transform: translate(-50%, -100%);
   border: 0.14em solid #fff4bb;
 }
+
+/* The lane stays open under both arrow buttons. Pad prices follow their anchors. */
+body > .route:not([hidden]) {
+  top: 46%;
+  pointer-events: auto;
+  padding: 0.18em 0.42em;
+  border: 0.13em solid #854113;
+  border-radius: 2em;
+  background: linear-gradient(#fffdf1, #ffdf81);
+  box-shadow:
+    inset 0 0.11em white,
+    0 0.14em #823c15;
+  font:
+    900 clamp(16px, 4.7vmin, 25px) Nunito,
+    sans-serif;
+  color: #713913;
+  cursor: pointer;
+}
+#west {
+  left: max(7px, env(safe-area-inset-left));
+}
+#east {
+  right: max(7px, env(safe-area-inset-right));
+}
+body > .pad-price:not([hidden]),
+body > #bag-count:not([hidden]) {
+  display: flex;
+  align-items: center;
+  gap: 0.35em;
+  padding: 0.25em 0.63em;
+  font-size: clamp(11px, min(3.35vw, 1.96vh), 18px);
+  color: #fffbda;
+  border-radius: 2em;
+  background: #603211ed;
+  border: 0.15em solid #fff4bb;
+  box-shadow: 0 0.17em #55290399;
+  white-space: pre;
+  transform: translateX(-50%);
+}
+body:has(#bag-count:not([hidden])) #toast {
+  top: max(16vh, 7em);
+}
+body > .pad-price.ready {
+  background: linear-gradient(to right, #71ad1c var(--paid), #245832 var(--paid));
+}
+.pad-price i {
+  width: 1.04em;
+  height: 1.04em;
+  border-radius: 100%;
+  border: 0.14em solid #ffe868;
+  background: #ffb100;
+  box-shadow:
+    inset 0 0.12em #e48900,
+    0 0.12em #c06504;
+}
+#bag-count {
+  left: 50%;
+  bottom: max(3.5vh, env(safe-area-inset-bottom));
+}
+body > #bag-count.full:not([hidden]) {
+  border-color: #ffce32;
+}

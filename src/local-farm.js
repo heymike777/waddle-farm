@@ -1,3 +1,4 @@
+import { joinEstate, padPrice, pads } from './estate.js'
 // Browser-only test wallet. Its identifier, inventory and saves are never sent
 // to Solana. Reuse the game's order and production previews for local play.
 import { coopVisit } from './coop.js'
@@ -29,10 +30,11 @@ function freshField(i) {
 
 function snapshot(profile) {
   const { fields, active, rev } = profile
+  joinEstate(fields, active)
   let xp = 0
   const stars = fields.map((s, i) => {
     if (i < 2) {
-      const field = adventure(s.sales, s.worker, false, i)
+      const field = adventure(s.sales, s.worker, false, i, s)
       xp += field.xp
       return field.goals.reduce((mask, goal, j) => (goal.value >= goal.target ? mask | (1 << j) : mask), 0)
     }
@@ -43,14 +45,26 @@ function snapshot(profile) {
   return { version: 3, rev, active, fields, stars, xp, ...fields[active] }
 }
 
-function play(s, i, { type, x, z, plot, at }) {
-  const potatoes = i === 1 && s.sales % 2 === 0
+function play(s, i, { type, x, z, plot, at }, other) {
+  const potatoes = i === 1
   s.position = { x, z, at }
-  if (type === 'pick') {
+  if (type === 'pad') {
+    const id = Number(plot === 3)
+    const p = pads[id]
+    const cost = padPrice(s, id)
+    if (!cost || (!id && plot !== s.bag) || Math.hypot(x - p.x, z - p.z) > 0.78 || s.coins < cost)
+      throw Error('Unavailable pad')
+    s.coins -= cost
+    if (id) s.worker = true
+    else s.bag++
+  } else if (type === 'pick') {
+    if (s.inventory + other >= 4 + s.bag * 2 || !Number.isInteger(plot) || plot < 0 || plot >= 20)
+      throw Error('Bag full or invalid crop')
     s.inventory++
     s.ready[plot] = at + (potatoes ? 6000 : regrow * 1000) / (s.worker ? 2 : 1)
     s.pickAt = at + harvestDelay * 1000
   } else {
+    if (type !== 'give' || !s.inventory) throw Error('No matching crop')
     s.inventory--
     s.throwAt = at + throwDelay * 1000
     if (++s.received === orderSize(s.sales)) {
@@ -194,10 +208,11 @@ export function localFarm(storage) {
       // Read a fresh copy so a stale tab cannot overwrite a newer save.
       const current = load()
       if (current.wallet !== wallet || current.rev !== rev) throw Error('Local save changed')
+      joinEstate(current.fields, current.active)
       const i = current.active,
         s = current.fields[i]
       if (op === 1 && i < 2) {
-        for (const action of payload) play(s, i, action)
+        for (const action of payload) play(s, i, action, current.fields[1 - i].inventory)
       } else if (op === 2 && i < 2 && !s.worker && s.coins >= 32) {
         s.coins -= 32
         s.worker = true
@@ -208,9 +223,19 @@ export function localFarm(storage) {
         current.fields[payload] &&
         (!payload || snapshot(current).stars[payload - 1] & 1)
       ) {
+        const crew = current.fields[8]
+        if (crew.flags && !crew.jobs[3]) {
+          const now = Math.floor(Date.now() / 1000)
+          if (!crew.ready[4]) crew.ready[4] = now + 8
+          for (let n = 0; n < 8 && crewReady(crew, now); n++) {
+            production(crew, 8, { op: 9, arg: 0, at: crew.ready[4] * 1000 })
+          }
+          if (crew.ready[4] <= now) crew.ready[4] = now + 8
+        }
         current.active = payload
       } else if (op === 10 && i >= 2) production(s, i, payload)
       else throw Error('Invalid local action')
+      joinEstate(current.fields, current.active)
       current.rev++
       save(current)
       return snapshot(current)

@@ -104,7 +104,7 @@ if (process.argv.includes('--shop')) {
     assert.equal(state.version, 3)
     console.log('Adventure', state.active, state.sales, state.xp, state.stars)
     async function deliver() {
-      const count = orderSize(state.sales) - state.received
+      const count = Math.min(4 + state.bag * 2, orderSize(state.sales) - state.received)
       const plots = !state.active
         ? [0, 1, 2, 3, 7, 6]
         : state.sales % 2
@@ -123,6 +123,38 @@ if (process.argv.includes('--shop')) {
       }
       await update(1, actions)
     }
+    if (process.argv.includes('--estate')) {
+      if (state.active === 1) await update(7, 0)
+      assert.equal(state.active, 0)
+      const initial = state.coins
+      const sizes = state.fields.slice(0, 2).map((f) => orderSize(f.sales))
+      const [a, b] = sizes
+      assert.ok(state.fields.slice(0, 2).every((f, i) => !f.received && f.inventory <= sizes[i]))
+      assert.ok(a + b <= 4 + 2 * state.bag)
+      const batch = async (type, count) => {
+        await wait(2400)
+        const actions = []
+        for (const plot of [0, 1, 2, 3, 7, 6].slice(0, count)) {
+          await wait(180)
+          actions.push({ type, plot, ...(type === 'give' ? sale : plotAt(plot)), at: Date.now() })
+        }
+        await update(1, actions)
+      }
+      if (a > state.inventory) await batch('pick', a - state.inventory)
+      await update(7, 1)
+      if (b > state.inventory) await batch('pick', b - state.inventory)
+      assert.deepEqual(
+        state.fields.slice(0, 2).map((f) => f.inventory),
+        sizes,
+      )
+      await batch('give', b)
+      assert.equal(state.coins, initial + 6 * b)
+      await update(7, 0)
+      assert.equal(state.inventory, a)
+      await batch('give', a)
+      assert.equal(state.coins, initial + 6 * b + 4 * a)
+      console.log('Mixed bag, separate sales and pooled coins OK', sizes)
+    }
     if (!state.active) {
       while (soldCarrots(state.sales) < 50) await deliver()
       await update(7, 1)
@@ -131,10 +163,11 @@ if (process.argv.includes('--shop')) {
     const valley = state.fields[0]
     assert.ok(state.stars[0] & 1)
     if (!state.sales) {
+      const prior = state.coins
       await deliver()
-      assert.equal(state.coins, 24)
+      assert.equal(state.coins, prior + 24)
       await deliver()
-      assert.equal(state.coins, 32)
+      assert.equal(state.coins, prior + 36)
     }
     if (process.argv.includes('--coop')) {
       while (state.sales < 20) await deliver()
@@ -161,7 +194,10 @@ if (process.argv.includes('--shop')) {
     }
     const hills = state.fields[1]
     await update(7, 0)
-    assert.deepEqual(state.fields.slice(0, 2), [valley, hills])
+    assert.deepEqual(state.fields.slice(0, 2), [
+      { ...valley, coins: state.coins },
+      { ...hills, coins: 0 },
+    ])
     console.log('Returned', state.active, state.xp, state.stars)
   }
   const prior = state

@@ -1,7 +1,7 @@
 // English copy for the first farm scene.
 export const copy = {
   controls:
-    'Harvest carrots and potatoes and deliver them to the rabbits. Use the arrow keys, WASD, a mouse or touch.',
+    'Harvest carrots and potatoes and deliver them to rabbits and moles at their stalls. Use the arrow keys, WASD, a mouse or touch.',
   harvest: (count) => `Pick ${count} more carrots`,
   coins: (amount) => `+${amount} coins`,
   level: (level) => `Level ${level}`,

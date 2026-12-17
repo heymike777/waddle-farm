@@ -92,14 +92,35 @@ test('Adventure profile exposes the active field and preserves Valley when trave
   row.writeBigUInt64LE(721n, 478)
   const state = decodeFarm(row, wallet)
   assert.equal(state.active, 1)
-  assert.equal(state.coins, 32)
+  assert.equal(state.coins, 204)
+  assert.equal(state.fields[0].coins, 0)
+  assert.equal(state.bag, 3)
   assert.equal(state.sales, 2)
   assert.equal(state.worker, false)
-  assert.equal(state.fields[0].coins, 172)
   assert.equal(state.fields[0].worker, true)
   assert.equal(state.ready[19], 1234567890123)
   assert.deepEqual(state.stars, [3, 0])
   assert.equal(state.xp, 721)
   row[475] = 2
   assert.throws(() => decodeFarm(row, wallet))
+})
+
+test('FD1 fields restore shared bag, legacy sale cutoff and relative regrowth without resizing', () => {
+  const { wallet } = sessionSigner()
+  const row = Buffer.alloc(486)
+  row[0] = 2
+  row.set(bs58.decode(wallet), 1)
+  row[475] = 1
+  row.write('FD1', 273)
+  row.write('FD1', 472)
+  row[156] = 2
+  row.writeBigInt64LE(123456n, 291)
+  row.writeUInt16LE(4545, 315 + 19 * 2)
+  row.writeUInt32LE(13, 280)
+  row.writeUInt32LE(10, 356)
+  const s = decodeFarm(row, wallet)
+  assert.equal(s.bag, 2)
+  assert.equal(s.ready[19], 128001)
+  assert.equal(s.mixedSales, 10)
+  assert.equal(encodeActions([{ type: 'pad', plot: 2, x: -2.1, z: 1.8, at: 123456 }])[0], 23)
 })

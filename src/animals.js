@@ -53,8 +53,9 @@ function blink(all, t) {
   const a = 1 - 0.95 * Math.pow(Math.max(0, Math.cos(2.07 * t)), 450)
   for (const eye of all) eye.scale.y = a
 }
-export function bunny(p, id, hills = false, eggs = false) {
-  const { fur, scarf, trim, hat, size } = customers[id]
+export function bunny(p, id, hills = false, eggs = false, mole = false) {
+  const { scarf, trim, hat, size } = customers[id]
+  const fur = mole ? [0x513843, 0x645162, 0x775044, 0x423e53][id % 4] : customers[id].fur
   const base = group(p)
   base.scale.setScalar(size)
   shade(base, 0, 0, 1.56, 1.1, 0.014, 0.53)
@@ -66,13 +67,29 @@ export function bunny(p, id, hills = false, eggs = false) {
   head.rotation.x = -0.56
   ball(head, fur, 0, 0, 0, 1.02, 0.871, 0.944)
   accessory(head, hat, scarf)
-  const eye = eyes(head, 0.233, 0.003, 0.424, 0.148)
+  if (mole) {
+    ball(head, 0xffd69a, 0, -0.09, 0.41, 0.64, 0.39, 0.37)
+    ball(head, 0xf57585, 0, 0, 0.59, 0.24, 0.18, 0.17)
+    for (const sign of sides) {
+      ring(head, 0xe3a348, sign * 0.215, 0.09, 0.442, 0.156, 0.023).rotation.x = TAU / 4
+      for (let j = 0; j < 3; j++)
+        ball(body, 0xffefcf, sign * (0.27 + j * 0.071), 0.52, 0.542, 0.064, 0.125, 0.08)
+    }
+  }
+  const eye = eyes(
+    head,
+    mole ? 0.215 : 0.233,
+    mole ? 0.09 : 0.003,
+    mole ? 0.451 : 0.424,
+    mole ? 0.118 : 0.148,
+  )
   const ears = []
   for (const s of sides) {
     const ear = group(head, s * 0.213, 0.25, 0)
     ear.rotation.z = -s * 0.22
     ball(ear, fur, 0, 0.305, 0, 0.31, 0.854, 0.233)
     ball(ear, 0xffafa9, 0, 0.334, 0.064, 0.214, 0.67, 0.124)
+    if (mole) ear.scale.setScalar(0.001)
     ears.push(ear)
     ball(head, 0xffbbaa, 0.318 * s, -0.079, 0.356, 0.144, 0.069, 0.062).rotation.y = s * 0.66
     ball(head, 0xfffbea, 0.068 * s, -0.102, 0.448, 0.169, 0.146, 0.11)

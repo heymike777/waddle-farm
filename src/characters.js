@@ -212,6 +212,10 @@ export function characters(scene, renderer, stopMovement, account) {
     get paused() {
       return dialog.open
     },
+    syncCoins() {
+      profile.setBalance(account.state.coins)
+      updateCoins()
+    },
     earn() {
       profile.earn()
       updateCoins()

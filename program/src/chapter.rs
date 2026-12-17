@@ -254,6 +254,40 @@ impl Stage {
         self.jobs[slot - 1] = (item as u8) << 4 | count;
         Ok(())
     }
+    // Settle at most eight elapsed shifts on a zone change. Unused time
+    // cannot be banked by disabling the crew, blocking the oven or idling.
+    pub fn away(&mut self, t: u32) -> ProgramResult {
+        if self.flags == 0 || self.jobs[3] != 0 {
+            return Ok(());
+        }
+        if self.ready[4] == 0 {
+            self.ready[4] = t.checked_add(8).ok_or(INVALID)?;
+            return Ok(());
+        }
+        for _ in 0..8 {
+            let at = self.ready[4];
+            if at > t {
+                break;
+            }
+            if self.flags & 8 == 0
+                && self.stock[BREAD] == 0
+                && self.stock[FLOUR] >= 2
+                && self.sales % 4 != 3
+            {
+                break;
+            }
+            let mut next = self.clone();
+            if next.crew(at).is_err() {
+                break;
+            }
+            *self = next;
+        }
+        if self.ready[4] <= t {
+            self.ready[4] = t.checked_add(8).ok_or(INVALID)?;
+        }
+        self.update_stars(8);
+        Ok(())
+    }
     fn crew(&mut self, t: u32) -> ProgramResult {
         check(self.flags != 0 && t >= self.ready[4] && self.jobs[3] == 0)?;
         let active = |k: u8| self.flags & (1 << k) != 0;
@@ -464,6 +498,21 @@ impl Stage {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn background_shifts_are_bounded_and_do_not_replay() {
+        let mut s = Stage {
+            flags: 1,
+            ..Stage::default()
+        };
+        s.away(100).unwrap();
+        s.away(116).unwrap();
+        assert_eq!(s.stock[GRAIN], 18);
+        s.away(116).unwrap();
+        assert_eq!(s.stock[GRAIN], 18);
+        s.away(10000).unwrap();
+        s.away(10000).unwrap();
+        assert_eq!(s.stock[GRAIN], 90);
+    }
     fn act(s: &mut Stage, i: u8, op: u8, k: usize) {
         let t = s.ready.iter().max().unwrap() + 10;
         s.act(i, op, k, t).unwrap();

@@ -268,7 +268,10 @@ export async function connectFarm() {
       const coins = roster.coins
       lock('My farm', active < 2 ? '' : 'Visit Upgrades on ' + farms[active] + ' to spend your coins.')
       dialog.classList.add('managing')
-      if (!$('farm-view').firstChild) {
+      if ($('farm-view').dataset.zone !== String(active)) {
+        $('farm-view').dataset.zone = active
+        $('farm-view').replaceChildren()
+        $('helper-art').replaceChildren()
         const { panorama, portrait } = farmPanelArt(roster, active)
         $('farm-view').append(panorama)
         if (portrait) $('helper-art').append(portrait)
@@ -317,7 +320,7 @@ export async function connectFarm() {
       await flush()
       if (failed) return
       await flush(7, destination)
-      if (!failed) location.reload()
+      if (!failed) return state
     },
     async work(action) {
       if (!wallet || failed || state.active < 2) return

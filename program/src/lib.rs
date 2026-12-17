@@ -88,7 +88,13 @@ struct Field {
     at: i64,
     pick_at: i64,
     throw_at: i64,
-    ready: [i64; 20],
+    // Keep each 199-byte record and the v1-v3 profile offsets. Plant timers
+    // are milliseconds remaining at "at", bounded by the 6s regrowth cycle.
+    grow_ms: [u16; 20],
+    bag: u8,
+    mixed_sales: u32,
+    reserved: [[u8; 16]; 7],
+    layout: [u8; 3],
 }
 
 #[derive(BorshDeserialize)]
@@ -114,7 +120,14 @@ impl Farm {
         )?;
         let len = bytes.len().min(PROFILE_SIZE);
         data[..len].copy_from_slice(&bytes[..len]);
-        let state = Self::try_from_slice(&data)?;
+        let mut state = Self::try_from_slice(&data)?;
+        for (i, field) in state.fields.iter_mut().enumerate() {
+            if field.layout != FIELD_TAG {
+                let start = 116 + 199 * i;
+                field.upgrade(&data[start..start + 160], i == 1)?;
+            }
+        }
+        state.share_bag();
         check(state.active < if state.version == 3 { 10 } else { 2 })?;
         Ok(state)
     }
@@ -124,12 +137,46 @@ impl Farm {
         check(info.key == &Pubkey::find_program_address(&[b"farm", &state.owner], &ID).0)?;
         Ok(state)
     }
+    fn share_bag(&mut self) {
+        let tier = self.fields[0].bag.max(self.fields[1].bag);
+        for f in &mut self.fields {
+            f.bag = tier;
+        }
+    }
+    // Move the entire treasury into the current zone. Older accounts may
+    // have nonzero balances in several zones. Sum them exactly once.
+    fn pool(&mut self, info: &AccountInfo) -> ProgramResult {
+        let mut coins = self.fields[0]
+            .coins
+            .checked_add(self.fields[1].coins)
+            .ok_or(INVALID)?;
+        self.fields[0].coins = 0;
+        self.fields[1].coins = 0;
+        if self.version == 3 {
+            let mut data = info.try_borrow_mut_data()?;
+            for i in 2..10 {
+                let offset = chapter::range(i).start;
+                let slot = &mut data[offset..offset + 4];
+                coins = coins
+                    .checked_add(u32::from_le_bytes(slot.try_into().map_err(|_| INVALID)?))
+                    .ok_or(INVALID)?;
+                slot.fill(0);
+            }
+            if self.active >= 2 {
+                let offset = chapter::range(self.active).start;
+                data[offset..offset + 4].copy_from_slice(&coins.to_le_bytes());
+                return Ok(());
+            }
+        }
+        self.fields[self.active as usize].coins = coins;
+        Ok(())
+    }
     fn progress(&mut self) {
         self.xp = 0;
         for (index, f) in self.fields.iter().enumerate() {
             let (sold, potatoes) = f.totals(index == 1);
             let goals = if index == 0 {
-                [sold >= 50, f.worker && f.sales >= 3, f.sales >= 20]
+                [sold >= 50, f.worker && f.bag > 0, f.sales >= 20]
             } else {
                 [f.sales >= 20, potatoes >= 50, f.worker && f.sales >= 9]
             };
@@ -165,6 +212,8 @@ impl Farm {
         Ok(())
     }
     fn save(&mut self, info: &AccountInfo) -> ProgramResult {
+        self.share_bag();
+        self.pool(info)?;
         self.rev = self.rev.checked_add(1).ok_or(INVALID)?;
         self.progress();
         if self.version == 3 {
@@ -193,8 +242,20 @@ impl Farm {
         Ok(())
     }
 }
+const FIELD_TAG: [u8; 3] = *b"FD1";
 impl Field {
-    // Every other order in Potato Hills requests potatoes, starting with the first.
+    fn upgrade(&mut self, timers: &[u8], hills: bool) -> ProgramResult {
+        self.layout = FIELD_TAG;
+        self.reserved = [[0; 16]; 7];
+        self.bag = (self.sales / 3).min(3) as u8;
+        self.mixed_sales = if hills { self.sales } else { 0 };
+        for (j, bytes) in timers.chunks_exact(8).enumerate() {
+            let time = i64::from_le_bytes(bytes.try_into().map_err(|_| INVALID)?);
+            self.grow_ms[j] = (time - self.at).clamp(0, 6000) as u16;
+        }
+        Ok(())
+    }
+    // Only the old mixed market skipped potatoes on odd orders.
     fn totals(&self, hills: bool) -> (u64, u64) {
         let mut sold = 0;
         let mut potatoes = 0;
@@ -203,14 +264,20 @@ impl Field {
                 + usize::from(i < (self.sales as usize % ORDERS.len()));
             let n = u64::from(count) * repeats as u64;
             sold += n;
-            if hills && i % 2 == 0 {
-                potatoes += n;
+            if hills {
+                let old = self.mixed_sales as usize;
+                let carrots = if i % 2 == 1 {
+                    old / ORDERS.len() + usize::from(i < old % ORDERS.len())
+                } else {
+                    0
+                };
+                potatoes += n - u64::from(count) * carrots as u64;
             }
         }
         (sold, potatoes)
     }
-    fn play(&mut self, action: Action, now: i64, hills: bool) -> ProgramResult {
-        let potatoes = hills && self.sales.is_multiple_of(2);
+    fn play(&mut self, action: Action, now: i64, hills: bool, other: u8) -> ProgramResult {
+        let potatoes = hills;
         let order = ORDERS[self.sales as usize % ORDERS.len()];
         let Action { kind, position, at } = action;
         // The chain bounds clock drift and total elapsed time. Millimetres and ms only.
@@ -220,7 +287,22 @@ impl Field {
             self.position,
             (at - self.at).min(20000) * 625 / 100 + 10,
         ))?;
-        if kind == 20 {
+        let elapsed = (at - self.at).min(65535) as u16;
+        for timer in &mut self.grow_ms {
+            *timer = timer.saturating_sub(elapsed);
+        }
+        if (21..=23).contains(&kind) {
+            check(self.bag == kind - 21 && near(position, (-2100, 1800), 780))?;
+            let cost = [20, 40, 80][self.bag as usize];
+            self.coins = self
+                .coins
+                .checked_sub(cost)
+                .ok_or(ProgramError::InsufficientFunds)?;
+            self.bag += 1;
+        } else if kind == 24 {
+            check(near(position, (1450, -2720), 780))?;
+            self.hire()?;
+        } else if kind == 20 {
             check(at >= self.throw_at && self.inventory > 0 && near(position, SALE, 1341))?;
             self.inventory -= 1;
             self.received += 1;
@@ -236,19 +318,16 @@ impl Field {
             }
         } else {
             let i = kind as usize;
-            if hills {
-                check((i % 4 < 2) == potatoes && self.inventory + self.received < order)?;
-            }
             check(
                 i < PLOTS.len()
                     && near(position, PLOTS[i], 1382)
-                    && self.inventory < 4 + 2 * (self.sales / 3).min(3) as u8
+                    && self.inventory + other < 4 + 2 * self.bag
                     && at >= self.pick_at
-                    && at >= self.ready[i],
+                    && self.grow_ms[i] == 0,
             )?;
             self.pick_at = at + 108;
-            self.ready[i] =
-                at + (if potatoes { 6000 } else { 4400 }) / if self.worker { 2 } else { 1 };
+            self.grow_ms[i] =
+                (if potatoes { 6000 } else { 4400 }) / if self.worker { 2 } else { 1 };
             self.inventory += 1;
         }
         self.position = position;
@@ -311,13 +390,17 @@ fn process(program: &Pubkey, accounts: &[AccountInfo], data: &[u8]) -> ProgramRe
                 owner: user.key.to_bytes(),
                 fields: [
                     Field {
+                        layout: FIELD_TAG,
                         coins: 16,
                         sales: 1,
                         position: SALE,
                         at: now,
                         ..Field::default()
                     },
-                    Field::default(),
+                    Field {
+                        layout: FIELD_TAG,
+                        ..Field::default()
+                    },
                 ],
                 ..Farm::default()
             };
@@ -408,21 +491,35 @@ fn process(program: &Pubkey, accounts: &[AccountInfo], data: &[u8]) -> ProgramRe
     )?;
     check(args.starts_with(&state.rev.to_le_bytes()))?;
     let payload = &args[4..];
+    if matches!(op, 1 | 2 | 10) {
+        state.pool(farm)?;
+    }
     match op {
         1 if state.active < 2 => {
             check(!payload.is_empty() && payload.len() <= 32 * 13 && payload.len() % 13 == 0)?;
+            let other = state.fields[1 - state.active as usize].inventory;
             for bytes in payload.chunks_exact(13) {
                 state.fields[state.active as usize].play(
                     Action::try_from_slice(bytes)?,
                     now,
                     state.active == 1,
+                    other,
                 )?;
             }
         }
         2 if state.active < 2 && payload.is_empty() => {
             state.fields[state.active as usize].hire()?
         }
-        7 if payload.len() == 1 => state.visit_island(farm, payload[0])?,
+        7 if payload.len() == 1 => {
+            if state.version == 3 {
+                let mut bytes = farm.try_borrow_mut_data()?;
+                let record = &mut bytes[chapter::range(8)];
+                let mut stage = Stage::try_from_slice(record)?;
+                stage.away(u32::try_from(now / 1000).map_err(|_| INVALID)?)?;
+                stage.serialize(&mut &mut record[..])?;
+            }
+            state.visit_island(farm, payload[0])?
+        }
         10 if state.version == 3 && state.active >= 2 => {
             let range = chapter::range(state.active);
             let mut bytes = farm.try_borrow_mut_data()?;

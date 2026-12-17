@@ -1,5 +1,9 @@
 import { feeder, eggsDue, eggOrder } from './coop.js'
-import { landscape, colors } from './chapter-art.js'
+import { district } from './district.js'
+import { pads, padPrice, unlocked, span } from './estate.js'
+import { farms } from './chapter.js'
+import { carton } from './coop-art.js'
+import { grain } from './chapter-art.js'
 import { production } from './production.js'
 import { modes } from './modes.js'
 import { connectFarm } from './account.js'
@@ -16,24 +20,26 @@ import {
 import { sparkles, trails } from './sparkle.js'
 import { copy } from './en.js'
 import * as T from 'three'
-import { group, ball, cyl, ring, bake, PI } from './toys.js'
+import { group, ball, cyl, ring, bake, PI, disposeModel } from './toys.js'
 import { softLight } from './light.js'
-import { farm, bed, counter, sale, shore } from './farm.js'
+import { farm, bed, counter, sale, shore, terrain } from './farm.js'
 import { characters } from './characters.js'
 import { carrotStack } from './cargo.js'
 import { bunny, carrot, potato, customers } from './animals.js'
-import { market, customerSpot as rabbit, largestOrder, price, potatoPrice } from './market.js'
+import { market, customerSpot as rabbit, largestOrder, potatoPrice } from './market.js'
 
 const $ = (id) => document.getElementById(id)
 const account = await connectFarm()
 if (!account) throw new Error('Farm unavailable')
-const saved = account.state
-const hills = saved?.active === 1
-const stage = saved?.active ?? 0
+let saved = account.state
+let hills = saved?.active === 1
+let stage = saved?.active ?? 0
+let movingZone = false,
+  purchasing = false
 let work,
   displayStock = []
 const producing = () => work && !gameModes.active
-const paused = () => roster.paused || $('account').open || gameModes.paused || work?.paused
+const paused = () => movingZone || roster.paused || $('account').open || gameModes.paused || work?.paused
 const canvas = $('game'),
   scene = new T.Scene()
 canvas.setAttribute('aria-label', copy.controls)
@@ -78,15 +84,27 @@ function resize() {
 resize()
 const world = new T.Group(),
   actors = new T.Group()
-const { time, plots, sails } = farm(
-  scene,
-  world,
-  hills,
-  actors,
-  stage,
-  stage >= 2 ? colors[stage] : undefined,
-)
-const chapter = stage >= 2 ? landscape(actors, stage, plots) : null
+const zones = new Map()
+const original = !saved && farm(scene, world, false, actors)
+const time = original ? original.time : terrain(scene, false, true)
+let chapter, plots, rabbits, line, practice
+function selectZone(zone) {
+  ;({ plots, rabbits, line, chapter } = zone)
+}
+function ensureZone(i) {
+  if (!zones.has(i)) {
+    const zone = district(i, account.state.fields[i])
+    zones.set(i, zone)
+    scene.add(zone.scene)
+  }
+  return zones.get(i)
+}
+if (saved) selectZone(ensureZone(stage))
+else {
+  plots = original.plots
+  line = market(customers.length)
+  rabbits = line.customers.map(({ id }) => bunny(actors, id))
+}
 const roster = characters(scene, renderer, stopMovement, account)
 window.addEventListener('resize', () => {
   resize()
@@ -96,21 +114,25 @@ window.addEventListener('resize', () => {
   }
 })
 const player = new T.Vector3(saved?.position.x ?? 0, 0, saved?.position.z ?? 0.81)
-let line = market(customers.length, saved?.sales, saved?.received, hills)
-const rabbits = line.customers.map(({ id }) => bunny(actors, id, hills, stage === 2))
 const focus = new T.Vector3(0.22, 0, -1.49)
 const orderUI = $('order')
 function updateCamera(dt) {
   const k = 1 - Math.exp(-dt * 5.2)
   const inset = Math.max(1.3, viewW * 0.5 - 0.95)
-  const follow = T.MathUtils.clamp(
+  let follow = T.MathUtils.clamp(
     player.x * 0.5 + 0.4 * portrait + 0.62 * squash((player.z - 1) / 3),
     player.x - inset,
     player.x + inset,
   )
+  if (saved && !gameModes.active) follow += (player.x - follow) * squash((Math.abs(player.x) - 2.5) / 3)
   focus.x += (follow - focus.x) * k
   focus.z +=
-    ((player.z - 0.81) * 0.63 - 0.42 - 0.83 * portrait - Math.max(0, inventory - 5) * 0.81 - focus.z) * k
+    ((player.z - 0.81) * 0.63 -
+      0.42 -
+      0.83 * portrait -
+      Math.max(0, Math.min(10, inventory + otherCrops()) - 5) * 0.81 -
+      focus.z) *
+    k
   camera.position.set(focus.x, Math.sin(pitch) * 25, focus.z + Math.cos(pitch) * 25)
   camera.updateMatrixWorld()
   if (stage === 2 && producing()) {
@@ -120,6 +142,7 @@ function updateCamera(dt) {
     label.style.left = Math.max(label.offsetWidth / 2 + 6, ((1 + feed.x) * width) / 2) + 'px'
     label.style.top = ((1 - feed.y) * height) / 2 + 'px'
   }
+  if (saved) projectSigns()
   const buyer = rabbits[line.bubble(clock).id].base.position
   const close = 1 - squash((distance(rabbit) - 1.75) / 1.1)
   const bubble = new T.Vector3(buyer.x - 0.129 + close * 0.63, 2.51 + 0.23 * close, buyer.z - 0.394).project(
@@ -133,38 +156,41 @@ function updateCamera(dt) {
   orderUI.classList.toggle('edge', x > width)
 }
 // Dynamic instances keep their geometry when switching crop or entering practice.
-const produce = []
-function crop(plot) {
-  if (!hills || plot % 4 >= 2) return carrot(actors)
+function crop() {
+  if (!saved) return carrot(actors)
   const root = group(actors)
-  produce.push({ veg: carrot(root), spud: potato(root), plot })
+  root.veg = carrot(root)
+  root.spud = potato(root)
   return root
 }
-function showCrop() {
-  for (const { veg, spud, plot } of produce) {
-    const show = plot === undefined ? line.potatoes : line.hills
-    veg.scale.setScalar(show ? 0.001 : 1)
-    spud.scale.setScalar(show ? 1 : 0.001)
-  }
+function showCrop(o, potatoes) {
+  if (!o.spud) return
+  o.veg.scale.setScalar(potatoes ? 0.001 : 1)
+  o.spud.scale.setScalar(potatoes ? 1 : 0.001)
 }
-for (const [i, p] of plots.entries()) {
-  p.model = crop(i)
-  p.model.position.set(p.x, 0.554, p.z)
-  p.model.rotation.set(0.16 * Math.sin(i), i * 0.54, 0.21 * Math.cos(i))
-  p.ready = saved && !chapter ? (saved.ready[i] - account.now) / 1000 : 0
+function restorePlots() {
+  for (const [i, p] of plots.entries()) {
+    if (!p.model) {
+      p.model = carrot(actors)
+      p.model.position.set(p.x, 0.554, p.z)
+      p.model.rotation.set(0.16 * Math.sin(i), i * 0.54, 0.21 * Math.cos(i))
+    }
+    p.ready = saved && !chapter ? clock + (saved.ready[i] - Date.now()) / 1000 : 0
+  }
 }
 function hide(o) {
   o.position.y = -60
 }
 const load = Array.from({ length: 10 }, () => crop())
-let updateStack = carrotStack(load.length)
+const coopCargo =
+  saved && Array.from({ length: 5 }, () => ({ tray: carton(actors), wheat: grain(actors, false) }))
+let updateStack = carrotStack(20)
 const delivery = Array.from({ length: 6 }, () => {
   const model = crop()
   hide(model)
   return { model, age: 1, from: new T.Vector3(), rotation: new T.Euler() }
 })
-showCrop()
-const coinFx = Array.from({ length: largestOrder * (hills ? potatoPrice : price) }, () => {
+const coinFx = Array.from({ length: largestOrder * potatoPrice }, () => {
   const model = group(actors)
   cyl(model, 0xffaf00, 0, 0, 0, 0.171, 0.071)
   ring(model, 0xffe151, 0, 0.04, 0, 0.137, 0.018)
@@ -195,6 +221,241 @@ function particles(x, y, z, n, smoke = false) {
       .multiplyScalar(smoke ? 0.92 : 2.08)
   }
 }
+const badges = [$('bag-pad'), $('hire-pad')]
+const routes = [$('west'), $('east')]
+const signs = ['🥕', '🥔', '🥚', '🐑', '🌾', '🥛', '🥐', '🍯', '🍞', '🎉']
+let hold = 0,
+  latched = pads.findIndex((p) => player.distanceTo(new T.Vector3(p.x, 0, p.z)) < 0.75),
+  walkTarget
+if (latched >= 0) hold = 1
+const places = pads.map((p) => new T.Vector3(p.x, 0.12, p.z))
+const payment = Array.from({ length: 12 }, (_, i) => {
+  const o = group(actors, 0, -60, 0)
+  cyl(o, 0xf6a010, 0, 0, 0, 0.144, 0.049)
+  ring(o, 0xffed58, 0, 0.033, 0, 0.11, 0.018)
+  return o
+})
+function enableControls(enabled) {
+  for (const id of ['mode-button', 'gear', 'wallet', 'work-shop', 'work-list', 'work-order'])
+    $(id).disabled = !enabled
+}
+async function travelTo(next, crossing = false) {
+  if (movingZone || purchasing || work?.busy || payout || !unlocked(account.state, next) || next === stage)
+    return
+  movingZone = true
+  enableControls(false)
+  if (!crossing) stopMovement()
+  const state = await account.travel(next)
+  if (!state) {
+    movingZone = false
+    enableControls(true)
+    return
+  }
+  const offset = (next - stage) * span
+  saved = state
+  stage = next
+  hills = stage === 1
+  const zone = ensureZone(stage)
+  zone.line = market(customers.length, saved.sales, saved.received, hills)
+  selectZone(zone)
+  if (crossing) {
+    player.x += offset
+    focus.x += offset
+    if (target) target.x += offset
+  } else {
+    // A rapid map round trip must respect the last confirmed movement origin.
+    const last = saved.position
+    if (last.at && Date.now() - last.at < 2200) player.set(last.x, 0, last.z)
+    else player.set(0, 0, 0.81)
+    focus.set(0.22, 0, -1.49)
+    velocity.set(0, 0)
+  }
+  if (crossing && walkTarget !== undefined) {
+    target = new T.Vector2(-0.2, 0.34)
+    walkTarget = undefined
+  }
+  latched = pads.findIndex((p) => distance(p) < 0.75)
+  hold = latched < 0 ? 0 : 1
+  inventory = chapter ? 0 : saved.inventory
+  nextSale = chapter ? 0 : clock + (saved.throwAt - Date.now()) / 1000
+  nextHarvest = chapter ? 0 : clock + (saved.pickAt - Date.now()) / 1000
+  shownOrder = -1
+  flights.clear()
+  updateStack = carrotStack(20)
+  restorePlots()
+  mountWork()
+  roster.syncCoins()
+  gameModes.moved(state)
+  updateLevel()
+  enableControls(true)
+  movingZone = false
+  toast(farms[stage])
+}
+function aimSign(e, x, z) {
+  for (const [j, label] of badges.entries()) {
+    if (label.hidden) continue
+    const r = label.getBoundingClientRect()
+    if (
+      (e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom) ||
+      Math.hypot(x - pads[j].x, z - pads[j].z) < 0.89
+    ) {
+      target = new T.Vector2(pads[j].x, pads[j].z)
+      return true
+    }
+  }
+  return false
+}
+for (const [i, el] of routes.entries()) {
+  el.onclick = () => {
+    if (paused() || gameModes.active || purchasing || work?.busy) return
+    stopMovement()
+    walkTarget = stage + (i ? -1 : 1)
+    target = new T.Vector2(Math.max(-4, Math.min(1, player.x)), 0.34)
+  }
+}
+function projectSigns() {
+  const practice = gameModes.active
+  for (const [i, el] of routes.entries()) {
+    const next = stage + (i ? -1 : 1)
+    el.hidden = practice || !unlocked(account.state, next)
+    if (el.hidden) continue
+    el.textContent = i ? signs[next] + ' ›' : '‹ ' + signs[next]
+    el.setAttribute('aria-label', 'Walk to ' + farms[next])
+  }
+  for (const [j, label] of badges.entries()) {
+    const cost = stage < 2 ? padPrice(account.state, j) : 0
+    label.hidden = practice || !cost
+    if (label.hidden) continue
+    const p = pos.copy(places[j]).project(camera)
+    label.style.left = ((1 + p.x) * width) / 2 + 'px'
+    label.style.top = ((1 - p.y) * height) / 2 + 'px'
+    label.classList.toggle('ready', roster.coins >= cost)
+    label.style.setProperty('--paid', (latched === j ? Math.max(0, hold) : 0) * 100 + '%')
+    const text = (j ? 'Hire' : '+2') + ' · ' + cost
+    if (label.firstChild.textContent !== text) label.firstChild.textContent = text
+    label.setAttribute('aria-label', pads[j].name + ' · ' + cost + ' coins')
+  }
+  const info = $('bag-count')
+  info.hidden = practice || stage >= 2
+  if (!info.hidden) {
+    const carrots = stage === 0 ? inventory : otherCrops(),
+      spuds = stage === 1 ? inventory : otherCrops()
+    const stock = account.state.fields[2]?.stock
+    info.textContent =
+      '🎒 ' +
+      (carrots + spuds) +
+      ' / ' +
+      capacity +
+      (carrots ? '   🥕 ' + carrots : '') +
+      (spuds ? '   🥔 ' + spuds : '') +
+      (stock?.[0] ? '   🌾 ' + stock[0] : '') +
+      (stock?.[2] ? '   🥚 ' + stock[2] : '')
+    info.classList.toggle('full', carrots + spuds >= capacity)
+  }
+}
+async function purchase(j) {
+  purchasing = true
+  enableControls(false)
+  const tier = account.state.bag
+  account.record('pad', player, previous, j ? 3 : tier)
+  const confirmed = await account.settle()
+  if (confirmed === undefined) return
+  roster.syncCoins()
+  updateLevel()
+  const bonus = gameModes.sold(line.sales)
+  toast(bonus || (j ? 'Farmhand hired · 2× growth' : copy.capacity(capacity, true)))
+  particles(pads[j].x, 1, pads[j].z, 18)
+  note(784, 0)
+  note(1046, 0.11)
+  enableControls(true)
+  purchasing = false
+}
+function updatePads(dt) {
+  const near = pads.findIndex((p) => distance(p) < 0.75)
+  for (const o of payment) hide(o)
+  if (near !== latched) {
+    hold = 0
+    latched = near
+  }
+  if (near < 0 || purchasing || hold >= 1 || payout || delivery.some((f) => f.age < 1)) return
+  const cost = padPrice(account.state, near)
+  if (!cost) return
+  if (roster.coins < cost) {
+    if (hold === 0) toast('Earn ' + (cost - roster.coins) + ' more coins')
+    hold = -1
+    return
+  }
+  if (hold < 0) return
+  hold = Math.min(1, hold + dt / 1.26)
+  if (hold > 0.22)
+    for (const [i, o] of payment.entries()) {
+      const u = (hold - 0.22) * 2.25 - i * 0.076
+      if (u < 0 || u > 1) continue
+      o.position.copy(player).lerp(places[near], u)
+      o.position.y += 1.36 * (1 - u) + 1.08 * Math.sin(u * PI)
+      o.position.x += 0.68 * Math.sin(u * PI) * (i % 2 ? 1 : -1)
+      o.rotation.set(PI * u, 0, u * 6)
+    }
+  if (hold >= 1) void purchase(near)
+}
+function updateEstate(dt) {
+  const practiceMode = gameModes.active
+  const state = account.state
+  if (!practiceMode && stage < 2) updatePads(dt)
+  else for (const o of payment) hide(o)
+  time.bounds.value.set(!practiceMode && unlocked(state, stage + 1) ? -1 : 0, practiceMode ? 0 : stage)
+  if (!practiceMode) for (const i of [stage + 1, stage - 1]) if (unlocked(state, i)) ensureZone(i)
+  for (const [i, z] of zones) {
+    if (Math.abs(i - stage) > 1) {
+      disposeModel(z.scene)
+      zones.delete(i)
+      continue
+    }
+    z.scene.position.x = (stage - i) * span
+    z.scene.visible = !practiceMode && Math.abs(z.scene.position.x - player.x) < viewW / 2 + 7
+    if (!z.scene.visible) continue
+    const s = state.fields[i]
+    if (z.sails) z.sails.rotation.z = 0.62 - clock * 0.48
+    if (i !== stage) {
+      if (z.chapter) {
+        z.chapter.update(s, clock, Math.floor(Date.now() / 1000))
+        z.chapter.clearStack()
+      } else
+        for (const [j, p] of z.plots.entries())
+          p.model.scale.setScalar(s.ready[j] <= Date.now() ? 1.225 : 0.001)
+      for (const c of z.line.customers)
+        z.rabbits[c.id].animate(clock, z.line.pose(c, clock), i === 1 || i === 2)
+    }
+    if (z.helper) {
+      z.helper.base.scale.setScalar(s.worker ? 0.79 : 0.001)
+      if (s.worker)
+        z.helper.animate(
+          clock,
+          {
+            x: -3.86 + 1.12 * Math.sin(clock * 0.92),
+            z: -2.51,
+            angle: Math.cos(clock * 0.92) * 1.3,
+            hop: Math.abs(Math.sin(clock * 5)),
+            happy: 0,
+            received: 2,
+          },
+          i === 1,
+        )
+      z.platforms.forEach(({ g, item }, j) => {
+        g.scale.setScalar(padPrice(s, j) ? 1 : 0.001)
+        item.position.y = 0.57 + 0.062 * Math.sin(clock * 3 + j)
+        item.rotation.y = 0.28 * Math.sin(clock * 2 + j)
+      })
+    }
+    z.sync()
+  }
+  if (practiceMode) {
+    practice.platforms.forEach(({ g }) => g.scale.setScalar(0.001))
+    practice.helper.base.scale.setScalar(0.001)
+    practice.sync()
+  }
+}
+
 bake(world, scene)
 const sync = bake(actors, scene, true)
 let audio
@@ -234,6 +495,7 @@ function inputEnd() {
 }
 canvas.onpointerdown = (e) => {
   if (paused() || press || e.button !== 0) return
+  walkTarget = undefined
   work?.cancel()
   unlock()
   const rect = stick.getBoundingClientRect(),
@@ -264,6 +526,10 @@ canvas.onpointerup = (e) => {
   if (!press.pad) {
     let x = focus.x + (e.clientX / width - 0.5) * viewW,
       z = focus.z + ((e.clientY / height - 0.5) * viewH) / foreshorten
+    if (saved && !gameModes.active && aimSign(e, x, z)) {
+      inputEnd()
+      return
+    }
     const order = orderUI.getBoundingClientRect()
     const hitOrder =
       Math.abs(e.clientX - order.x - order.width / 2) < order.width / 2 + 6 &&
@@ -289,7 +555,7 @@ canvas.onpointerup = (e) => {
       z = sale.z
     } else if (!producing() && Math.hypot(x - bed.x, z - bed.z + 1) < 3.28) {
       const closest = plots
-        .filter((p, i) => p.ready <= clock && line.canPick(i, inventory))
+        .filter((p, i) => p.ready <= clock)
         .sort((a, b) => Math.hypot(a.x - x, a.z - z - 1) - Math.hypot(b.x - x, b.z - z - 1))[0]
       if (closest) {
         x = closest.x
@@ -314,6 +580,7 @@ const keyMap = {
 window.onkeydown = (e) => {
   if (paused() || !keyMap[e.code]) return
   e.preventDefault()
+  walkTarget = undefined
   work?.cancel()
   target = null
   keys.add(e.code)
@@ -321,6 +588,7 @@ window.onkeydown = (e) => {
 }
 window.onkeyup = (e) => keys.delete(e.code)
 function stopMovement() {
+  walkTarget = undefined
   work?.cancel()
   keys.clear()
   target = null
@@ -341,6 +609,7 @@ let inventory = chapter ? 0 : (saved?.inventory ?? 2),
   nextSale = saved && !chapter ? (saved.throwAt - account.now) / 1000 : 0,
   nextHarvest = saved && !chapter ? (saved.pickAt - account.now) / 1000 : 0,
   toastEnd = 0
+restorePlots()
 let flights = new Map()
 const velocity = new T.Vector2(),
   direction = new T.Vector2(),
@@ -369,6 +638,8 @@ function localXZ(obj) {
 }
 function walk(dt) {
   const hero = roster.current
+  if (walkTarget !== undefined && Math.abs(player.z - 0.34) < 0.23)
+    target = new T.Vector2(walkTarget > stage ? -7 : 7, 0.34)
   direction.copy(axis)
   if (target) direction.set(target.x - player.x, target.y - player.z).multiplyScalar(5)
   for (const key of keys) {
@@ -399,17 +670,37 @@ function walk(dt) {
     player.x = rabbit.x + ((player.x - rabbit.x) * 1.01) / d
     player.z = rabbit.z + ((player.z - rabbit.z) * 1.01) / d
   }
-  player.z = T.MathUtils.clamp(player.z, -8.22, 7.36)
-  player.x = T.MathUtils.clamp(player.x, -5.66, Math.min(4.5, shore(player.z) - 1.4))
-  player.z = Math.max(player.z, -8.41 - player.x * 0.43, player.x * 1.04 - 8.42)
-  player.z = Math.min(player.z, 0.89 * player.x + 9.52)
-  player.x = Math.max(player.x, -2.87 - Math.max(0, -player.z - 0.21) * 1.13)
-  // Leave the customer lane clear.
-  player.z = Math.min(player.z, 6.1 - 0.23 * (player.x - 0.35))
-  // Keep the walkable route in front of the projecting roof and trees.
-  const clearance = Math.max(0, -player.z - 1.42) + Math.max(0, player.z - 3.1)
-  player.x = Math.min(player.x, 1.31 + clearance * 0.72)
-
+  if (saved && !gameModes.active) {
+    const road = Math.abs(player.z - 0.34) < 1.36
+    const left = unlocked(account.state, stage + 1),
+      right = stage > 0
+    const limit = span / 2 + 0.01
+    player.z = T.MathUtils.clamp(player.z, -7.75, 5.87)
+    // Keep an open east-west lane between the gardens and the customers.
+    if (Math.abs(oldX) > 5.29) player.z = T.MathUtils.clamp(player.z, -0.98, 1.66)
+    player.x = T.MathUtils.clamp(player.x, road && left ? -limit : -5.28, road && right ? limit : 5.28)
+    if (player.x > 2 && player.z < -1.7) player.x = Math.min(player.x, 2)
+    if (
+      Math.abs(player.x) > span / 2 &&
+      !payout &&
+      !work?.busy &&
+      !purchasing &&
+      !delivery.some((f) => f.age < 1)
+    ) {
+      void travelTo(stage - Math.sign(player.x), true)
+    }
+  } else {
+    player.z = T.MathUtils.clamp(player.z, -8.22, 7.36)
+    player.x = T.MathUtils.clamp(player.x, -5.66, Math.min(4.5, shore(player.z) - 1.4))
+    player.z = Math.max(player.z, -8.41 - player.x * 0.43, player.x * 1.04 - 8.42)
+    player.z = Math.min(player.z, 0.89 * player.x + 9.52)
+    player.x = Math.max(player.x, -2.87 - Math.max(0, -player.z - 0.21) * 1.13)
+    // Leave the customer lane clear.
+    player.z = Math.min(player.z, 6.1 - 0.23 * (player.x - 0.35))
+    // Keep the walkable route in front of the projecting roof and trees.
+    const clearance = Math.max(0, -player.z - 1.42) + Math.max(0, player.z - 3.1)
+    player.x = Math.min(player.x, 1.31 + clearance * 0.72)
+  }
   const [px, pz] = localXZ(bed)
   const lift = 0.543 * squash((2.61 - Math.abs(px)) * 2.4) * squash((2.23 - Math.abs(pz)) * 2.4)
   player.y += (lift - player.y) * (1 - Math.exp(-dt * 18))
@@ -450,7 +741,6 @@ let adventureState
 function swapRound(round) {
   stopMovement()
   line = round.line
-  showCrop()
   clock = round.clock
   inventory = round.inventory
   flights = round.flights
@@ -460,12 +750,14 @@ function swapRound(round) {
   })
   nextSale = round.nextSale
   nextHarvest = round.nextHarvest
+  hold = 1
+  latched = pads.findIndex((p) => distance(p) < 0.75)
   payout = 0
   shownOrder = -1
   velocity.set(0, 0)
   speed = 0
   face = round.face
-  updateStack = carrotStack(load.length)
+  updateStack = carrotStack(20)
   for (const f of [...delivery, ...coinFx, ...dust]) {
     f.age = 1
     hide(f.model ?? f.o)
@@ -479,6 +771,7 @@ const gameModes = modes({
   account,
   roster,
   stopMovement,
+  travelTo,
   enterPractice() {
     adventureState ??= {
       line,
@@ -491,6 +784,14 @@ const gameModes = modes({
       nextHarvest,
       face,
       coins: roster.coins,
+    }
+    if (saved) {
+      if (!practice) {
+        practice = district(0)
+        scene.add(practice.scene)
+      }
+      selectZone(practice)
+      practice.scene.visible = true
     }
     swapRound({
       line: market(customers.length),
@@ -506,6 +807,10 @@ const gameModes = modes({
     })
   },
   leavePractice() {
+    if (saved) {
+      practice.scene.visible = false
+      selectZone(ensureZone(stage))
+    }
     swapRound(adventureState)
     adventureState = null
   },
@@ -519,13 +824,13 @@ function harvest() {
       p.ready > clock ||
       clock < nextHarvest ||
       distance(p) > harvestRadius ||
-      inventory >= capacity ||
-      !line.canPick(i, inventory)
+      inventory + otherCrops() >= capacity ||
+      purchasing
     )
       continue
     if (!gameModes.active) account.record('pick', player, previous, i)
     nextHarvest = clock + harvestDelay
-    p.ready = clock + (line.potatoes ? 6 : regrow) / (!gameModes.active && saved?.worker ? 2 : 1)
+    p.ready = clock + (line.potatoes ? 6 : regrow) / (!gameModes.active && account.state?.worker ? 2 : 1)
     p.model.scale.setScalar(0.001)
     flights.set(inventory, { at: clock, from: p.model.position.clone() })
     inventory++
@@ -533,11 +838,19 @@ function harvest() {
     particles(p.x, 0.8, p.z, 4)
   }
 }
+function otherCrops() {
+  if (!saved || gameModes.active || stage >= 2) return 0
+  return account.state.fields[1 - stage]?.inventory || 0
+}
 function updateLevel() {
-  level = levelFor(line.sales)
-  capacity = capacityFor(line.sales)
+  const sales =
+    !saved || gameModes.active
+      ? line.sales
+      : account.state.fields.reduce((sum, s, i) => sum + (i === stage ? line.sales : s.sales), 0)
+  level = levelFor(sales)
+  capacity = saved && !gameModes.active ? 4 + 2 * account.state.fields[0].bag : capacityFor(line.sales)
   $('level').textContent = level
-  $('progress').style.width = ((line.sales % 3) * 33.33 || 12) + '%'
+  $('progress').style.width = ((sales % 3) * 33.33 || 12) + '%'
 }
 updateLevel()
 // The last two starter carrots fly to the backpack on first arrival.
@@ -561,14 +874,34 @@ function stack(dt) {
     face,
     clock,
   )
-  if (producing()) chapter.stack(links, displayStock)
+  const estate = saved && !gameModes.active
+  const roots =
+    estate && stage >= 2 ? account.state.fields[0].inventory + account.state.fields[1].inventory : 0
+  const count = Math.min(10, inventory + otherCrops() + roots)
+  const potatoes = estate ? (hills ? inventory : (account.state.fields[1]?.inventory ?? 0)) : 0
+  const stock = estate && account.state.fields[2]?.stock
+  let height = count
+  if (coopCargo)
+    for (const [j, { tray, wheat }] of coopCargo.entries()) {
+      tray.base.position.y = wheat.position.y = -60
+      if (!stock || stage === 2) continue
+      const n = Math.min(4, Math.ceil(stock[2] / 6))
+      if (j >= n + stock[0] + stock[1]) continue
+      const o = j < n ? tray.base : wheat,
+        link = links[height++]
+      if (j < n) tray.fill(stock[2] - 6 * j)
+      o.position.copy(link.position)
+      o.rotation.set(link.pitch, 0, link.tilt + (j < n ? 0 : -PI / 2))
+    }
+  if (producing()) chapter.stack(links.slice(height), displayStock)
   for (const [i, o] of load.entries()) {
     arc(i, null)
-    if (i >= inventory) {
+    if (i >= count) {
       hide(o)
       continue
     }
     const link = links[i]
+    showCrop(o, estate && (hills ? i < potatoes : i >= count - potatoes))
     pos.copy(link.position)
     const flight = flights.get(i)
     let spin = 0
@@ -615,7 +948,8 @@ function updateCustomers() {
   pop(orderUI)
 }
 function trade() {
-  if (payout || distance(sale) > saleRadius || !inventory || clock < nextSale || flights.size) return
+  if (purchasing || payout || distance(sale) > saleRadius || !inventory || clock < nextSale || flights.size)
+    return
   const item = delivery.find((v) => v.age >= 1)
   if (!item || !line.send(clock)) return
   if (!gameModes.active) {
@@ -623,6 +957,7 @@ function trade() {
     $('mode-button').disabled = true
   }
   nextSale = clock + throwDelay
+  showCrop(item.model, line.potatoes)
   item.age = 0
   item.from.copy(load[--inventory].position)
   item.rotation.copy(load[inventory].rotation)
@@ -635,7 +970,6 @@ async function receive() {
     if (!delivery.some((f) => f.age < 1)) $('mode-button').disabled = false
     return
   }
-  showCrop()
   if (gameModes.active) {
     toast(gameModes.sold(line.sales))
     updateLevel()
@@ -697,16 +1031,17 @@ function effects(dt) {
       if (i === payout - 1) {
         $('gear').disabled = $('wallet').disabled = $('mode-button').disabled = false
         const milestone = gameModes.sold(line.sales)
+        const beforeLevel = level
         updateLevel()
-        if (line.sales % 3 === 0) {
+        if (level > beforeLevel) {
           pop($('level').parentElement)
-          toast(level <= 4 ? copy.capacity(capacity, line.hills) : copy.level(level))
+          toast(!saved && level <= 4 ? copy.capacity(capacity, line.hills) : copy.level(level))
         } else if (line.sales === 1 && !account.offline && !account.wallet) {
           void account.finishTrial()
         } else
           toast(
             line.hills
-              ? '+' + payout + ' coins · Pick ' + line.remaining + (line.potatoes ? ' potatoes' : ' carrots')
+              ? copy.coins(payout)
               : line.sales === 1
                 ? copy.harvest(line.remaining)
                 : copy.coins(payout),
@@ -749,19 +1084,17 @@ function frame(now) {
   }
   clock += dt
   time.value = clock
-  if (sails) sails.rotation.z = 0.62 - clock * 0.48
   adjustQuality(dt)
   walk(dt)
-  if (chapter) chapter.g.scale.setScalar(producing() ? 1 : 0.0001)
   if (producing()) {
     work.tick()
     chapter.update(account.state, clock, Math.floor(Date.now() / 1000))
-    for (const p of plots) p.model.scale.setScalar(0.001)
   } else harvest()
   stack(dt)
   if (!producing()) trade()
   effects(dt)
   updateCustomers()
+  if (saved) updateEstate(dt)
   roster.current.sync()
   sync()
   updateCamera(dt)
@@ -775,7 +1108,15 @@ function pack(state, preferred) {
   for (let n = 0; n < 5; n++)
     for (const id of ids) if (n < state.stock[id] && displayStock.length < 5) displayStock.push(id)
 }
-if (chapter) {
+function mountWork() {
+  document.body.classList.remove('producing', 'coop')
+  $('work').hidden = $('trough-label').hidden = true
+  $('work-shop').textContent = 'Upgrades'
+  $('work-shop').removeAttribute('aria-label')
+  $('work-close').setAttribute('aria-label', 'Close tasks')
+  work = null
+  if (!chapter) return
+  orderUI.classList.remove('potatoes')
   if (stage === 2) line.front().received = eggOrder(saved) - eggsDue(saved)
   else pack(saved)
   work = production({
@@ -816,5 +1157,6 @@ if (chapter) {
     },
   })
 }
+mountWork()
 frame(previous)
 account.init?.(roster, stopMovement)

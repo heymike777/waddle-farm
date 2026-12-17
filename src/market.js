@@ -1,4 +1,4 @@
-// The first three orders fit the starter backpack. Larger ones follow the first upgrade.
+// The first three orders fit the starter backpack. Larger ones can be delivered in parts.
 const orders = [4, 2, 3, 5, 3, 6, 2, 4, 6, 3, 5, 2]
 export const customerSpot = { x: 2.403, z: 6.12 }
 export const price = 4
@@ -37,14 +37,14 @@ export function market(count, sales = 0, received = 0, hills = false) {
     sent = received,
     completedAt = -Infinity
   const front = () => customers[served % count]
-  const potatoes = () => hills && served % 2 === 0
-  front().potatoes = potatoes()
+
+  front().potatoes = hills
   front().received = received
   const order = () => orderSize(served)
   function advance(now) {
     front().servedAt = completedAt = now
     served++
-    front().potatoes = potatoes()
+    front().potatoes = hills
     front().received = 0
     sent = 0
   }
@@ -52,12 +52,8 @@ export function market(count, sales = 0, received = 0, hills = false) {
     advance,
     customers,
     hills,
-    get potatoes() {
-      return potatoes()
-    },
-    canPick(plot, inventory) {
-      return !hills || (plot % 4 < 2 === potatoes() && inventory + sent < order())
-    },
+    potatoes: hills,
+
     front,
     order,
     get sales() {
@@ -79,7 +75,7 @@ export function market(count, sales = 0, received = 0, hills = false) {
       const current = front()
       if (current.received >= sent) throw Error('Unexpected crop delivery')
       if (++current.received < order()) return 0
-      const reward = (potatoes() ? potatoPrice : price) * order()
+      const reward = (hills ? potatoPrice : price) * order()
       advance(now)
       return reward
     },

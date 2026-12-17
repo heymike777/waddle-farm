@@ -28,7 +28,7 @@ test('profile upgrades keep the first two farms and decode little-endian product
   const s = decodeFarm(b, wallet)
   assert.deepEqual(
     s.fields.map((f) => f.coins),
-    [12, 48, 7, 0, 0, 0, 0, 0, 0, 1280],
+    [0, 0, 0, 0, 0, 0, 0, 0, 0, 1347],
   )
   assert.equal(s.xp, 1234)
   assert.equal(s.stock[6], 10)
@@ -43,7 +43,7 @@ test('profile upgrades keep the first two farms and decode little-endian product
   assert.throws(() => decodeFarm(b, wallet))
   b[475] = 1
   b[0] = 2
-  assert.equal(decodeFarm(b.subarray(0, 486), wallet).coins, 48)
+  assert.equal(decodeFarm(b.subarray(0, 486), wallet).coins, 60)
   b[0] = 1
   assert.equal(decodeFarm(b.subarray(0, 276), wallet).coins, 12)
 })

@@ -15,19 +15,23 @@ function rand() {
 }
 const sides = [-1, 1]
 export const shore = (z) => 7.31 + 0.578 * z + 0.145 * Math.sin(z * 1.6)
-function terrain(scene, hills) {
+export function terrain(scene, hills, linked = false) {
   // Keep the shoreline, path and detail in the ground material to avoid large texture downloads.
   const geo = new T.PlaneGeometry(80, 80).rotateX(-PI / 2)
   const mat = new T.MeshPhongMaterial({ specular: 0x060300 })
   const time = { value: 0 }
+  const bounds = { value: new T.Vector2() }
+  time.bounds = bounds
   mat.onBeforeCompile = (s) => {
     s.uniforms.clock = time
+    s.uniforms.bounds = bounds
     s.vertexShader =
       'varying vec3 pos;\n' +
       s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n pos=position;')
     s.fragmentShader =
       `varying vec3 pos;
       uniform float clock;
+      uniform vec2 bounds;
       float hash(vec2 p){vec3 p3=fract(vec3(p.xyx)*.1031);p3+=dot(p3,p3.yzx+33.33);return fract((p3.x+p3.y)*p3.z);}
       float noise(vec2 p){
         vec2 i=floor(p),u=fract(p);u=u*u*(3.-2.*u);
@@ -42,12 +46,15 @@ function terrain(scene, hills) {
       float grain=noise(p*49.)-.5;
       float n=noise(p*2.7)-.5;
       float bank=p.x-(7.31+.578*p.y+.145*sin(1.6*p.y));
+      vec2 world=p;
+      ${linked ? 'bank-=bounds.y*12.;p.x-=clamp(floor((p.x+6.)/12.),bounds.x,bounds.y)*12.;' : ''}
       float dist=min(
         max(abs(p.x+1.39-.291*p.y)-1.79, p.y-1.6),
         max(abs(p.x-.71*p.y+.7)-2.89,-p.y-.56));
       dist=min(dist,length((p-vec2(-.62,1.06))*vec2(1.,.96))-2.39);
       dist=min(dist,length((p-vec2(-2.01,-5.5))*vec2(1.,1.16))-1.61);
       dist=max(dist,-p.y-5.77);
+      ${linked ? 'p=world;dist=min(dist,max(abs(p.y-.34)-1.04,max(bounds.x*12.-p.x,p.x-bounds.y*12.)));' : ''}
       dist+=.175*n+.123*(noise(p*10.)-.5)+.063*(noise(19.*p)-.5)+.024*grain;
       vec3 grass=mix(vec3(.242,.451,.023),vec3(.407,.585,.048),noise(p*.74));
       vec3 sand=vec3(.948,.44,.162)*(.926+.086*noise(p*1.1));
@@ -456,6 +463,23 @@ export function farm(scene, p, hills, actors, stage = 0, accent) {
         0.069,
       ).rotation.z = -a * 0.74
   }
+  const plots = garden(p)
+  stall(p, hills, accent)
+  p.traverse((o) => {
+    if (
+      o.tint &&
+      [wood, edge, 0xc67735, 0xc16c29, 0xac581f, 0x9c501b, 0xee9b43, 0xae2622, 0xcf2e27].includes(
+        o.tint.getHex(),
+      )
+    )
+      o.finish = 'wood'
+  })
+  return { time, plots, sails }
+}
+
+export { barn, tree, fence, flower }
+
+export function garden(p) {
   const patch = group(p, bed.x, 0, bed.z)
   patch.rotation.y = bed.angle
   shade(patch, 0, 0.12, 6.87, 4.836, 0.009, 0.63)
@@ -488,17 +512,6 @@ export function farm(scene, p, hills, actors, stage = 0, accent) {
       plots.push(plotAt(i * 4 + j))
     }
   }
-  stall(p, hills, accent)
-  p.traverse((o) => {
-    if (
-      o.tint &&
-      [wood, edge, 0xc67735, 0xc16c29, 0xac581f, 0x9c501b, 0xee9b43, 0xae2622, 0xcf2e27].includes(
-        o.tint.getHex(),
-      )
-    )
-      o.finish = 'wood'
-  })
-  return { time, plots, sails }
+  return plots
 }
-
-export { barn, tree, fence, flower }
+export { stall, lily, clump }

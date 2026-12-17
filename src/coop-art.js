@@ -10,7 +10,7 @@ function egg(parent, x, y, z, size = 1) {
   return o
 }
 
-function carton(parent) {
+export function carton(parent) {
   const base = group(parent)
   box(base, 0x3784a4, 0, -0.1, 0, 1.31, 0.19, 0.86, 0.08)
   box(base, 0x97e9f2, 0, 0, 0, 1.37, 0.11, 0.91, 0.05)
@@ -174,6 +174,10 @@ export function coopScene(root, plots, grain, critter) {
         h.base.rotation.y = (feeding ? -2.68 : 0) + 0.4 * Math.cos(phase)
         h.pose(t + 0.36 * j, feeding, false)
       })
+    },
+    clearStack() {
+      for (const { tray, wheat } of layers) tray.base.position.y = wheat.position.y = -60
+      for (const f of movers) f.holder.position.y = -60
     },
     stack(links) {
       bag = links[0].position

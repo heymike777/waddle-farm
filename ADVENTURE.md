@@ -1,14 +1,19 @@
-# Harvest Valley • Adventure implementation plan
+# Pocket Harvest • One growing farm
 
-1. Preserve the existing Valley and Hills records. Add eight bounded production records to a versioned Solana profile. Upgrade on the next wallet-signed Devnet delegation. Keep old sessions playable.
-2. Enforce station visits, resources, production times, orders, upgrades, XP and stars in Rust. Unlock the next island from the preceding main goal. Test every route from empty stock through all three stars.
-3. Add map navigation, production stations, animals and inventory to the Three.js scene. Keep Weekly Harvest in its own local practice round and keep paid outfits in the wallet.
-4. Verify the program on MagicBlock EU and Solana Devnet, check the browser against program snapshots, publish the web build and check the production URL.
+## Integration plan
 
-| Island | Main goal | Two optional goals |
+- [x] Connect all ten existing Adventure zones with a walkable lane. Unlock the next stretch from the current main goal. Keep the two optional goals, the completion dialog and map shortcuts. Render adjacent sections on demand.
+- [x] Give the farm one coin balance and one overall player level. Preserve earlier order histories, helpers, partial baskets, earnings and bag upgrades. Keep Weekly Harvest practice and cosmetic ownership separate.
+- [x] Give carrots and potatoes separate gardens, buyers and counters. Share vegetable slots, accept partial deliveries and support paid bag and local farmhand platforms.
+- [x] Keep previously started timers running. Let the coop fill its nests, crops regrow, production jobs mature and the Golden Acres crew work while the player visits other zones.
+- [ ] Replace the remaining task menus from Woolly Meadows onwards with walkable interactions. Start with shearing and wool drop-off.
+- [ ] Connect downstream recipes to goods from earlier zones. The first release carries both vegetables, wheat and egg cartons visually. Later recipes still use their own station stock.
+- [ ] Playtest travel times, upgrade prices, route discovery and the shift limit before changing the economy or adding ranked rewards.
+
+| Zone | Main goal | Two optional goals |
 | --- | --- | --- |
 | Carrot Valley | 50 carrots | Farmhand and bag upgrade · 20 customers |
-| Potato Hills | 20 orders | 50 potatoes · Farmhand and level 4 |
+| Potato Hills | 20 potato orders | 50 potatoes · Farmhand and 9 orders |
 | Sunny Coop | 40 eggs | 5 hens · 30 customers |
 | Woolly Meadows | 60 wool | 8 sheep · Max pasture |
 | Windmill Fields | 50 flour | Second mill · 200 wheat processed |
@@ -18,4 +23,5 @@
 | Golden Acres | 60 orders | 5 workers · Automated bread sale |
 | Harvest Festival | 100 orders | 10 special orders · Upgrade all four stalls |
 
-Each island keeps its coins and stock. Stars contribute 250 global XP each. A new stage starts with enough free production to earn the first upgrade. No real-money rewards or new NFT collection are part of this chapter.
+
+Each star grants 250 global XP. Weekly Harvest has an independent practice score.

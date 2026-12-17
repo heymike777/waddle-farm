@@ -1,3 +1,4 @@
+import { joinEstate } from './estate.js'
 import {
   address,
   getProgramDerivedAddress,
@@ -136,6 +137,7 @@ export function decodeFarm(data, wallet) {
   if (active > (version === 3 ? 9 : 1)) throw Error('Invalid location')
   function field(i) {
     const offset = i * 199
+    const compact = data[offset + 273] === 70 && data[offset + 274] === 68 && data[offset + 275] === 49
     return {
       coins: view.getUint32(offset + 77, true),
       sales: view.getUint32(offset + 81, true),
@@ -149,11 +151,16 @@ export function decodeFarm(data, wallet) {
       },
       pickAt: time(offset + 100),
       throwAt: time(offset + 108),
-      ready: Array.from({ length: 20 }, (_, j) => time(offset + 116 + j * 8)),
+      bag: compact ? data[offset + 156] : undefined,
+      mixedSales: compact ? view.getUint32(offset + 157, true) : undefined,
+      ready: Array.from({ length: 20 }, (_, j) =>
+        compact ? time(offset + 92) + view.getUint16(offset + 116 + j * 2, true) : time(offset + 116 + j * 8),
+      ),
     }
   }
   const fields = version >= 2 ? [field(0), field(1)] : [field(0)]
   if (version === 3) for (let i = 0; i < 8; i++) fields.push(readStage(data, 486 + i * stageSize))
+  joinEstate(fields, active)
   return {
     version,
     active,
@@ -171,7 +178,7 @@ export function encodeActions(actions) {
   const view = new DataView(data.buffer)
   actions.forEach(({ type, plot, x, z, at }, n) => {
     const i = n * 13
-    data[i] = type === 'give' ? 20 : plot
+    data[i] = type === 'give' ? 20 : type === 'pad' ? 21 + plot : plot
     view.setInt16(i + 1, Math.round(x * 1000), true)
     view.setInt16(i + 3, Math.round(z * 1000), true)
     view.setBigInt64(i + 5, BigInt(at), true)

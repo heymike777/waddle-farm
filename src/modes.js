@@ -4,7 +4,7 @@ import { adventure, challenge, formatTime, practicePoints, practiceSeconds } fro
 import { soldCarrots } from './market.js'
 
 const $ = (id) => document.getElementById(id)
-export function modes({ account, roster, stopMovement, enterPractice, leavePractice }) {
+export function modes({ account, roster, stopMovement, enterPractice, leavePractice, travelTo }) {
   const screen = $('modes'),
     launcher = $('mode-button'),
     go = $('mode-go'),
@@ -13,12 +13,12 @@ export function modes({ account, roster, stopMovement, enterPractice, leavePract
   const tabs = [$('adventure-tab'), $('weekly-tab')]
   let weeklyBanner
 
-  const active = account.state?.active ?? 0
+  let active = account.state?.active ?? 0
   let selected = active
   let progress =
     active >= 2
       ? stageProgress(active, account.state)
-      : adventure(account.state?.sales ?? 0, !!account.state?.worker, account.offline, active)
+      : adventure(account.state?.sales ?? 0, !!account.state?.worker, account.offline, active, account.state)
   let run = null
   let switching = false
   function best(event, score) {
@@ -62,9 +62,14 @@ export function modes({ account, roster, stopMovement, enterPractice, leavePract
     if (switching) return
     switching = true
     screen.inert = true
-    go.textContent = 'Traveling…'
-    // Keep the old scene paused until the new field loads or recovery opens.
-    await account.travel(destination)
+    go.textContent = 'Moving…'
+    try {
+      await travelTo(destination)
+      screen.close()
+    } finally {
+      switching = false
+      screen.inert = false
+    }
   }
   function travelIssue(destination) {
     if (!account.wallet) return 'Travel requires a connected wallet in the online game.'
@@ -72,7 +77,7 @@ export function modes({ account, roster, stopMovement, enterPractice, leavePract
       return 'Use “Save to Solana & sign out” in My farm, then reconnect once to upgrade.'
   }
   function offerTravel(destination) {
-    go.textContent = 'Travel to ' + farms[destination]
+    go.textContent = 'Go to ' + farms[destination]
     go.onclick = () => travel(destination)
   }
   function celebrate(bonus) {
@@ -92,7 +97,7 @@ export function modes({ account, roster, stopMovement, enterPractice, leavePract
     for (const [rank, index] of [1, 0, 2].entries())
       stars.children[index].classList.toggle('earned', rank < progress.stars)
     $('mode-art').replaceChildren(roster.landscape((tree) => island(tree, finale, next)))
-    $('mode-stage').textContent = finale ? 'All 10 farms' : 'Farm ' + (next + 1) + ' unlocked!'
+    $('mode-stage').textContent = finale ? 'All 10 zones' : 'Zone ' + (next + 1) + ' unlocked!'
     $('mode-stat').textContent = '+' + bonus + ' XP'
     $('mode-title').textContent = finale ? 'Adventure complete!' : farms[next]
     if (finale) {
@@ -148,7 +153,7 @@ export function modes({ account, roster, stopMovement, enterPractice, leavePract
         ? progress
         : i >= 2
           ? stageProgress(i, field)
-          : adventure(field?.sales ?? 0, !!field?.worker, account.offline, i)
+          : adventure(field?.sales ?? 0, !!field?.worker, account.offline, i, field)
     })
     const page = Math.floor(selected / 2)
     const lockedAt = (i) => i > 0 && !stages[i - 1].complete
@@ -165,7 +170,7 @@ export function modes({ account, roster, stopMovement, enterPractice, leavePract
     const mask = state?.stars?.[selected]
     const here = selected === active
     const locked = !here && lockedAt(selected)
-    $('mode-stage').textContent = 'Farm ' + (selected + 1) + (here ? ' · Here' : locked ? ' · Locked' : '')
+    $('mode-stage').textContent = 'Zone ' + (selected + 1) + (here ? ' · Here' : locked ? ' · Locked' : '')
     $('mode-stat').textContent = (state?.xp ?? progress.xp).toLocaleString('en-US') + ' XP'
     $('mode-title').textContent = farms[selected]
     rows(
@@ -180,7 +185,7 @@ export function modes({ account, roster, stopMovement, enterPractice, leavePract
     let note = hints[selected]
     if (current.complete)
       note = current.stars === 3 ? 'All three stars earned!' : 'Come back anytime for the remaining stars.'
-    if (locked) note = 'Complete ' + farms[selected - 1] + ' to unlock this island.'
+    if (locked) note = 'Complete ' + farms[selected - 1] + ' to unlock this zone.'
     else if (issue) note = issue
     $('mode-note').textContent = note
     go.disabled = locked || (!here && !!issue)
@@ -188,7 +193,7 @@ export function modes({ account, roster, stopMovement, enterPractice, leavePract
       go.textContent = 'Continue adventure'
       go.onclick = () => screen.close()
     } else if (locked) {
-      go.textContent = 'Farm locked'
+      go.textContent = 'Zone locked'
       go.onclick = null
     } else offerTravel(destination)
   }
@@ -267,10 +272,10 @@ export function modes({ account, roster, stopMovement, enterPractice, leavePract
           return
         }
       }
-      enterPractice()
       const now = Date.now()
       const event = challenge(now)
       run = { event, points: 0, sales: 0, deadline: now + practiceSeconds * 1000, ended: false }
+      enterPractice()
       hud()
       screen.close()
     } finally {
@@ -286,6 +291,14 @@ export function modes({ account, roster, stopMovement, enterPractice, leavePract
   launcher.onclick = open
   hud()
   return {
+    moved(state) {
+      active = selected = state.active
+      progress =
+        active >= 2
+          ? stageProgress(active, state)
+          : adventure(state.sales, state.worker, false, active, state)
+      hud()
+    },
     get active() {
       return !!run
     },
@@ -313,7 +326,7 @@ export function modes({ account, roster, stopMovement, enterPractice, leavePract
         $('total').textContent = run.points
         return (sales % run.event.bonusEvery === 0 ? 'Bonus! +' : '+') + (run.points - previous) + ' pts'
       }
-      return updateProgress(adventure(sales, !!account.state?.worker, account.offline, active))
+      return updateProgress(adventure(sales, !!account.state?.worker, account.offline, active, account.state))
     },
   }
 }

@@ -63,6 +63,9 @@ export function wardrobe(storage, snapshot) {
     outfit(id = character) {
       return { ...looks[id] }
     },
+    setBalance(value) {
+      coins = value
+    },
     earn() {
       coins++
       if (!snapshot) save()

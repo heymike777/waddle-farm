@@ -62,6 +62,7 @@ test('local Adventure plays through all ten islands, with saved hires, stock and
   }
   for (let i = 0; i < 2; i++) {
     for (let count = 0; count < 30 && !(s.stars[i] & 1); count++) {
+      if (!s.bag && s.coins >= 20) update(1, [{ type: 'pad', plot: 0, x: -2.1, z: 1.8, at }])
       const n = orderSize(s.sales)
       const batch = []
       for (let j = s.inventory; j < n; j++) {
@@ -86,7 +87,7 @@ test('local Adventure plays through all ten islands, with saved hires, stock and
   const valley = s.fields[0]
   for (let i = 2; i < 10; i++) {
     assert.equal(s.active, i)
-    assert.equal(s.coins, 0)
+    assert.ok(s.coins > 0)
     for (let n = 0; s.mask !== 7 && n < 1500; n++) {
       at += 10000
       const now = Math.floor(at / 1000)
@@ -102,7 +103,7 @@ test('local Adventure plays through all ten islands, with saved hires, stock and
               : { x: -2.1, z: -5.3 }
         const action = { ...contact(s, point, now), ...point, at }
         update(10, action)
-        if (n === 1) {
+        if (action.op === 1 && s.sales === 0) {
           assert.ok(s.stalls[0] > 0 && !s.stock[0])
           assert.deepEqual(localFarm(db).state, s)
           assert.throws(() => update(10, { op: 12, arg: 0, ...nests[0], at }))
@@ -124,6 +125,56 @@ test('local Adventure plays through all ten islands, with saved hires, stock and
   const xp = s.xp
   update(7, 0)
   assert.equal(s.xp, xp)
-  assert.deepEqual(s.fields[0], valley)
+  assert.deepEqual(s.fields[0], { ...valley, coins: s.coins })
+  assert.deepEqual(localFarm(db).state, s)
+})
+
+test('one estate preserves mixed cargo and pays only the matching line, with local helpers', () => {
+  const db = storage()
+  const key = 'pocket-harvest.local.v1'
+  localFarm(db)
+  const data = JSON.parse(db.getItem(key))
+  Object.assign(data.fields[0], { sales: 14, inventory: 2, coins: 32, bag: 0 })
+  Object.assign(data.fields[1], { coins: 20, bag: 0 })
+  data.fields[2].coins = 8
+  db.setItem(key, JSON.stringify(data))
+  const game = localFarm(db)
+  let s = game.state
+  const visit = (i) => {
+    s = game.update(s.rev, 7, i)
+  }
+  const act = (...items) => {
+    s = game.update(s.rev, 1, items)
+  }
+  let at = Date.now()
+  const pick = (plot) => ({ type: 'pick', plot, ...plotAt(plot), at: (at += 200) })
+  const sell = () => ({ type: 'give', ...sale, at: (at += 2000) })
+  const pad = (plot, x = -2.1, z = 1.8) => ({ type: 'pad', plot, x, z, at: (at += 2000) })
+  assert.equal(s.coins, 60)
+  visit(1)
+  act(pick(2), pick(3))
+  assert.throws(() => act(pick(6)), /Bag full/)
+  assert.throws(() => act(pad(0, 0)), /Unavailable/)
+  act(pad(0))
+  assert.throws(() => act(pad(0)), /Unavailable/)
+  act(pick(7), pick(8))
+  act(sell(), sell())
+  assert.equal(s.received, 2)
+  assert.equal(s.coins, 40)
+  visit(0)
+  assert.equal(s.inventory, 2)
+  assert.equal(s.bag, 1)
+  act(pad(3, 1.45, -2.72))
+  act(sell(), sell())
+  assert.equal(s.received, 2)
+  assert.throws(() => act(sell()), /matching crop/)
+  visit(1)
+  assert.equal(s.received, 2)
+  assert.equal(s.worker, false)
+  assert.equal(s.fields[0].worker, true)
+  act(sell(), sell())
+  assert.equal(s.coins, 32)
+  assert.equal(s.sales, 1)
+  assert.equal(s.fields[0].received, 2)
   assert.deepEqual(localFarm(db).state, s)
 })

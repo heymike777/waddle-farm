@@ -107,7 +107,7 @@ function appleTree(parent, x, z) {
   ball(g, 0xffcad3, 0, 2, 0, 1.42)
   return g
 }
-function grain(parent, grass) {
+export function grain(parent, grass) {
   const g = group(parent)
   for (const s of [-1, 0, 1]) {
     const stalk = group(g, s * 0.12, 0, 0)
@@ -336,6 +336,9 @@ export function landscape(root, i, plots) {
     g,
     update(s, t, now) {
       for (const step of tick) step(s, t, now)
+    },
+    clearStack() {
+      for (const variants of cargo) for (const o of variants) o.position.y = -60
     },
     stack(links, items) {
       cargo.forEach((variants, j) =>
