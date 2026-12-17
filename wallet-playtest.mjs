@@ -229,6 +229,39 @@ try {
     await tap('[data-slot=hats]')
     assert.equal(await page.locator('[data-item=sprout]').getAttribute('aria-pressed'), 'true')
     await tap('#resume')
+    // Load just before the main goal, then let the game settle the last order.
+    async function finishOrder(sales, inventory) {
+      await page.evaluate(
+        ({ sales, inventory }) => {
+          const key = 'pocket-harvest.local.v1'
+          const profile = JSON.parse(localStorage.getItem(key))
+          Object.assign(profile.fields[profile.active], { sales, inventory, position: { x: 1.16, z: 4.74 } })
+          localStorage.setItem(key, JSON.stringify(profile))
+        },
+        { sales, inventory },
+      )
+      await page.reload()
+      await page.locator('#modes.celebrating[open]').waitFor()
+    }
+    await finishOrder(13, 2)
+    await wait('completion-heading', 'Carrot Valley complete!')
+    await wait('mode-go', 'Travel to Potato Hills')
+    assert.equal(await page.locator('#completion-stars .earned').count(), 1)
+    await page.screenshot({ path: 'test-results/farm-complete.png', animations: 'disabled' })
+    await tap('#mode-back')
+    await page.reload()
+    await wait('mode-progress', '50 / 50')
+    assert.ok(await page.locator('#modes').isHidden())
+    await tap('#mode-button')
+    await wait('mode-go', 'Travel to Potato Hills')
+    await tap('#mode-go')
+    await wait('mode-progress', '0 / 20')
+    // The next farm is on a different map page. Travel directly from the popup.
+    await finishOrder(19, 4)
+    await wait('mode-go', 'Travel to Sunny Coop')
+    await tap('#mode-go')
+    await wait('mode-progress', '0 / 40')
+    assert.ok(await page.locator('#modes').isHidden())
     assert.equal(approvals, 0)
     assert.deepEqual(calls, [])
     page.off('request', track)

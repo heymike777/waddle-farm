@@ -337,6 +337,7 @@ function pop(element) {
   element.classList.add('pop')
 }
 function toast(msg) {
+  if (gameModes.paused) return
   $('toast').textContent = msg
   $('toast').className = 'visible'
   toastEnd = clock + 1.65
