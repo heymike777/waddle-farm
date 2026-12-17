@@ -88,7 +88,7 @@ export function beaver(parent, id = 0, potatoes = false) {
   const hat = workCap(head)
   hat.position.set(0, 0.376, 0.075)
   hat.rotation.z = -0.09
-  const { basket, landing, fill } = harvestBasket(body, 0xffce68, potatoes)
+  const { basket, landing, fill } = harvestBasket(body, 0xffce68, potatoes ? 'potato' : 'carrot')
   basket.position.z = 0.733
   return {
     base,
@@ -116,7 +116,7 @@ export function beaver(parent, id = 0, potatoes = false) {
       tail.rotation.y = 0.23 + 0.32 * stride + 0.132 * Math.sin(t * 3)
       tail.rotation.x = -0.17 + 0.102 * bob + 0.046 * Math.sin(t * 4)
       basket.rotation.x = -0.082 * bob - 0.116 * throwing
-      fill(received, potatoes)
+      fill(received)
     },
   }
 }

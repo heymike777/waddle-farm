@@ -12,7 +12,7 @@ export const farms = [
 ]
 export const hints = [
   'Sell 50 carrots to unlock Potato Hills. Each star gives 250 XP.',
-  'Take potatoes to the moles. Walk right to visit the carrot stand. Both crops share your bag.',
+  'Deliver potatoes to the purple stall. Walk right to visit the carrot stand. Both crops share your bag.',
   'Walk through wheat, fill the trough, then collect eggs from the nests and overflow basket for the egg stand.',
   'Walk through grass, fill the trough, then collect wool from the basket and take it to the teal stand.',
   'Load three wheat per sack of flour. A second mill doubles the batch.',
@@ -104,7 +104,7 @@ export function stageProgress(i, s = {}) {
     [
       ['Sell eggs', units, 40],
       ['Keep five hens', 2 + u[0], 5],
-      ['Serve rabbits', sales, 30],
+      ['Serve customers', sales, 30],
     ],
     [
       ['Sell wool', units, 60],

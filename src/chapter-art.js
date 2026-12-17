@@ -1,7 +1,8 @@
+import { shopper } from './shoppers.js'
 import { beaver } from './beaver.js'
 import { group, ball, cyl, ring, box, shade, PI, TAU } from './toys.js'
 import { penScene } from './coop-art.js'
-import { carrot, bunny } from './animals.js'
+import { carrot } from './animals.js'
 import { windmill, fence } from './farm.js'
 import { prime, festivalStalls } from './chapter.js'
 const sides = [-1, 1],
@@ -305,7 +306,8 @@ export function landscape(root, i, plots) {
         sales = s.stalls[j + 1]
       })
       for (let n = 0; n < 2; n++) {
-        const b = bunny(g, (j * 2 + n) % 7)
+        // Dairy, bakery and honey reuse the first two regulars from their home queues.
+        const b = shopper(g, n, 5 + j)
         b.base.scale.setScalar(0.53)
         tick.push((s, t) => {
           const first = (sales + n) % 2 === 0

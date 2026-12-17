@@ -1,8 +1,9 @@
+import { shopper } from './shoppers.js'
 import { beaver, workCap } from './beaver.js'
 import * as T from 'three'
 import { barn, windmill, fence, tree, flower, garden, stall, counter, shore, lily, clump } from './farm.js'
 import { group, bake, ball, box, cyl, ring, shade, PI } from './toys.js'
-import { bunny, carrot, potato, customers } from './animals.js'
+import { carrot, potato, customers } from './animals.js'
 import { colors, landscape } from './chapter-art.js'
 import { market } from './market.js'
 import { pads } from './estate.js'
@@ -131,7 +132,7 @@ export function district(i, field) {
   }
   const chapter = i >= 2 ? landscape(actors, i, plots) : null
   const line = market(customers.length, field?.sales, field?.received, i === 1)
-  const rabbits = line.customers.map(({ id }) => bunny(actors, id, i === 1, i === 2, i === 1, i === 3))
+  const shoppers = line.customers.map(({ id }) => shopper(actors, id, i))
   const platforms = i < 2 ? pads.map((p, j) => platform(actors, p, j)) : []
   const pickup = i < 2 ? (i ? potato : carrot)(actors) : null
   if (pickup) pickup.position.y = -60
@@ -144,5 +145,5 @@ export function district(i, field) {
     })
   bake(world, scene)
   const sync = bake(actors, scene, true)
-  return { scene, plots, line, chapter, rabbits, platforms, helper, pickup, sails, sync }
+  return { scene, plots, line, chapter, shoppers, platforms, helper, pickup, sails, sync }
 }

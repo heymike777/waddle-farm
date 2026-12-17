@@ -1,3 +1,4 @@
+import { shopper } from './shoppers.js'
 import { farmhand, handAction, stepHand } from './farmhand.js'
 import { feeder, basket, eggsDue, eggOrder } from './coop.js'
 import { district } from './district.js'
@@ -26,8 +27,8 @@ import { softLight } from './light.js'
 import { farm, bed, counter, sale, shore, terrain } from './farm.js'
 import { characters } from './characters.js'
 import { carrotStack } from './cargo.js'
-import { bunny, carrot, potato, customers } from './animals.js'
-import { orderSize, market, customerSpot as rabbit, largestOrder, potatoPrice } from './market.js'
+import { carrot, potato, customers } from './animals.js'
+import { orderSize, market, customerSpot, largestOrder, potatoPrice } from './market.js'
 
 const $ = (id) => document.getElementById(id)
 const account = await connectFarm()
@@ -88,9 +89,9 @@ const world = new T.Group(),
 const zones = new Map()
 const original = !saved && farm(scene, world, false, actors)
 const time = original ? original.time : terrain(scene, false, true)
-let chapter, plots, rabbits, line, practice
+let chapter, plots, shoppers, line, practice
 function selectZone(zone) {
-  ;({ plots, rabbits, line, chapter } = zone)
+  ;({ plots, shoppers, line, chapter } = zone)
 }
 function ensureZone(i) {
   if (!zones.has(i)) {
@@ -104,7 +105,7 @@ if (saved) selectZone(ensureZone(stage))
 else {
   plots = original.plots
   line = market(customers.length)
-  rabbits = line.customers.map(({ id }) => bunny(actors, id))
+  shoppers = line.customers.map(({ id }) => shopper(actors, id))
 }
 const roster = characters(scene, renderer, stopMovement, account)
 window.addEventListener('resize', () => {
@@ -148,8 +149,8 @@ function updateCamera(dt) {
     count.style.top = ((1 - anchor.y) * height) / 2 + 'px'
   }
   if (saved) projectSigns()
-  const buyer = rabbits[line.bubble(clock).id].base.position
-  const close = 1 - squash((distance(rabbit) - 1.75) / 1.1)
+  const buyer = shoppers[line.bubble(clock).id].base.position
+  const close = 1 - squash((distance(customerSpot) - 1.75) / 1.1)
   const bubble = new T.Vector3(buyer.x - 0.129 + close * 0.63, 2.51 + 0.23 * close, buyer.z - 0.394).project(
     camera,
   )
@@ -535,8 +536,7 @@ function updateEstate(dt) {
       } else
         for (const [j, p] of z.plots.entries())
           p.model.scale.setScalar(s.ready[j] <= Date.now() ? 1.225 : 0.001)
-      for (const c of z.line.customers)
-        z.rabbits[c.id].animate(clock, z.line.pose(c, clock), i === 1 || i === 2 || i === 3)
+      for (const c of z.line.customers) z.shoppers[c.id].animate(clock, z.line.pose(c, clock))
     }
     if (z.helper) {
       drawHand(z, hands[i])
@@ -636,7 +636,7 @@ canvas.onpointerup = (e) => {
     const atMarket =
       hitOrder ||
       Math.hypot(x - counter.x, z - counter.z + 1.62) < 2.06 ||
-      rabbits.some(({ base }) => Math.hypot(x - base.position.x, z - base.position.z + 1.47) < 1.29) ||
+      shoppers.some(({ base }) => Math.hypot(x - base.position.x, z - base.position.z + 1.47) < 1.29) ||
       Math.hypot(x - sale.x, z - sale.z) < 1.12
     if (inPen()) {
       for (const [id, point] of [
@@ -774,10 +774,10 @@ function walk(dt) {
     player.x += offX * Math.cos(a) + offZ * Math.sin(a)
     player.z += offZ * Math.cos(a) - offX * Math.sin(a)
   }
-  const d = distance(rabbit)
+  const d = distance(customerSpot)
   if (d < 1.01 && d > 0.001) {
-    player.x = rabbit.x + ((player.x - rabbit.x) * 1.01) / d
-    player.z = rabbit.z + ((player.z - rabbit.z) * 1.01) / d
+    player.x = customerSpot.x + ((player.x - customerSpot.x) * 1.01) / d
+    player.z = customerSpot.z + ((player.z - customerSpot.z) * 1.01) / d
   }
   if (saved && !gameModes.active) {
     const road = Math.abs(player.z - 0.34) < 1.36
@@ -1045,7 +1045,7 @@ function updateCustomers() {
   const pen = inPen()
   for (const customer of line.customers) {
     const pose = line.pose(customer, clock)
-    rabbits[customer.id].animate(clock, pose, pen || customer.potatoes)
+    shoppers[customer.id].animate(clock, pose)
   }
   if (pen) {
     const due = penDue(account.state)
@@ -1102,7 +1102,7 @@ async function receive(byHand) {
     toast(gameModes.sold(line.sales))
     updateLevel()
     note(987, 0.11)
-    particles(rabbit.x, 1.18, rabbit.z, 11)
+    particles(customerSpot.x, 1.18, customerSpot.z, 11)
     return
   }
   helperReward = byHand
@@ -1120,14 +1120,14 @@ async function receive(byHand) {
   for (let i = 0; i < payout; i++) coinFx[i].age = -0.08 - i * 0.024
   note(987, 0.11)
   note(1318, 0.2, 0.31)
-  particles(rabbit.x, 1.18, rabbit.z, 11)
+  particles(customerSpot.x, 1.18, customerSpot.z, 11)
 }
 function effects(dt) {
   for (const f of delivery) {
     if (f.age >= 1) continue
     f.age = Math.min(1, f.age + dt * 2.35)
     const o = f.model
-    const target = rabbits[line.front().id].landing.getWorldPosition(pos)
+    const target = shoppers[line.front().id].landing.getWorldPosition(pos)
     o.position.copy(f.from).lerp(target, f.age)
     o.position.y += 1.22 * Math.sin(PI * f.age)
     o.rotation.copy(f.rotation)

@@ -1,3 +1,6 @@
+import { Group, Vector3 } from 'three'
+import { shopper } from './src/shoppers.js'
+import { farms } from './src/chapter.js'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { market, customerSpot } from './src/market.js'
@@ -61,4 +64,31 @@ test('Potato orders retain their own queue, reserve throws and pay for a full or
   assert.equal(queue.land(9), 0)
   assert.equal(queue.land(10), 12)
   assert.ok(queue.potatoes)
+})
+
+test('mixed queues keep distinct buyers and valid basket targets across all Adventure zones', () => {
+  for (const zone of farms.keys()) {
+    const root = new Group()
+    const queue = market(customers.length, 0, 0, zone === 1)
+    const buyers = queue.customers.map(({ id }) => shopper(root, id, zone))
+    const kinds = new Set(buyers.map((b) => b.kind))
+    if (zone === 0) assert.deepEqual([...kinds], ['rabbit'])
+    else {
+      for (const kind of ['dog', 'bear', 'cat']) assert.ok(kinds.has(kind), farms[zone])
+      assert.equal(kinds.size, customers.length)
+    }
+    for (let sale = 0; sale < buyers.length; sale++) {
+      const c = queue.front()
+      const buyer = buyers[c.id]
+      const now = 5 * sale
+      buyer.animate(now, queue.pose(c, now))
+      const target = buyer.landing.getWorldPosition(new Vector3())
+      assert.ok(target.distanceTo(new Vector3(customerSpot.x, 0, customerSpot.z)) < 1.6)
+      queue.advance(now)
+      buyer.animate(now + 1, queue.pose(c, now + 1))
+      assert.ok(buyer.base.position.z > customerSpot.z)
+    }
+    root.updateMatrixWorld()
+    root.traverse((node) => assert.ok(node.matrixWorld.elements.every(Number.isFinite)))
+  }
 })
