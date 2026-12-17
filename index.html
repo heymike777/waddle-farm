@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover"
+    />
+    <meta name="theme-color" content="#9dcc52" />
+    <title>Pocket Harvest</title>
+    <link
+      rel="icon"
+      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ctext y='.9em' font-size='88'%3E🐥%3C/text%3E%3C/svg%3E"
+    />
+    <link rel="stylesheet" href="/src/style.css" />
+  </head>
+  <body>
+    <canvas id="game"></canvas>
+    <div id="hud">
+      <div class="level pill">
+        <div class="track"><div id="progress"></div></div>
+        <i class="star"></i><b id="level">1</b>
+      </div>
+      <div id="cash" class="pill">
+        <div class="coin"><i class="star"></i></div>
+        <b id="total">0</b>
+      </div>
+    </div>
+    <div id="order" role="img" class="bubble">
+      <svg viewBox="0 0 84 80" aria-hidden="true">
+        <defs>
+          <linearGradient id="orange" x2=".7" y2="1">
+            <stop stop-color="#ffce39" />
+            <stop offset=".46" stop-color="#ff8511" />
+            <stop offset="1" stop-color="#e64601" />
+          </linearGradient>
+          <linearGradient id="lime" x2=".3" y2="1">
+            <stop stop-color="#acf224" />
+            <stop offset="1" stop-color="#29940b" />
+          </linearGradient>
+        </defs>
+        <g transform="rotate(39 42 39)">
+          <path
+            d="M37 24C7 8 26-4 36 11C32-14 56-10 48 10C65-5 72 16 47 24Z"
+            fill="url(#lime)"
+            stroke="#50980e"
+            stroke-width="2"
+          />
+          <path
+            d="M42 17C8 17 34 88 42 88S76 17 42 17"
+            fill="url(#orange)"
+            stroke="#ee6200"
+            stroke-width="2"
+          />
+          <path d="M26 38h9m15 11h7M33 62h7" stroke="#df5600" stroke-width="3" stroke-linecap="round" />
+          <ellipse cx="36" cy="26" rx="6" ry="3" fill="#fff5a9" opacity=".8" />
+        </g>
+      </svg>
+      <b id="need">4</b>
+    </div>
+    <div id="stick"><div id="knob"></div></div>
+    <div id="toast" role="status"></div>
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>

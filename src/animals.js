@@ -1,0 +1,112 @@
+import { group, ball, box, cyl, ring, shade, lathe, TAU } from './toys.js'
+
+const cream = 0xfff7ed
+const sides = [-1, 1]
+function eyes(head, x, y, z, size) {
+  const all = []
+  for (const s of sides) {
+    const eye = group(head, s * x, y, z)
+    eye.rotation.y = 0.33 * s
+    ball(eye, 0x2b140e, 0, 0, 0, size * 0.84, size, size * 0.52)
+    ball(eye, 0xffffff, -0.017, 0.035, size * 0.242, size * 0.24)
+    all.push(eye)
+  }
+  return all
+}
+function blink(all, t) {
+  const a = 1 - 0.95 * Math.pow(Math.max(0, Math.cos(2.07 * t)), 450)
+  for (const eye of all) eye.scale.y = a
+}
+export function bunny(p, x, z) {
+  const base = group(p, x, 0, z)
+  shade(base, 0, 0, 1.56, 1.1, 0.014, 0.53)
+  base.rotation.y = -1.42
+  const body = group(base)
+  ball(body, cream, 0, 0.51, 0, 0.73, 0.89, 0.67)
+  ball(body, 0xfffdf1, 0, 0.348, -0.349, 0.31)
+  const head = group(body, 0, 1.087, 0.026)
+  head.rotation.x = -0.56
+  ball(head, cream, 0, 0, 0, 1.02, 0.871, 0.944)
+  const eye = eyes(head, 0.233, 0.003, 0.424, 0.148)
+  const ears = []
+  for (const s of sides) {
+    const ear = group(head, s * 0.213, 0.25, 0)
+    ear.rotation.z = -s * 0.22
+    ball(ear, cream, 0, 0.305, 0, 0.31, 0.854, 0.233)
+    ball(ear, 0xffafa9, 0, 0.334, 0.064, 0.214, 0.67, 0.124)
+    ears.push(ear)
+    ball(head, 0xffbbaa, 0.318 * s, -0.079, 0.356, 0.144, 0.069, 0.062).rotation.y = s * 0.66
+    ball(head, 0xfffbea, 0.068 * s, -0.102, 0.448, 0.169, 0.146, 0.11)
+    ball(body, cream, 0.233 * s, 0.103, 0.07, 0.315, 0.212, 0.453)
+    ball(body, cream, 0.329 * s, 0.589, 0.318, 0.246, 0.468, 0.239).rotation.x = -0.86
+  }
+  ball(head, 0xd97568, 0, -0.061, 0.511, 0.106, 0.075, 0.07)
+  ball(head, 0x923623, 0, -0.17, 0.443, 0.128, 0.13, 0.098)
+  ball(head, 0xff867d, 0, -0.196, 0.477, 0.081, 0.066, 0.049)
+  ring(body, 0x64d2a7, 0, 0.762, 0, 0.311, 0.117)
+  box(body, 0x4bddad, 0.261, 0.606, 0.325, 0.169, 0.324, 0.066).rotation.z = 0.42
+  const basket = group(body, 0, 0.349, 0.664)
+  basket.scale.set(1.262, 1.291, 1.262)
+  cyl(basket, 0xc97a29, 0, 0, 0, 0.257, 0.325, 1.18)
+  for (let i = 0; i < 5; i++) ring(basket, 0xef9941, 0, -0.12 + i * 0.069, 0, 0.265 + i * 0.011, 0.023)
+  cyl(basket, 0x914917, 0, 0.151, 0, 0.285, 0.024)
+  for (let i = 0; i < 16; i++) {
+    let a = (TAU * i) / 16
+    cyl(basket, 0xe68c31, Math.sin(a) * 0.292, 0, Math.cos(a) * 0.292, 0.017, 0.319)
+  }
+  ring(basket, 0xffbb59, 0, 0.178, 0, 0.307, 0.034)
+  return (t, angle, happy) => {
+    blink(eye, t + 0.31)
+    base.rotation.y = angle
+    body.position.y = 0.018 * Math.sin(t * 3) + 0.305 * happy
+    head.rotation.z = 0.09 * Math.sin(t * 1.6) + 0.16 * happy
+    ears[0].rotation.x = -0.299 + 0.096 * Math.sin(t * 2.8)
+    ears[1].rotation.x = -0.258 + 0.091 * Math.cos(t * 2.7)
+  }
+}
+export function carrot(p) {
+  const root = group(p)
+  lathe(root, 0xff790e, 0, 0, 0, [
+    [0, -0.443],
+    [0.042, -0.438],
+    [0.069, -0.42],
+    [0.096, -0.396],
+    [0.126, -0.35],
+    [0.157, -0.29],
+    [0.171, -0.257],
+    [0.172, -0.248],
+    [0.165, -0.238],
+    [0.178, -0.232],
+    [0.194, -0.181],
+    [0.207, -0.131],
+    [0.211, -0.108],
+    [0.204, -0.101],
+    [0.214, -0.094],
+    [0.222, -0.028],
+    [0.225, 0.039],
+    [0.218, 0.048],
+    [0.225, 0.057],
+    [0.224, 0.111],
+    [0.216, 0.164],
+    [0.195, 0.214],
+    [0.157, 0.244],
+    [0.087, 0.266],
+    [0, 0.261],
+  ]).finish = 'produce'
+  for (let i = 0; i < 5; i++) {
+    const leaf = group(root, 0, 0.228, 0)
+    leaf.rotation.y = i * 2.399
+    leaf.rotation.z = i === 0 ? 0.104 : 0.557 + i * 0.034
+    ball(
+      leaf,
+      [0x96ce26, 0x78bf13, 0x65a910, 0x6dbb12, 0x62aa0e][i],
+      0,
+      0.135,
+      0,
+      0.113,
+      0.313 + (i === 0 ? 0.088 : 0),
+      0.108,
+    )
+  }
+  return root
+}

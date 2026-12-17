@@ -1,0 +1,543 @@
+import { sparkles, trails } from './sparkle.js'
+import { copy } from './en.js'
+import * as T from 'three'
+import { group, ball, cyl, ring, bake, PI } from './toys.js'
+import { softLight } from './light.js'
+import { farm, bed, counter, sale, shore } from './farm.js'
+import { duck } from './duck.js'
+import { carrotStack } from './cargo.js'
+import { bunny, carrot } from './animals.js'
+
+const $ = (id) => document.getElementById(id)
+const canvas = $('game'),
+  scene = new T.Scene()
+canvas.setAttribute('aria-label', copy.controls)
+const renderer = new T.WebGLRenderer({
+  canvas,
+  antialias: true,
+  alpha: false,
+  powerPreference: 'high-performance',
+})
+renderer.shadowMap.enabled = true
+renderer.shadowMap.type = T.PCFShadowMap
+const sun = new T.DirectionalLight(0xfff3e5, 2.74)
+sun.position.set(-7.37, 11, 3.78)
+sun.castShadow = true
+sun.shadow.mapSize.set(2048, 2048)
+Object.assign(sun.shadow.camera, { left: -14, right: 14, top: 14, bottom: -14, near: 0.5, far: 36 })
+sun.shadow.bias = -0.0002
+sun.shadow.normalBias = 0.018
+sun.shadow.radius = 4.5
+scene.add(sun, new T.HemisphereLight(0xfffaff, 0xffceac, 1.52))
+const rim = new T.DirectionalLight(0xfff3cf, 1.28)
+rim.position.set(1, 3, -6)
+scene.add(rim)
+const camera = new T.OrthographicCamera(-8, 8, 5, -5, 0.1, 95)
+const render = softLight(renderer, camera)
+let width, height, viewW, viewH, pitch, foreshorten, portrait
+function resize() {
+  width = innerWidth
+  height = innerHeight
+  const aspect = width / height
+  portrait = T.MathUtils.smoothstep(1 / aspect, 0.64, 1.71)
+  pitch = 0.56 + 0.17 * portrait
+  foreshorten = Math.sin(pitch)
+  camera.rotation.x = -pitch
+  viewH = Math.max(7.1 / aspect, 10.36 + 3.06 * portrait)
+  viewW = viewH * aspect
+  renderer.setPixelRatio(Math.min(2, devicePixelRatio, Math.sqrt(3300000 / (width * height))))
+  renderer.setSize(width, height, false)
+  Object.assign(camera, { left: -viewW / 2, right: viewW / 2, top: viewH / 2, bottom: -viewH / 2 })
+  camera.updateProjectionMatrix()
+}
+window.addEventListener('resize', resize)
+resize()
+const world = new T.Group(),
+  actors = new T.Group()
+const { time, plots } = farm(scene, world)
+const hero = duck(actors),
+  player = hero.base.position
+player.set(0, 0, 0.81)
+hero.root.rotation.y = 0.56
+hero.base.scale.setScalar(0.998)
+const rabbit = { x: 2.403, z: 6.12 }
+const animateBunny = bunny(actors, rabbit.x, rabbit.z)
+const focus = new T.Vector3(0.22, 0, -1.49)
+const orderUI = $('order')
+function updateCamera(dt) {
+  const k = 1 - Math.exp(-dt * 5.2)
+  const inset = Math.max(1.3, viewW * 0.5 - 0.95)
+  const follow = T.MathUtils.clamp(player.x * 0.5 + 0.22 * portrait, player.x - inset, player.x + inset)
+  focus.x += (follow - focus.x) * k
+  focus.z +=
+    ((player.z - 0.81) * 0.63 - 0.42 - 0.83 * portrait - Math.max(0, inventory - 5) * 0.81 - focus.z) * k
+  camera.position.set(focus.x, Math.sin(pitch) * 25, focus.z + Math.cos(pitch) * 25)
+  camera.updateMatrixWorld()
+  const close = 1 - squash((distance(rabbit) - 1.75) / 1.1)
+  const bubble = new T.Vector3(
+    rabbit.x - 0.129 + close * 0.63,
+    2.51 + 0.23 * close,
+    rabbit.z - 0.394,
+  ).project(camera)
+  const x = ((1 + bubble.x) * width) / 2
+  const maxX = width - orderUI.offsetWidth / 2 - 9
+  orderUI.style.left = Math.min(x, maxX) + 'px'
+  orderUI.style.top =
+    T.MathUtils.clamp(((1 - bubble.y) * height) / 2, orderUI.offsetHeight + 12, height - 36) + 'px'
+  orderUI.classList.toggle('edge', x > width)
+}
+for (const [i, p] of plots.entries()) {
+  p.model = carrot(actors)
+  p.model.position.set(p.x, 0.554, p.z)
+  p.model.rotation.set(0.16 * Math.sin(i), i * 0.54, 0.21 * Math.cos(i))
+  p.ready = 0
+}
+function hide(o) {
+  o.position.y = -60
+}
+const load = Array.from({ length: 10 }, () => carrot(actors))
+const updateStack = carrotStack(load.length)
+const delivery = Array.from({ length: 6 }, () => {
+  const model = carrot(actors)
+  hide(model)
+  return { model, age: 1, from: new T.Vector3(), rotation: new T.Euler() }
+})
+const coinFx = Array.from({ length: 16 }, () => {
+  const model = group(actors)
+  cyl(model, 0xffaf00, 0, 0, 0, 0.171, 0.071)
+  ring(model, 0xffe151, 0, 0.04, 0, 0.137, 0.018)
+  hide(model)
+  return { model, age: 1 }
+})
+const dust = Array.from({ length: 64 }, (_, i) => {
+  const o = group(actors)
+  if (i >= 40) {
+    ball(o, 0xfff0cc, 0, 0, 0, 0.19)
+    ball(o, 0xffe6ba, 0.072, 0.062, 0.032, 0.144)
+  }
+  hide(o)
+  return { o, age: 1, v: new T.Vector3() }
+})
+const showSparks = sparkles(scene, 40),
+  stars = dust.slice(0, 40),
+  arc = trails(scene, load.length)
+let glint = 0,
+  puff = 0
+function particles(x, y, z, n, smoke = false) {
+  for (let i = 0; i < n; i++) {
+    const f = dust[smoke ? 40 + (puff++ % 24) : glint++ % 40]
+    f.age = 0
+    f.o.position.set(x, y, z)
+    f.v
+      .set(Math.random() - 0.5, Math.random() * 0.93 + 0.27, Math.random() - 0.5)
+      .multiplyScalar(smoke ? 0.92 : 2.08)
+  }
+}
+bake(world, scene)
+const sync = bake(actors, scene, true)
+let audio
+function unlock() {
+  if (!window.AudioContext) return
+  if (!audio) audio = new AudioContext()
+  if (audio.state === 'suspended') audio.resume().catch(() => {})
+}
+function note(freq, delay = 0, duration = 0.16) {
+  if (!audio || audio.state !== 'running') return
+  const start = audio.currentTime + delay,
+    osc = audio.createOscillator(),
+    gain = audio.createGain()
+  osc.type = 'sine'
+  osc.frequency.setValueAtTime(freq * 0.95, start)
+  osc.frequency.exponentialRampToValueAtTime(freq, start + 0.043)
+  gain.gain.setValueAtTime(0.0001, start)
+  gain.gain.exponentialRampToValueAtTime(0.075, start + 0.013)
+  gain.gain.exponentialRampToValueAtTime(0.0001, start + duration)
+  osc.connect(gain)
+  gain.connect(audio.destination)
+  osc.start(start)
+  osc.stop(start + duration)
+}
+// A tap chooses a world position. Dragging anywhere becomes a floating thumbstick.
+const stick = $('stick'),
+  knob = $('knob'),
+  keys = new Set(),
+  axis = new T.Vector2()
+let press = null,
+  target = null
+function inputEnd() {
+  press = null
+  axis.set(0, 0)
+  stick.removeAttribute('style')
+  knob.removeAttribute('style')
+}
+canvas.onpointerdown = (e) => {
+  if (press || e.button !== 0) return
+  unlock()
+  const rect = stick.getBoundingClientRect(),
+    r = rect.width / 2
+  const x = rect.x + r,
+    y = rect.y + r
+  const onPad = Math.hypot(x - e.clientX, y - e.clientY) < r
+  press = { id: e.pointerId, x: onPad ? x : e.clientX, y: onPad ? y : e.clientY, pad: onPad, r }
+  target = null
+  canvas.setPointerCapture(e.pointerId)
+  if (onPad) moveStick(e)
+}
+function moveStick(e) {
+  if (press?.id !== e.pointerId) return
+  const dx = e.clientX - press.x,
+    dy = e.clientY - press.y
+  if (!press.pad && Math.hypot(dx, dy) < 7) return
+  press.pad = true
+  stick.style.left = press.x - press.r + 'px'
+  stick.style.top = press.y - press.r + 'px'
+  const range = press.r * 0.66
+  axis.set(dx / range, dy / range).clampLength(0, 1)
+  knob.style.transform = 'translate(' + axis.x * range + 'px,' + axis.y * range + 'px)'
+}
+canvas.onpointermove = moveStick
+canvas.onpointerup = (e) => {
+  if (press?.id !== e.pointerId) return
+  if (!press.pad) {
+    let x = focus.x + (e.clientX / width - 0.5) * viewW,
+      z = focus.z + ((e.clientY / height - 0.5) * viewH) / foreshorten
+    const order = orderUI.getBoundingClientRect()
+    const hitOrder =
+      Math.abs(e.clientX - order.x - order.width / 2) < order.width / 2 + 6 &&
+      Math.abs(e.clientY - order.y - order.height / 2) < order.height / 2 + 8
+    if (
+      hitOrder ||
+      Math.hypot(x - counter.x, z - counter.z + 1.62) < 2.06 ||
+      Math.hypot(x - rabbit.x, z - rabbit.z + 1.87) < 1.49 ||
+      Math.hypot(x - sale.x, z - sale.z) < 1.12
+    ) {
+      x = sale.x
+      z = sale.z
+    } else if (Math.hypot(x - bed.x, z - bed.z + 1) < 2.91) {
+      const closest = plots
+        .filter((p) => p.ready <= clock)
+        .sort((a, b) => Math.hypot(a.x - x, a.z - z - 1) - Math.hypot(b.x - x, b.z - z - 1))[0]
+      if (closest) {
+        x = closest.x
+        z = closest.z
+      }
+    }
+    target = new T.Vector2(x, z)
+  }
+  inputEnd()
+}
+canvas.onlostpointercapture = canvas.onpointercancel = inputEnd
+const keyMap = {
+  KeyW: [0, -1],
+  KeyS: [0, 1],
+  KeyA: [-1, 0],
+  KeyD: [1, 0],
+  ArrowUp: [0, -1],
+  ArrowDown: [0, 1],
+  ArrowLeft: [-1, 0],
+  ArrowRight: [1, 0],
+}
+window.onkeydown = (e) => {
+  if (!keyMap[e.code]) return
+  e.preventDefault()
+  target = null
+  keys.add(e.code)
+  if (!e.repeat) unlock()
+}
+window.onkeyup = (e) => keys.delete(e.code)
+window.onblur = () => {
+  keys.clear()
+  target = null
+  inputEnd()
+}
+canvas.oncontextmenu = (e) => e.preventDefault()
+let clock = 0,
+  phase = 0,
+  speed = 0,
+  face = 0.56,
+  turn = 0
+let inventory = 2,
+  capacity = 4,
+  remaining = 4,
+  level = 1,
+  sales = 0,
+  gold = 0,
+  nextSale = 0,
+  nextHarvest = 0,
+  lastOrder = -2,
+  toastEnd = 0
+const flights = new Map(),
+  velocity = new T.Vector2(),
+  direction = new T.Vector2(),
+  travel = new T.Vector2()
+const squash = (v) => Math.min(1, Math.max(0, v))
+function pop(element) {
+  element.classList.remove('pop')
+  void element.offsetWidth
+  element.classList.add('pop')
+}
+function toast(msg) {
+  $('toast').textContent = msg
+  $('toast').className = 'visible'
+  toastEnd = clock + 1.65
+}
+function distance(obj) {
+  return Math.hypot(player.x - obj.x, player.z - obj.z)
+}
+function localXZ(obj) {
+  const x = player.x - obj.x,
+    z = player.z - obj.z
+  const c = Math.cos(obj.angle),
+    s = Math.sin(obj.angle)
+  return [x * c - z * s, x * s + z * c]
+}
+function walk(dt) {
+  direction.copy(axis)
+  if (target) direction.set(target.x - player.x, target.y - player.z).multiplyScalar(5)
+  for (const key of keys) {
+    const [x, y] = keyMap[key]
+    direction.x += x
+    direction.y += y
+  }
+  direction.clampLength(0, 1)
+  velocity.lerp(direction, 1 - Math.exp(-dt * 17))
+  const oldX = player.x,
+    oldZ = player.z
+  player.x += dt * 6.25 * velocity.x
+  player.z += dt * 6.25 * velocity.y
+  const [sx, sz] = localXZ(counter)
+  if (Math.abs(sx) < 1.88 && Math.abs(sz) < 1.04) {
+    const dx = Math.sign(sx) * (1.88 - Math.abs(sx)),
+      dz = Math.sign(sz) * (1.04 - Math.abs(sz))
+    let offX = 0,
+      offZ = 0
+    if (Math.abs(dx) < Math.abs(dz)) offX = dx
+    else offZ = dz
+    const a = counter.angle
+    player.x += offX * Math.cos(a) + offZ * Math.sin(a)
+    player.z += offZ * Math.cos(a) - offX * Math.sin(a)
+  }
+  const d = distance(rabbit)
+  if (d < 1.01 && d > 0.001) {
+    player.x = rabbit.x + ((player.x - rabbit.x) * 1.01) / d
+    player.z = rabbit.z + ((player.z - rabbit.z) * 1.01) / d
+  }
+  player.z = T.MathUtils.clamp(player.z, -8.22, 7.36)
+  player.x = T.MathUtils.clamp(player.x, -5.66, Math.min(4.5, shore(player.z) - 1.4))
+  player.z = Math.max(player.z, -8.41 - player.x * 0.43, player.x * 1.04 - 8.42)
+  player.z = Math.min(player.z, 0.89 * player.x + 9.52)
+  player.x = Math.max(player.x, -2.87 - Math.max(0, -player.z - 0.21) * 1.13)
+  if (player.x > 3.32 && player.z > 6.04) player.z = 6.04
+  // Keep the walkable route in front of the projecting roof and trees.
+  const clearance = Math.max(0, -player.z - 1.42) + Math.max(0, player.z - 3.1)
+  player.x = Math.min(player.x, 1.31 + clearance * 0.72)
+
+  const [px, pz] = localXZ(bed)
+  const lift = 0.543 * squash((2.61 - Math.abs(px)) * 2.4) * squash((2.23 - Math.abs(pz)) * 2.4)
+  player.y += (lift - player.y) * (1 - Math.exp(-dt * 18))
+  travel
+    .set(player.x - oldX, player.z - oldZ)
+    .multiplyScalar(1 / (dt * 6.25))
+    .clampLength(0, 1)
+  const moving = travel.length() * 6.25
+  if (target && (Math.hypot(player.x - target.x, player.z - target.y) < 0.06 || moving < 0.05)) target = null
+  speed += (squash(moving / 6.1) - speed) * (1 - Math.exp(-dt * 14))
+  if (speed < 0.085 && !target && direction.lengthSq() < 0.001) {
+    const yaw = 0.443 - face
+    face += Math.atan2(Math.sin(yaw), Math.cos(yaw)) * (1 - Math.exp(-dt * 3.4))
+  }
+  let steering = 0
+  if (speed > 0.085 && velocity.lengthSq() > 0.02) {
+    const yaw = Math.atan2(velocity.x, velocity.y) - face
+    const angle = Math.atan2(Math.sin(yaw), Math.cos(yaw))
+    steering = T.MathUtils.clamp(angle, -1, 1) * speed
+    face += T.MathUtils.clamp(angle * (1 - Math.exp(-dt * 18)), -14 * dt, 14 * dt)
+  }
+  turn += (steering - turn) * (1 - Math.exp(-dt * 13))
+  const previousStep = Math.floor(phase / PI + 0.5)
+  phase += speed * 14.6 * dt
+  hero.root.rotation.y = face
+  const rewardJump = Math.sin(PI * squash((clock - lastOrder - 0.28) * 2.65))
+  hero.animate(clock, phase, speed, rewardJump * 0.3, turn)
+  if (speed > 0.33 && Math.floor(phase / PI + 0.5) !== previousStep && rewardJump < 0.1) {
+    const planted = hero.feet[1 - (previousStep % 2)]
+    planted.foot.getWorldPosition(pos)
+    particles(pos.x, player.y + 0.057, pos.z, 4, true)
+  }
+}
+function harvest() {
+  for (const [i, p] of plots.entries()) {
+    const growth = squash((clock - p.ready + 0.85) * 1.25)
+    p.model.scale.setScalar(Math.max(0.001, 1.225 * growth))
+    p.model.rotation.z = 0.14 * Math.cos(i) + 0.053 * Math.sin(i + clock * 2)
+    if (p.ready > clock || clock < nextHarvest || distance(p) > 1.38 || inventory >= capacity) continue
+    nextHarvest = clock + 0.108
+    p.ready = clock + 4.4
+    p.model.scale.setScalar(0.001)
+    flights.set(inventory, { at: clock, from: p.model.position.clone() })
+    inventory++
+    note(370 * 2 ** (inventory / 12))
+    particles(p.x, 0.8, p.z, 4)
+  }
+}
+// The last two starter carrots fly to the backpack on first arrival.
+for (let i = 0; i < 2; i++) {
+  const p = plots[plots.length - 5 - i]
+  p.ready = 4.4
+  flights.set(inventory++, { at: 0.17 + i * 0.26, from: p.model.position.clone(), duration: 1.04 })
+}
+const pos = new T.Vector3()
+function stack(dt) {
+  const links = updateStack(
+    dt,
+    hero.rack.getWorldPosition(pos),
+    travel.x,
+    travel.y,
+    phase,
+    speed,
+    face,
+    clock,
+  )
+  for (const [i, o] of load.entries()) {
+    arc(i, null)
+    if (i >= inventory) {
+      hide(o)
+      continue
+    }
+    const link = links[i]
+    pos.copy(link.position)
+    const flight = flights.get(i)
+    let spin = 0
+    if (flight) {
+      const t = squash((clock - flight.at) / (flight.duration || 0.47))
+      arc(i, flight.from, pos, flight.duration ? 1.52 : 1.36, t)
+      pos.lerp(flight.from, 1 - t)
+      pos.y += (flight.duration ? 1.52 : 1.36) * Math.sin(PI * t)
+      if (t > 0 && t < 0.96 && Math.random() < dt * 19) particles(pos.x, pos.y, pos.z, 1)
+      spin = (1 - t) * PI * 0.6
+      if (t === 1) {
+        flights.delete(i)
+        particles(pos.x, pos.y, pos.z, 3)
+      }
+    }
+    o.position.copy(pos)
+    o.rotation.set(0.1 + link.pitch, 0.13 * Math.sin(i * 2), -PI * 0.5 + spin + link.tilt, 'ZXY')
+    o.scale.setScalar(1.384)
+  }
+}
+function updateOrder() {
+  $('need').textContent = remaining || '✓'
+  orderUI.setAttribute('aria-label', copy.order(remaining))
+}
+updateOrder()
+function trade() {
+  if (distance(sale) > 1.34 || !inventory || clock < nextSale || flights.size) return
+  const item = delivery.find((v) => v.age >= 1)
+  if (!item) return
+  nextSale = clock + 0.146
+  item.age = 0
+  item.from.copy(load[--inventory].position)
+  item.rotation.copy(load[inventory].rotation)
+  hide(load[inventory])
+  remaining--
+  updateOrder()
+  pop($('order'))
+  note(600 + (4 - remaining) * 80)
+  if (remaining > 0) return
+  nextSale = clock + 1.21
+  lastOrder = clock
+  sales++
+  for (const [i, fx] of coinFx.entries()) fx.age = -0.33 - i * 0.024
+  note(987, 0.31)
+  note(1318, 0.4, 0.31)
+  particles(rabbit.x, 1.18, rabbit.z, 11)
+}
+function effects(dt) {
+  for (const f of delivery) {
+    if (f.age >= 1) continue
+    f.age += dt * 2.35
+    const o = f.model
+    o.position.copy(f.from).lerp(pos.set(rabbit.x - 0.49, 0.699, rabbit.z - 0.231), f.age)
+    o.position.y += 1.22 * Math.sin(PI * f.age)
+    o.rotation.copy(f.rotation)
+    o.rotation.z += f.age * 2
+    o.scale.setScalar(1.384 - 0.744 * f.age)
+    if (f.age >= 1) hide(o)
+  }
+  for (const [i, f] of coinFx.entries()) {
+    if (f.age >= 1) continue
+    f.age += dt * 1.67
+    if (f.age < 0) continue
+    const a = f.age,
+      o = f.model
+    const startX = counter.x - 0.46 + Math.sin(i * 2) * 0.49,
+      startZ = counter.z + 0.54 + Math.cos(i) * 0.27
+    o.position.set(
+      startX + (player.x - startX) * a,
+      1.33 + 1.39 * Math.sin(a * PI) - a * 0.57,
+      startZ + (player.z - startZ) * a,
+    )
+    o.rotation.set(1.29, 0, 0)
+    o.rotation.y = 5 * a + i * 0.3
+    if (a >= 1) {
+      hide(o)
+      $('total').textContent = ++gold
+      if (i % 5 === 0) pop($('cash'))
+      if (i === 15) {
+        remaining = 4
+        updateOrder()
+        const progress = sales % 3
+        $('progress').style.width = (progress ? progress * 33.33 : 12) + '%'
+        if (!progress) {
+          $('level').textContent = ++level
+          pop($('level').parentElement)
+          capacity = Math.min(load.length, capacity + 2)
+          toast(level <= 4 ? copy.capacity(capacity) : copy.level(level))
+        } else toast(sales === 1 ? copy.harvest : copy.coins(coinFx.length))
+      }
+    }
+  }
+  for (const [i, f] of dust.entries()) {
+    if (f.age >= 1) continue
+    f.age += dt * 2.41
+    f.o.position.addScaledVector(f.v, dt)
+    f.o.scale.setScalar(Math.max(0.001, Math.sin(f.age * PI)) * (i >= 40 ? 0.89 : 1))
+    f.o.rotation.x = -pitch
+    if (f.age >= 1) hide(f.o)
+  }
+  showSparks(stars)
+  if (clock >= toastEnd) $('toast').className = ''
+}
+let previous = performance.now()
+let avgFrame = 0.016
+let qualityCheck = 3
+function adjustQuality(dt) {
+  avgFrame = 0.96 * avgFrame + 0.04 * dt
+  if (clock < qualityCheck) return
+  qualityCheck = clock + 4
+  if (avgFrame > 0.033 && renderer.getPixelRatio() > 1.1) {
+    renderer.setPixelRatio(Math.max(1, renderer.getPixelRatio() * 0.78))
+  }
+}
+function frame(now) {
+  const dt = Math.max(0.001, Math.min((now - previous) / 1000, 0.066))
+  previous = now
+  clock += dt
+  time.value = clock
+  adjustQuality(dt)
+  walk(dt)
+  harvest()
+  stack(dt)
+  trade()
+  effects(dt)
+  animateBunny(
+    clock,
+    -1.024 + 0.091 * Math.sin(clock * 1.4),
+    Math.sin(PI * squash((clock - lastOrder - 0.18) * 2.14)),
+  )
+  sync()
+  updateCamera(dt)
+  render(scene)
+  requestAnimationFrame(frame)
+}
+frame(previous)

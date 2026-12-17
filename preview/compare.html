@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="en">
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Pocket Harvest · First scene</title>
+  <style>
+    * {
+      box-sizing: border-box;
+    }
+    body {
+      margin: 0;
+      background: #191e19;
+      color: #fff7e2;
+      font: 600 15px system-ui;
+      min-height: 100dvh;
+      display: grid;
+      place-items: center;
+    }
+    main {
+      width: min(96vw, 151vh);
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 1.35vw;
+    }
+    figure {
+      margin: 0;
+    }
+    figcaption {
+      padding: 0 0 12px;
+      text-align: center;
+      letter-spacing: 0.025em;
+    }
+    img {
+      border-radius: 1vw;
+      width: 100%;
+      display: block;
+    }
+    @media (max-width: 680px) {
+      main {
+        grid-template-columns: 1fr;
+        gap: 40px;
+        padding: 24px 12px;
+      }
+      figure:last-child {
+        order: -1;
+      }
+    }
+  </style>
+  <main>
+    <figure>
+      <figcaption>First prototype</figcaption>
+      <a href="before/concept-view.png"
+        ><img alt="Previous farm screenshot" src="before/concept-view.png"
+      /></a>
+    </figure>
+    <figure>
+      <figcaption>Original concept</figcaption>
+      <a href="concept.png"><img alt="Farm concept art" src="concept.png" /></a>
+    </figure>
+    <figure>
+      <figcaption>Updated prototype</figcaption>
+      <a href="concept-view.png"><img alt="Current farm screenshot" src="concept-view.png" /></a>
+    </figure>
+  </main>
+</html>
