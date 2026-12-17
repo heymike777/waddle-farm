@@ -30,7 +30,7 @@ export function characters(scene, renderer, stopMovement, account) {
     checking = false
   const sol = (price) => price / 1e9 + ' SOL'
   function updateCoins() {
-    $('total').textContent = profile.coins
+    if (!document.body.classList.contains('practicing')) $('total').textContent = profile.coins
   }
   function equip() {
     if (current) disposeModel(current.graphics)
@@ -200,6 +200,7 @@ export function characters(scene, renderer, stopMovement, account) {
     if (!dialog.open) view.stop()
   }
   return {
+    landscape: view.landscape,
     get coins() {
       return profile.coins
     },

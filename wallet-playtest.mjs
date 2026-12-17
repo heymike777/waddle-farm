@@ -135,6 +135,10 @@ try {
   await page.goto(url)
   await page.locator('#wallet').waitFor({ state: 'visible' })
   await wait('total', 0)
+  await tap('#mode-button')
+  await tap('#weekly-tab')
+  assert.ok(await page.locator('#mode-go').isDisabled())
+  await tap('#mode-close')
   assert.equal(approvals, 0)
   await tap('#order')
   await wait('sign-title', 'First delivery complete!')
@@ -162,6 +166,46 @@ try {
   await wait('total', 16)
   await wait('need', 2)
   await page.screenshot({ path: 'test-results/linked.png' })
+  // The competition preview must never write gameplay or change this wallet's farm.
+  const calls = []
+  const track = (req) => {
+    if (req.url().includes('magicblock.app')) calls.push(req.url())
+  }
+  page.on('request', track)
+  await tap('#mode-button')
+  await wait('mode-stat', '14 XP')
+  await wait('mode-progress', '4 / 50')
+  await page.screenshot({ path: 'test-results/adventure.png', animations: 'disabled' })
+  await tap('#weekly-tab')
+  await page.screenshot({ path: 'test-results/weekly.png', animations: 'disabled' })
+  await tap('#mode-go')
+  await wait('total', 0)
+  await wait('need', 4)
+  await tap('#order')
+  await wait('total', 14)
+  await tap('#mode-button')
+  await wait('mode-title', 'Carrot Rush')
+  await page.evaluate(() => {
+    const real = Date.now
+    window.restoreClock = () => {
+      Date.now = real
+    }
+    Date.now = () => real() + 181000
+  })
+  await wait('mode-title', 'Time’s up!')
+  await wait('mode-stat', 'Best · 14 pts')
+  await page.evaluate(() => window.restoreClock())
+  await tap('#mode-go')
+  await wait('total', 0)
+  await tap('#mode-button')
+  await tap('#mode-back')
+  await wait('total', 16)
+  await wait('need', 2)
+  await wait('mode-progress', '4 / 50')
+  assert.deepEqual(calls, [])
+  assert.equal(approvals, 2)
+  page.off('request', track)
+  console.log('Practice score, timeout, retry and Adventure isolation OK')
   await tap('#gear')
   await tap('[data-item=sol]')
   await tap('[data-slot=hats]')

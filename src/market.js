@@ -11,6 +11,11 @@ const walkTime = 0.84
 const exitTime = 3.25
 
 export const orderSize = (sales) => orders[sales % orders.length]
+// Prefix sums include only complete orders and work for arbitrarily many cycles.
+const sold = [0]
+for (const size of orders) sold.push(sold.at(-1) + size)
+export const soldCarrots = (sales) =>
+  Math.floor(sales / orders.length) * sold.at(-1) + sold[sales % orders.length]
 export const queueDelay = approachAt + walkTime
 
 export function market(count, sales = 0, received = 0) {

@@ -450,3 +450,5 @@ export function farm(scene, p) {
   })
   return { time, plots }
 }
+
+export { barn, tree, fence, flower }

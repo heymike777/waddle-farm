@@ -160,6 +160,17 @@ export function studio(renderer, canvas, cardSize = 192) {
     goal = targetAngle + Math.round((angle - targetAngle) / (2 * Math.PI)) * 2 * Math.PI
   }
   return {
+    landscape(build) {
+      const output = document.createElement('canvas')
+      const actor = model((tree) => {
+        build(tree)
+        return {}
+      })
+      draw(actor, output, 864, 13, 1.05, 0.48, 0.4375)
+      disposeModel(actor.graphics)
+      output.setAttribute('aria-hidden', 'true')
+      return output
+    },
     thumbnail,
     show,
     stop,

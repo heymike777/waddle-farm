@@ -1,3 +1,4 @@
+import { modes } from './modes.js'
 import { connectFarm } from './account.js'
 import {
   capacityFor,
@@ -24,7 +25,7 @@ const $ = (id) => document.getElementById(id)
 const account = await connectFarm()
 if (!account) throw new Error('Farm unavailable')
 const saved = account.state
-const paused = () => roster.paused || $('account').open
+const paused = () => roster.paused || $('account').open || gameModes.paused
 const canvas = $('game'),
   scene = new T.Scene()
 canvas.setAttribute('aria-label', copy.controls)
@@ -73,13 +74,13 @@ const { time, plots } = farm(scene, world)
 const roster = characters(scene, renderer, stopMovement, account)
 window.addEventListener('resize', () => {
   resize()
-  if (roster.paused) {
+  if (paused()) {
     updateCamera(0)
     render(scene)
   }
 })
 const player = new T.Vector3(saved?.position.x ?? 0, 0, saved?.position.z ?? 0.81)
-const line = market(customers.length, saved?.sales, saved?.received)
+let line = market(customers.length, saved?.sales, saved?.received)
 const rabbits = line.customers.map(({ id }) => bunny(actors, id))
 const focus = new T.Vector3(0.22, 0, -1.49)
 const orderUI = $('order')
@@ -118,7 +119,7 @@ function hide(o) {
   o.position.y = -60
 }
 const load = Array.from({ length: 10 }, () => carrot(actors))
-const updateStack = carrotStack(load.length)
+let updateStack = carrotStack(load.length)
 const delivery = Array.from({ length: 6 }, () => {
   const model = carrot(actors)
   hide(model)
@@ -287,8 +288,8 @@ let inventory = saved?.inventory ?? 2,
   nextSale = saved ? (saved.throwAt - account.now) / 1000 : 0,
   nextHarvest = saved ? (saved.pickAt - account.now) / 1000 : 0,
   toastEnd = 0
-const flights = new Map(),
-  velocity = new T.Vector2(),
+let flights = new Map()
+const velocity = new T.Vector2(),
   direction = new T.Vector2(),
   travel = new T.Vector2()
 const squash = (v) => Math.min(1, Math.max(0, v))
@@ -389,6 +390,71 @@ function walk(dt) {
     particles(pos.x, player.y + 0.057, pos.z, 4, true)
   }
 }
+// The practice round borrows the scene. The Adventure queue, timers and inventory
+// are frozen in memory, and only Adventure can submit actions or change the balance.
+let adventureState
+function swapRound(round) {
+  stopMovement()
+  line = round.line
+  clock = round.clock
+  inventory = round.inventory
+  flights = round.flights
+  player.copy(round.player)
+  plots.forEach((p, i) => {
+    p.ready = round.ready[i]
+  })
+  nextSale = round.nextSale
+  nextHarvest = round.nextHarvest
+  payout = 0
+  shownOrder = -1
+  velocity.set(0, 0)
+  speed = 0
+  face = round.face
+  updateStack = carrotStack(load.length)
+  for (const f of [...delivery, ...coinFx, ...dust]) {
+    f.age = 1
+    hide(f.model ?? f.o)
+  }
+  updateLevel()
+  $('total').textContent = round.coins
+  $('toast').className = ''
+  $('gear').disabled = $('wallet').disabled = $('mode-button').disabled = false
+}
+const gameModes = modes({
+  account,
+  roster,
+  stopMovement,
+  enterPractice() {
+    adventureState ??= {
+      line,
+      clock,
+      inventory,
+      flights,
+      player: player.clone(),
+      ready: plots.map((p) => p.ready),
+      nextSale,
+      nextHarvest,
+      face,
+      coins: roster.coins,
+    }
+    swapRound({
+      line: market(customers.length),
+      clock: 0,
+      inventory: 4,
+      flights: new Map(),
+      player: new T.Vector3(0, 0, 0.81),
+      ready: plots.map(() => 0),
+      nextSale: 0,
+      nextHarvest: 0,
+      face: 0.56,
+      coins: 0,
+    })
+  },
+  leavePractice() {
+    swapRound(adventureState)
+    adventureState = null
+  },
+})
 function harvest() {
   for (const [i, p] of plots.entries()) {
     const growth = squash((clock - p.ready + 0.85) * 1.25)
@@ -396,9 +462,9 @@ function harvest() {
     p.model.rotation.z = 0.14 * Math.cos(i) + 0.053 * Math.sin(i + clock * 2)
     if (p.ready > clock || clock < nextHarvest || distance(p) > harvestRadius || inventory >= capacity)
       continue
-    account.record('pick', player, previous, i)
+    if (!gameModes.active) account.record('pick', player, previous, i)
     nextHarvest = clock + harvestDelay
-    p.ready = clock + (saved?.worker ? regrow / 2 : regrow)
+    p.ready = clock + (!gameModes.active && saved?.worker ? regrow / 2 : regrow)
     p.model.scale.setScalar(0.001)
     flights.set(inventory, { at: clock, from: p.model.position.clone() })
     inventory++
@@ -406,8 +472,13 @@ function harvest() {
     particles(p.x, 0.8, p.z, 4)
   }
 }
-$('level').textContent = level
-if (saved) $('progress').style.width = ((line.sales % 3) * 33.33 || 12) + '%'
+function updateLevel() {
+  level = levelFor(line.sales)
+  capacity = capacityFor(line.sales)
+  $('level').textContent = level
+  $('progress').style.width = ((line.sales % 3) * 33.33 || 12) + '%'
+}
+updateLevel()
 // The last two starter carrots fly to the backpack on first arrival.
 if (!saved)
   for (let i = 0; i < 2; i++) {
@@ -470,7 +541,10 @@ function trade() {
   if (payout || distance(sale) > saleRadius || !inventory || clock < nextSale || flights.size) return
   const item = delivery.find((v) => v.age >= 1)
   if (!item || !line.send(clock)) return
-  account.record('give', player, previous)
+  if (!gameModes.active) {
+    account.record('give', player, previous)
+    $('mode-button').disabled = true
+  }
   nextSale = clock + throwDelay
   item.age = 0
   item.from.copy(load[--inventory].position)
@@ -480,7 +554,17 @@ function trade() {
 async function receive() {
   note(600 + (line.front().received + 1) * 80)
   const reward = line.land(clock)
-  if (!reward) return
+  if (!reward) {
+    if (!delivery.some((f) => f.age < 1)) $('mode-button').disabled = false
+    return
+  }
+  if (gameModes.active) {
+    toast(gameModes.sold(line.sales))
+    updateLevel()
+    note(987, 0.11)
+    particles(rabbit.x, 1.18, rabbit.z, 11)
+    return
+  }
   payout = reward
   if (!account.offline) {
     $('gear').disabled = $('wallet').disabled = true
@@ -533,17 +617,16 @@ function effects(dt) {
       roster.earn()
       if (i % 5 === 0) pop($('cash'))
       if (i === payout - 1) {
-        $('gear').disabled = $('wallet').disabled = false
-        const progress = line.sales % 3
-        $('progress').style.width = (progress ? progress * 33.33 : 12) + '%'
-        if (!progress) {
-          $('level').textContent = ++level
+        $('gear').disabled = $('wallet').disabled = $('mode-button').disabled = false
+        const milestone = gameModes.sold(line.sales)
+        updateLevel()
+        if (line.sales % 3 === 0) {
           pop($('level').parentElement)
-          capacity = capacityFor(line.sales)
           toast(level <= 4 ? copy.capacity(capacity) : copy.level(level))
         } else if (line.sales === 1 && !account.offline) {
           void account.finishTrial()
         } else toast(line.sales === 1 ? copy.harvest(line.remaining) : copy.coins(payout))
+        if (milestone) toast(milestone)
         payout = 0
       }
     }
@@ -573,6 +656,7 @@ function adjustQuality(dt) {
 function frame(now) {
   const dt = Math.max(0.001, Math.min((now - previous) / 1000, 0.066))
   previous = now
+  gameModes.tick()
   if (paused()) {
     requestAnimationFrame(frame)
     return

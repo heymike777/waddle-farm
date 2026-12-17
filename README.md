@@ -2,6 +2,19 @@
 
 A 3D farming game built with Three.js and Vite. Fill your backpack at the carrot patch and bring carrots to the rabbits at the stall. Each customer waits for their full order and pays four coins per carrot. Every third order upgrades the backpack until it holds ten carrots.
 
+## Game modes
+
+Tap the map at the top of the screen to see **Adventure** and **Weekly Harvest**.
+
+**Adventure** opens in Carrot Valley. Sell 50 carrots to complete the farm. Earn additional stars by hiring a farmhand and upgrading the bag, and by serving 20 rabbits. Each carrot sold gives 1 XP, a completed order adds 10 XP, and each star adds 250 XP. The browser derives these values from confirmed orders and the farmhand flag on the existing Devnet farm. Spending coins does not reduce XP. The offline playtest substitutes a capacity goal for hiring.
+
+**Weekly Harvest** currently offers **Carrot Rush** practice. On the web, complete the tutorial and connect a wallet first. Each three-minute run starts with four carrots, a starter bag and no farmhand. Each completed order earns 10 points plus the number of carrots sold. A bonus of 25 points applies every third, fourth or fifth order, rotating on Mondays at midnight UTC. The timer continues in the practice menu. Only finished runs count toward the personal best on this device. Leaving early discards the run. Returning to Adventure restores the paused farm. Training scores are local, with no ranked attempts or rewards.
+
+![Adventure goals](preview/adventure.png)
+![Weekly Harvest practice](preview/weekly.png)
+
+## Wardrobe
+
 Tap the shirt below your coins to open **Wardrobe**. Choose a character and try on hats, backpacks, glasses and effects. Drag the model to rotate it. **Save & play** applies an owned outfit. Review any new items and confirm **Mint** in your wallet to buy them with Devnet SOL. Close the wardrobe to discard a preview.
 
 Jupiter Cat comes with a clear helmet and an Orbit Pack. Choose **None** under Hats to restore the helmet. All characters can equip the Orbit Pack.
