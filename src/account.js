@@ -1,4 +1,5 @@
 import { getWallets } from '@wallet-standard/app'
+import { walletChoices, gameLink, browseLink } from './wallets.js'
 import bs58 from 'bs58'
 import { farmFor, storeFor, sessionSigner, base, rpc } from './chain.js'
 
@@ -12,30 +13,10 @@ const dialog = $('account'),
 const registry = getWallets()
 const storageKey = 'pocket-harvest.devnet.session'
 const tutorial = 'pocket-harvest.delivery'
-const chain = 'solana:devnet'
-const signFeature = 'solana:signTransaction'
-
-function wallets() {
-  return registry
-    .get()
-    .filter((w) => w.features['standard:connect'] && w.features[signFeature] && w.chains.includes(chain))
-    .map((w) => ({
-      name: w.name,
-      async connect() {
-        const { accounts } = await w.features['standard:connect'].connect()
-        const account = accounts.find((a) => a.chains.includes(chain) && a.features.includes(signFeature))
-        if (!account) throw Error('Choose a Devnet account')
-        return {
-          wallet: account.address,
-          async sign(transaction) {
-            const [result] = await w.features[signFeature].signTransaction({ account, chain, transaction })
-            return result.signedTransaction
-          },
-        }
-      },
-    }))
-}
+const wallets = () => walletChoices(registry.get())
 function lock(title, detail) {
+  dialog.classList.remove('choosing')
+  options.inert = false
   $('sign-title').textContent = title
   $('sign-detail').textContent = detail
   message.textContent = ''
@@ -133,9 +114,10 @@ export async function connectFarm() {
   })
   function pending(value) {
     busy = button.disabled = back.disabled = value
-    for (const choice of options.querySelectorAll('button')) choice.disabled = value
+    options.inert = value
   }
   async function login(provider) {
+    if (busy) return
     pending(true)
     message.textContent = 'Choose your Devnet account in ' + provider.name + '.'
     try {
@@ -157,10 +139,13 @@ export async function connectFarm() {
       pending(false)
       if (e.message === 'First delivery required')
         message.textContent = 'New wallet? Complete the first delivery to start your farm.'
+      else if (e.message === 'Choose a Devnet account')
+        message.textContent = 'Select a Solana Devnet account in ' + provider.name + ' and try again.'
       else if (/No test SOL|insufficient/i.test(e.message)) {
         message.textContent = 'Add test SOL to this Devnet wallet and try again.'
-        if (!options.querySelector('a')) {
+        if (!options.querySelector('.faucet')) {
           const link = document.createElement('a')
+          link.className = 'faucet'
           link.href = 'https://faucet.solana.com/'
           link.target = '_blank'
           link.rel = 'noopener noreferrer'
@@ -170,39 +155,71 @@ export async function connectFarm() {
       } else message.textContent = 'Session not confirmed. Check Devnet in your wallet and try again.'
     }
   }
-  function choose(auto = false) {
+  async function copyForJupiter(url) {
+    const hint = 'Tap the globe in Jupiter Mobile and paste the link. You’ll need a Devnet account.'
+    try {
+      await navigator.clipboard.writeText(url)
+      message.textContent = 'Copied! ' + hint
+    } catch {
+      const input = document.createElement('input')
+      input.readOnly = true
+      input.setAttribute('aria-label', 'Game link')
+      input.value = url
+      message.textContent = 'Copy this link. ' + hint
+      message.append(input)
+      input.focus()
+      input.select()
+    }
+  }
+  function choose() {
     if (busy || failed) return
     const list = wallets()
     pickWallet = true
+    dialog.classList.add('choosing')
     options.replaceChildren()
-    if (list.length === 1 && auto) return login(list[0])
-    button.hidden = true
-    for (const provider of list) {
-      const choice = document.createElement('button')
-      choice.textContent = provider.name
-      choice.onclick = () => login(provider)
+    const url = gameLink(location, complete)
+    for (const brand of list) {
+      const { name, provider, detected, icon } = brand
+      const external = !detected && !provider && brand.browse
+      const choice = document.createElement(external ? 'a' : 'button')
+      choice.className = 'wallet-choice'
+      const action = document.createElement('span')
+      if (provider) {
+        choice.classList.add('available')
+        choice.onclick = () => login(provider)
+        action.textContent = 'Connect'
+      } else if (detected) {
+        choice.onclick = () => {
+          message.textContent =
+            name +
+            ' is detected but cannot sign on Devnet. Switch to Devnet and check again, or choose another wallet.'
+        }
+        action.textContent = 'Devnet info'
+      } else if (external) {
+        choice.href = browseLink(brand, url)
+        action.textContent = 'Open app ↗'
+      } else {
+        choice.onclick = () => copyForJupiter(url)
+        action.textContent = 'Copy link'
+      }
+      if (icon) {
+        const logo = document.createElement('img')
+        logo.src = '/wallets/' + icon
+        logo.alt = ''
+        choice.append(logo)
+      }
+      choice.append(document.createTextNode(name), action)
       options.append(choice)
     }
-    message.textContent = list.length
-      ? 'Choose a Solana Devnet wallet.'
-      : 'Switch to Devnet in a compatible wallet. On mobile, open this page in Phantom.'
-    if (!list.length) {
-      const url = location.origin + location.pathname + (complete ? '#delivery' : '')
-      const link = document.createElement('a')
-      link.href =
-        'https://phantom.com/ul/browse/' +
-        encodeURIComponent(url) +
-        '?ref=' +
-        encodeURIComponent(location.origin)
-      link.textContent = 'Open in Phantom'
-      options.append(link)
-      button.hidden = false
-      button.textContent = 'Check again'
-    }
+    message.textContent = 'Use a Devnet wallet with about 0.006 test SOL for setup. Sessions last 4 hours.'
+    button.textContent = 'Check again'
+    button.onclick = choose
   }
-  registry.on('register', () => {
+  function refreshWallets() {
     if (dialog.open && pickWallet) choose()
-  })
+  }
+  registry.on('register', refreshWallets)
+  registry.on('unregister', refreshWallets)
   async function manage(op) {
     pending(true)
     message.textContent = op === 3 ? 'Saving to Solana Devnet…' : 'Hiring your farmhand…'
@@ -237,10 +254,7 @@ export async function connectFarm() {
           : 'Restore your Devnet farm or play the first delivery for free.',
       )
       back.hidden = !!complete
-      button.textContent = 'Connect Wallet'
-      button.onclick = () => choose(true)
-      message.textContent =
-        'Use test SOL for rent and fees. Allow about 0.006 SOL for setup. Sessions last 4 hours.'
+      choose()
     }
   }
   const account = {
@@ -260,7 +274,7 @@ export async function connectFarm() {
     initialItems: shop ? await shop.owned().catch(() => []) : [],
     owned: async () => shop.owned(),
     async buy(items) {
-      const provider = wallets().find((w) => w.name === saved.provider)
+      const provider = wallets().find((w) => w.provider?.name === saved.provider)?.provider
       if (!provider) throw Error('Wallet unavailable')
       const owner = await provider.connect()
       if (owner.wallet !== wallet) throw Error('Wrong wallet')

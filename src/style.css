@@ -896,6 +896,7 @@ button[data-item='blaze'] {
   width: 57%;
 }
 #sign-title {
+  outline: none;
   margin: 0;
   line-height: 1.08;
   letter-spacing: -0.04em;
@@ -1334,4 +1335,95 @@ button[data-item='blaze'] {
     100% 100%,
     0 100%
   );
+}
+
+/* Solana wallet picker */
+#account.choosing {
+  padding: 1.1em 1em 0.8em;
+}
+.choosing .sign-badge {
+  width: 3.2em;
+}
+.choosing #sign-title {
+  font-size: 1.44em;
+}
+.choosing #sign-detail {
+  font-size: 0.94em;
+  margin: 0.55em auto 0.9em;
+}
+#wallets .wallet-choice {
+  display: flex;
+  align-items: center;
+  gap: 0.6em;
+  padding: 0.41em 0.79em 0.41em 0.46em;
+  font-size: 1.04em;
+  text-shadow: none;
+  color: #653516;
+  background: linear-gradient(#fffefa, #fff3cb);
+  border: 0.13em solid #bd762d;
+  border-radius: 1em;
+  box-shadow:
+    inset 0 0.12em white,
+    inset 0 -0.15em #ffe09e,
+    0 0.15em #9e531f;
+  overflow-wrap: anywhere;
+}
+#wallets .wallet-choice:hover {
+  background: #ffedab;
+}
+.wallet-choice img {
+  flex: none;
+  width: 2.08em;
+  height: 2.08em;
+  border-radius: 0.63em;
+}
+.wallet-choice img[src$='jupiter.svg'] {
+  padding: 0.25em;
+  background: #172a2c;
+}
+.wallet-choice span {
+  margin-left: auto;
+  font-size: 0.73em;
+  color: #895021;
+  white-space: nowrap;
+}
+#wallets .wallet-choice.available {
+  border-color: #48891b;
+  box-shadow:
+    inset 0 0.14em #e5ffa5,
+    inset 0 -0.15em #b8df79,
+    0 0.15em #346817;
+  background: linear-gradient(#f4ffce, #daf595);
+}
+.available span {
+  padding: 0.42em 0.8em;
+  background: #478418;
+  border-radius: 1.1em;
+  color: white;
+}
+#account.choosing #connect {
+  font-size: 0.88em;
+  display: inline-block;
+  background: none;
+  box-shadow: none;
+  border: none;
+  width: auto;
+  padding: 0.58em;
+  margin: 0;
+  color: #713c17;
+  text-shadow: none;
+  text-decoration: underline;
+}
+#account #sign-status input {
+  width: 100%;
+  margin-top: 0.4em;
+  padding: 0.5em;
+  font-size: 16px;
+  user-select: text;
+  -webkit-user-select: text;
+}
+@media (max-height: 650px) {
+  .choosing .sign-badge {
+    display: none;
+  }
 }

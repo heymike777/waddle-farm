@@ -39,9 +39,13 @@ Unlocks are shared by all characters. Outfits are saved separately. Cosmetics le
 
 Open [Pocket Harvest](https://pocket-harvest-tau.vercel.app/). Use a test wallet that supports Wallet Standard transaction signing on Devnet. Get test SOL from the [Solana faucet](https://faucet.solana.com/). Allow about 0.006 Devnet SOL for your first session, plus funds for any purchases. No mainnet transactions, payouts, USDC or token redemptions are enabled.
 
-1. Deliver four carrots to the first rabbit. Choose **Connect Wallet** and approve the transaction. **Open in Phantom** passes the demo completion flag to the wallet browser. Returning players can use the wallet icon immediately.
+1. Deliver four carrots to the first rabbit. Pick **Phantom**, **Jupiter**, **Solflare**, **Backpack** or another detected Wallet Standard provider. Choose **Connect** and approve the transaction in the wallet. Returning players can use the wallet icon immediately.
 2. Collect crops and fill orders. Hire a farmhand from the wallet menu for 32 coins per farm to halve regrowth times from 4.4 seconds for carrots and 6 seconds for potatoes.
 3. Choose **Save to Solana & sign out** to commit the farm to Solana and end delegation. Closing the tab leaves the farm delegated. Reconnect with the same wallet to resume from the last confirmed state. Wait for in-flight sales to settle before leaving.
+
+On mobile, **Open app** opens the game in [Phantom](https://docs.phantom.com/phantom-deeplinks/other-methods/browse), [Solflare](https://docs.solflare.com/solflare/technical/deeplinks/other-methods/browse) or [Backpack](https://docs.backpack.app/deeplinks/other-methods/browse). For [Jupiter Mobile](https://docs.jup.ag/user-docs/manage/mobile/app-features), choose **Copy link**, tap the globe and paste the URL. The public link preserves the tutorial completion flag. Signing requires an account with Solana Devnet and Wallet Standard transaction signing support. If your app only supports mainnet, choose another wallet.
+
+Wallet icons come from the [Jupiter Mobile website](https://jup.ag/mobile/) and the [Solana wallet adapters](https://github.com/anza-xyz/wallet-adapter) for Phantom 0.9.30, Solflare 0.6.34 and Backpack 0.1.14 ([license](public/wallets/LICENSE.txt)).
 
 ![First delivery and wallet sign-in](preview/signin.png)
 

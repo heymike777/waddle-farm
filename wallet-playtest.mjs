@@ -137,12 +137,13 @@ try {
     window.addEventListener('wallet-standard:app-ready', ({ detail }) => {
       const account = { address, chains: ['solana:devnet'], features: ['solana:signTransaction'] }
       detail.register({
-        name: 'Test wallet',
+        name: 'Jupiter Mobile',
         chains: account.chains,
         features: {
           'standard:connect': { connect: async () => ({ accounts: [account] }) },
           'solana:signTransaction': {
-            signTransaction: async ({ transaction }) => {
+            signTransaction: async ({ transaction, chain }) => {
+              if (chain !== 'solana:devnet') throw Error('Incorrect network')
               const signed = await window.approve(Array.from(transaction))
               if (!signed) throw Error('Cancelled')
               return [{ signedTransaction: Uint8Array.from(signed) }]
@@ -172,22 +173,66 @@ try {
   await wait('total', 16)
   await page.keyboard.press('Escape')
   assert.ok(await page.locator('#account').isVisible())
+  const choices = page.locator('.wallet-choice')
+  assert.equal(await choices.count(), 4)
+  await page.waitForFunction(() =>
+    [...document.querySelectorAll('.wallet-choice img')].every((i) => i.naturalWidth),
+  )
   await page.screenshot({ path: 'test-results/signin.png' })
+  const gameUrl = new URL(url)
+  gameUrl.hash = '#delivery'
+  const links = await page.locator('#wallets a').evaluateAll((anchors) => anchors.map((a) => a.href))
+  assert.deepEqual(
+    links,
+    [
+      'https://phantom.com/ul/browse/',
+      'https://solflare.com/ul/v1/browse/',
+      'https://backpack.app/ul/v1/browse/',
+    ].map(
+      (prefix) => prefix + encodeURIComponent(gameUrl.href) + '?ref=' + encodeURIComponent(gameUrl.origin),
+    ),
+  )
+  await page.evaluate(() =>
+    Object.defineProperty(navigator, 'clipboard', {
+      value: {
+        writeText: async (text) => {
+          window.copied = text
+        },
+      },
+    }),
+  )
+  await choices.filter({ hasText: 'Jupiter' }).tap()
+  assert.equal(await page.evaluate(() => window.copied), gameUrl.href)
+  await page.evaluate(() => {
+    navigator.clipboard.writeText = async () => {
+      throw Error('Denied')
+    }
+  })
+  await choices.filter({ hasText: 'Jupiter' }).tap()
+  assert.equal(await page.locator('#sign-status input').inputValue(), gameUrl.href)
+  await page.setViewportSize({ width: 320, height: 568 })
   await tap('#connect')
-  const link = new URL(await page.locator('#wallets a').getAttribute('href'))
-  assert.equal(link.origin, 'https://phantom.com')
-  const target = new URL(decodeURIComponent(link.pathname.slice('/ul/browse/'.length)))
-  assert.equal(target.origin, new URL(url).origin)
-  assert.equal(target.hash, '#delivery')
+  await page.screenshot({ path: 'test-results/wallet-small.png' })
+  assert.ok(
+    await page
+      .locator('#account')
+      .evaluate((el) => el.scrollWidth === el.clientWidth && el.scrollHeight === el.clientHeight),
+  )
+  await page.setViewportSize({ width: 390, height: 844 })
+  const target = new URL(decodeURIComponent(new URL(links[2]).pathname.slice('/ul/v1/browse/'.length)))
   await page.context().clearCookies()
   await page.evaluate(() => sessionStorage.setItem('wallet-available', 'yes'))
   await page.goto(target.href)
   await page.reload()
   await page.locator('#connect').waitFor({ state: 'visible' })
   await wait('sign-title', 'First delivery complete!')
-  await tap('#connect')
+  assert.equal(await choices.count(), 4)
+  const detected = page.locator('.wallet-choice.available')
+  assert.match(await detected.textContent(), /Jupiter/)
+  await page.screenshot({ path: 'test-results/wallet-detected.png' })
+  await detected.tap()
   await page.waitForFunction(() => document.querySelector('#sign-status').textContent.includes('try again'))
-  await tap('#connect')
+  await detected.tap()
   await page.locator('#wallet.linked').waitFor({ state: 'visible' })
   await wait('total', 16)
   await wait('need', 2)
