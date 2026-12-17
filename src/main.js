@@ -7,7 +7,7 @@ import { feeder, basket, eggsDue, eggOrder } from './coop.js'
 import { district } from './district.js'
 import { landMarker, landPlatform } from './land.js'
 import { pads, padPrice, unlocked, span, landPad, onLandPad, landCost } from './estate.js'
-import { farms } from './chapter.js'
+import { farms, icons, orderFor } from './chapter.js'
 import { carton, woolBundle } from './coop-art.js'
 import { grain } from './chapter-art.js'
 import { production } from './production.js'
@@ -45,7 +45,7 @@ let movingZone = false,
 let work,
   displayStock = []
 const producing = () => work && !gameModes.active
-const paused = () => movingZone || roster.paused || $('account').open || gameModes.paused || work?.paused
+const paused = () => movingZone || roster.paused || $('account').open || gameModes.paused
 const canvas = $('game'),
   scene = new T.Scene()
 canvas.setAttribute('aria-label', copy.controls)
@@ -153,6 +153,11 @@ function updateCamera(dt) {
     count.style.top = ((1 - anchor.y) * height) / 2 + 'px'
   }
   if (saved) projectSigns()
+  if (producing())
+    work.project((point, h) => {
+      const p = pos.set(point.x, h, point.z).project(camera)
+      return { x: ((1 + p.x) * width) / 2, y: ((1 - p.y) * height) / 2 }
+    })
   const buyer = shoppers[line.bubble(clock).id].base.position
   const close = 1 - squash((distance(customerSpot) - 1.75) / 1.1)
   const bubble = new T.Vector3(buyer.x - 0.129 + close * 0.63, 2.51 + 0.23 * close, buyer.z - 0.394).project(
@@ -253,8 +258,7 @@ const payment = Array.from({ length: 12 }, (_, i) => {
   return o
 })
 function enableControls(enabled) {
-  for (const id of ['mode-button', 'gear', 'wallet', 'work-shop', 'work-list', 'work-order'])
-    $(id).disabled = !enabled
+  for (const id of ['mode-button', 'gear', 'wallet']) $(id).disabled = !enabled
 }
 async function travelTo(next, crossing = false) {
   if (
@@ -445,16 +449,19 @@ function updatePads(dt) {
   }
   if (hold < 0) return
   hold = Math.min(1, hold + dt / 1.26)
+  animatePayment(places[near], hold)
+  if (hold >= 1) void purchase(near)
+}
+function animatePayment(point, hold) {
   if (hold > 0.22)
     for (const [i, o] of payment.entries()) {
       const u = (hold - 0.22) * 2.25 - i * 0.076
       if (u < 0 || u > 1) continue
-      o.position.copy(player).lerp(places[near], u)
+      o.position.copy(player).lerp(point, u)
       o.position.y += 1.36 * (1 - u) + 1.08 * Math.sin(u * PI)
       o.position.x += 0.68 * Math.sin(u * PI) * (i % 2 ? 1 : -1)
       o.rotation.set(PI * u, 0, u * 6)
     }
-  if (hold >= 1) void purchase(near)
 }
 const hands = []
 let settlingHand = false
@@ -687,7 +694,11 @@ function updateEstate(dt) {
   const practiceMode = gameModes.active
   const state = account.state
   if (!practiceMode && stage < 2) updatePads(dt)
-  else for (const o of payment) hide(o)
+  else {
+    for (const o of payment) hide(o)
+    const charge = producing() && work.payment
+    if (charge) animatePayment(pos.set(charge.point.x, 0.21, charge.point.z), charge.hold)
+  }
   updateLand(dt)
   time.bounds.value.set(!practiceMode && unlocked(state, stage + 1) ? -1 : 0, practiceMode ? 0 : stage)
   if (!practiceMode) for (const i of [stage + 1, stage - 1]) if (unlocked(state, i)) ensureZone(i)
@@ -823,13 +834,13 @@ canvas.onpointerup = (e) => {
       ]) {
         const r = $(id).getBoundingClientRect()
         if (e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom) {
-          work.tap(point.x, point.z, false)
+          work.penTap(point.x, point.z, false)
           inputEnd()
           return
         }
       }
     }
-    if (producing() && work.tap(x, z, atMarket)) {
+    if (producing() && work.tap(x, z, atMarket, e, hitOrder)) {
       inputEnd()
       return
     }
@@ -1248,7 +1259,21 @@ function updateCustomers() {
     }
     return
   }
-  if (producing()) return
+  if (producing()) {
+    const s = account.state
+    const order =
+      (stage === 9 && s.stalls[0] % 10 === 9 ? '★ ' : '') +
+      orderFor(stage, s)
+        .map(([id, n]) => icons[id] + ' ' + n)
+        .join('  ')
+    if (order !== shownOrder) {
+      shownOrder = order
+      $('need').textContent = order
+      orderUI.setAttribute('aria-label', order)
+      pop(orderUI)
+    }
+    return
+  }
   const remaining = line.bubble(clock) === line.front() ? line.remaining : 0
   if (remaining === shownOrder) return
   shownOrder = remaining
@@ -1399,7 +1424,6 @@ function frame(now) {
   previous = now
   gameModes.tick()
   if (paused()) {
-    work?.refreshMenu()
     requestAnimationFrame(frame)
     return
   }
@@ -1408,7 +1432,7 @@ function frame(now) {
   adjustQuality(dt)
   walk(dt)
   if (producing()) {
-    work.tick(settlingHand || purchasing)
+    work.tick(settlingHand || purchasing || penSaving, dt)
     chapter.update(account.state, clock, Math.floor(Date.now() / 1000), dt, player)
   } else harvest()
   stack(dt)
@@ -1436,9 +1460,7 @@ function pack(state, preferred) {
 function mountWork() {
   document.body.classList.remove('producing', 'pen', 'coop', 'pasture')
   $('work').hidden = $('trough-label').hidden = $('basket-label').hidden = true
-  $('work-shop').textContent = 'Upgrades'
-  $('work-shop').removeAttribute('aria-label')
-  $('work-close').setAttribute('aria-label', 'Close tasks')
+  $('site-tags').replaceChildren()
   work = null
   if (!chapter) return
   orderUI.classList.remove('potatoes')
@@ -1447,7 +1469,7 @@ function mountWork() {
   work = production({
     account,
     player,
-    stop: stopMovement,
+    toast,
     walk(x, z) {
       unlock()
       aim(x, z)
@@ -1456,10 +1478,14 @@ function mountWork() {
       if (stage === 2 || stage === 3) {
         chapter.changed(old, state, job)
         line.front().received = state.sales > old.sales ? penOrder(old) : penOrder(state) - penDue(state)
-      } else pack(state, job.product)
+      } else {
+        pack(state, job.product)
+        chapter.changed(old, state, job)
+      }
       const reward = state.coins - old.coins
+      if (job.op === 8) roster.syncCoins()
       if (state.sales > old.sales) {
-        if (line.sales < state.sales) line.advance(clock)
+        if (line.sales < state.sales && !(stage === 9 && job.arg)) line.advance(clock)
         updateLevel()
         pop($('cash'))
       }
@@ -1478,7 +1504,13 @@ function mountWork() {
             ? job.arg === stage
               ? 'Feed keeper hired!'
               : 'Seller hired!'
-            : 'Upgrade complete!',
+            : stage === 4
+              ? 'Second mill built!'
+              : stage === 7
+                ? 'Hive built!'
+                : stage === 8
+                  ? 'Worker hired!'
+                  : 'Upgrade complete!',
         )
       else if (job.op === 7)
         toast(stage === 2 ? 'Eggs delivered' : stage === 3 ? 'Wool delivered' : 'Basket updated')

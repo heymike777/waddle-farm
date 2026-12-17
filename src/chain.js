@@ -1,3 +1,4 @@
+import { readPlots } from './work-sites.js'
 import { joinEstate, legacyFrontier, landCost } from './estate.js'
 import {
   address,
@@ -108,12 +109,15 @@ export function readStage(data, offset = 0, zone) {
     extra: u32(12),
     stageXp: u32(16),
     stock,
+    ...(zone >= 4 ? { plotEnds: readPlots(data, zone, stock, u32(38)) } : {}),
     ...(pen ? { handTimes: [u32(24), u32(28)] } : {}),
     upgrades: items(32, 6),
-    ready: Array.from({ length: 5 }, (_, i) => u32(38 + 4 * i)),
+    ready: Array.from({ length: 5 }, (_, i) => (zone === 9 && i === 1 ? 0 : u32(38 + 4 * i))),
     jobs: items(58, 4),
     delivered: items(62, 3),
-    stalls: Array.from({ length: 4 }, (_, i) => view.getUint16(65 + 2 * i, true)),
+    stalls: Array.from({ length: 4 }, (_, i) =>
+      zone >= 4 && zone < 9 ? 0 : view.getUint16(65 + 2 * i, true),
+    ),
     position: {
       x: view.getInt16(73, true) / 1000,
       z: view.getInt16(75, true) / 1000,

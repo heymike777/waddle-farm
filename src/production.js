@@ -1,60 +1,101 @@
 import {
-  farms,
-  hints,
-  jobsFor,
+  worldJobs,
+  jobPoint,
+  atJob,
+  prime,
   upgrades,
   icons,
   labels,
-  stops,
   markets,
-  festivalStalls,
   crewReady,
   sites,
+  festivalStalls,
 } from './chapter.js'
 import { contact, penAt, basket, feeder, nests } from './coop.js'
 import { plotAt, sale } from './rules.js'
+import { buildSites, buildIcons, nearSite, plots, plotEnd, cropAt, gather } from './work-sites.js'
 const $ = (id) => document.getElementById(id)
 const seconds = () => Math.floor(Date.now() / 1000)
-export function production({ account, player, walk, stop, changed }) {
+
+export function production({ account, player, walk, changed, toast }) {
   const i = account.state.active
-  const pen = i === 2 || i === 3
-  const sheep = i === 3
-  const text = (items) =>
-    items.map(([id, n]) => (i === 3 && id === 0 ? '🌿' : icons[id]) + ' ' + n).join('  ')
-  const menu = $('work-menu'),
-    work = $('work'),
-    next = $('work-next'),
-    orders = $('work-order'),
-    panel = $('work-items')
-  let stall = 0,
-    s = account.state,
-    going,
+  const pen = i === 2 || i === 3,
+    sheep = i === 3
+  const text = (items) => items.map(([id, n]) => (sheep && id === 0 ? '🌿' : icons[id]) + ' ' + n).join('  ')
+  const padAt = () => buildSites[i].findIndex((q) => nearSite(player, q, 600))
+  let s = account.state,
     busy = false,
-    last = '',
-    upgrading = false
-  work.hidden = false
+    last = 0,
+    saleAt = 0,
+    hold = 0,
+    latched = padAt(),
+    intent = -1
+  const path = []
+  let available = []
+  const tags = $('site-tags')
+  const markers = []
+  function sign(point, type, id) {
+    const el = document.createElement('span')
+    el.className = 'site-tag ' + type
+    el.dataset.site = id
+    tags.append(el)
+    const marker = { point, el }
+    markers.push(marker)
+    return el
+  }
+  const prices = buildSites[i].map((p, j) => {
+    const el = sign(p, 'build', 'pad-' + j)
+    el.innerHTML = '<strong></strong><span></span>'
+    return el
+  })
+  const badges = new Map()
+  $('work').hidden = false
   document.body.classList.add('producing')
   if (pen) {
     document.body.classList.add('pen', sheep ? 'pasture' : 'coop')
-    $('work-shop').textContent = 'Staff & upgrades'
-    $('work-shop').setAttribute('aria-label', 'Staff & upgrades')
-    $('work-close').setAttribute('aria-label', 'Close upgrades')
     $('trough-label').hidden = $('basket-label').hidden = false
   }
-  function stock() {
-    return s.stock.flatMap((n, id) => (n ? [[id, n]] : []))
-  }
   function draw() {
+    last = seconds()
+    const stock = s.stock.flatMap((n, id) => (n ? [[id, n]] : []))
+    prices.forEach((el, j) => {
+      const [label, max, cost] = upgrades[i][j]
+      const owned = s.upgrades[j] >= max
+      el.hidden = owned && i !== 8 && !(i === 7 && s.upgrades.includes(0))
+      if (el.hidden) return
+      const title =
+        i === 7
+          ? sites[j] + (prime.includes(j) ? ' ✿' : '')
+          : label
+              .replace('Build second mill', 'Second mill')
+              .replace('Expand dairy barn', 'Dairy barn')
+              .replace('Expand pasture', 'Pasture')
+      el.firstChild.textContent =
+        i === 7 ? (prime.includes(j) ? '✿ Hive' : 'Hive') : buildIcons[i][j] + ' ' + title
+      el.lastChild.textContent = owned
+        ? i === 8
+          ? s.flags & (1 << j)
+            ? 'Ⅱ Pause'
+            : '▶ Resume'
+          : 'Move hive'
+        : (max > 1 ? s.upgrades[j] + '/' + max + ' · ' : '') + cost
+      el.classList.toggle('owned', owned)
+      el.classList.toggle('ready', !owned && s.coins >= cost)
+      el.setAttribute(
+        'aria-label',
+        owned ? title + ' · ' + el.lastChild.textContent : label + ' · ' + cost + ' coins',
+      )
+    })
     if (pen) {
-      const { feed, eggs, stored, next, room } = penAt(s, seconds(), i)
+      const { feed, eggs, stored, next, room } = penAt(s, last, i)
       $('basket-label').textContent = icons[i] + ' ' + stored + (stored ? ' · Collect' : '')
       $('basket-label').classList.toggle('basket-empty', !stored)
       $('trough-label').textContent =
         (sheep ? '🌿 ' : '🌾 ') +
         feed +
-        (next ? ' · ' + Math.max(0, next - seconds()) + 's' : room ? ' · Feed' : ' · Basket full')
+        (next ? ' · ' + Math.max(0, next - last) + 's' : room ? ' · Feed' : ' · Basket full')
       $('work-stock').textContent =
-        text(stock()) ||
+        text(stock) ||
         (stored
           ? 'Collect from the basket'
           : eggs
@@ -66,186 +107,102 @@ export function production({ account, player, walk, stop, changed }) {
               : sheep
                 ? 'Walk through grass'
                 : 'Walk through wheat')
-      if (menu.open) fill()
       return
     }
-    const { order, next: step } = jobsFor(i, s, seconds(), stall)
-    const vip = i === 9 && s.stalls[stall] % 10 === 9
-    orders.textContent = (i === 9 ? (vip ? '★ ' : '') + markets[stall] + ' › ' : 'Order  ') + text(order)
-    orders.setAttribute(
-      'aria-label',
-      (i === 9 ? markets[stall] : 'Order') + ' · ' + order.map(([id, n]) => n + ' ' + labels[id]).join(', '),
-    )
-    next.textContent = busy
-      ? 'Saving…'
-      : going
-        ? 'Walking…'
-        : step.icon + ' ' + step.verb + (step.wait ? ' · ' + step.wait + 's' : '')
-    next.disabled = busy || !!going || step.disabled
-    $('work-stock').textContent = stock().length ? text(stock().slice(0, 4)) : 'Empty bag'
-    if (menu.open) fill()
-  }
-  function row(label, detail, disabled, fn) {
-    const b = document.createElement('button')
-    const small = document.createElement('span')
-    small.textContent = detail
-    b.append(label, small)
-    b.disabled = disabled
-    b.onclick = fn
-    panel.append(b)
-    return b
-  }
-  function fill() {
-    const top = panel.scrollTop
-    const focus = [...panel.children].indexOf(document.activeElement)
-    panel.replaceChildren()
-    $('work-title').textContent = farms[i]
-    $('work-hint').textContent = hints[i]
-    $('work-bag').textContent = 'Stock · ' + (text(stock()) || 'Empty')
-    for (const [j, id] of ['tasks', 'upgrades'].entries())
-      $(id).setAttribute('aria-pressed', String(upgrading === !!j))
-    if (upgrading) {
-      $('work-bag').textContent = s.coins + ' coins' + (i === 7 ? ' · ✿ speeds up honey' : '')
-      if (pen) {
-        $('work-hint').textContent =
-          'Hire once per zone. Each helper keeps working while you explore the farm.'
-        for (const [role, icon] of [sheep ? '🌿' : '🌾', icons[i]].entries()) {
-          const arg = i + role
-          const [name, , price] = upgrades[i][arg]
-          const hired = s.upgrades[arg]
-          const b = row('', hired ? '✓ Hired' : price + ' coins', hired || s.coins < price, () =>
-            start({ op: 8, arg }),
-          )
-          b.className = 'pen-hire' + (hired ? ' hired' : '')
-          const badge = document.createElement('i')
-          badge.textContent = icon
-          const title = document.createElement('strong')
-          title.textContent = hired ? name : (role && !sheep ? 'Hire an ' : 'Hire a ') + name.toLowerCase()
-          const detail = document.createElement('small')
-          detail.textContent = role
-            ? sheep
-              ? 'Collects and sells wool'
-              : 'Collects and sells eggs'
-            : sheep
-              ? 'Cuts grass and feeds sheep'
-              : 'Picks wheat and feeds hens'
-          title.append(detail)
-          b.prepend(badge, title)
-        }
+    $('work-stock').textContent = text(stock) || (i === 7 ? 'Walk to an apple tree' : 'Walk through wheat')
+    for (const el of badges.values()) el.hidden = true
+    available = worldJobs(i, s, last)
+    for (const job of available) {
+      const { op, arg, slot, wait, product, inputs, amount } = job
+      if (op === 7 && !arg) continue
+      const id = op === 7 ? 'stall-' + arg : 'station-' + op
+      if (!badges.has(id)) {
+        const el = sign(jobPoint(i, s, job, last), op === 7 ? 'buyer' : 'station', id)
+        badges.set(id, el)
       }
-      upgrades[i].forEach(([label, max, price], arg) => {
-        if (pen && arg >= i) return
-        const level = s.upgrades[arg]
-        if (i === 8 && level) {
-          row(label, s.flags & (1 << arg) ? 'Working · Pause' : 'Paused · Resume', false, () =>
-            start({ op: 10, arg }),
-          )
-        } else if (i === 7 && level) {
-          const free = s.upgrades.indexOf(0)
-          row(label, free < 0 ? 'Built' : 'Move to ' + sites[free], free < 0, () => start({ op: 11, arg }))
-        } else
-          row(
-            label + (max > 1 ? '  ' + level + '/' + max : ''),
-            level >= max ? 'Complete' : price + ' coins',
-            level >= max || s.coins < price,
-            () => start({ op: 8, arg }),
-          )
-      })
-    } else {
-      if (i === 9)
-        markets.forEach((name, k) => {
-          const vip = s.stalls[k] % 10 === 9
-          row(
-            (k === stall ? '✓ ' : '') + name + ' · ' + s.stalls[k],
-            (vip ? '★ ' : '') + text(jobsFor(i, s, seconds(), k).order),
-            false,
-            () => {
-              stall = k
-              draw()
-            },
-          )
-        })
-      for (const job of jobsFor(i, s, seconds(), stall).list) {
-        const cost = text(job.inputs)
-        const reward = job.amount ? '+' + job.amount + ' ' + job.icon : ''
-        const detail = job.full
-          ? 'Stock full'
-          : job.wait
-            ? job.wait + 's'
-            : cost && reward
-              ? cost + ' → ' + reward
-              : cost || reward
-        row(job.icon + ' ' + job.verb, detail, job.disabled, () => start(job))
-      }
+      const el = badges.get(id)
+      el.hidden = false
+      const queued = slot && s.jobs[slot - 1]
+      el.classList.toggle('done', !!queued && !wait)
+      el.classList.toggle('running', !!wait)
+      el.textContent =
+        op === 7
+          ? (s.stalls[arg] % 10 === 9 ? '★ ' : '') + text(inputs)
+          : job.full
+            ? 'Bag full'
+            : queued
+              ? icons[product] + ' ' + amount + (wait ? ' · ' + wait + 's' : ' ✓')
+              : (inputs.length ? text(inputs) + ' → ' : '') + icons[product] + ' ' + amount
+      el.setAttribute('aria-label', (op === 7 ? markets[arg] : labels[product]) + ' · ' + el.textContent)
     }
-    panel.children[focus]?.focus({ preventScroll: true })
-    panel.scrollTop = top
-  }
-  function open(upgrade) {
-    if (busy || (pen && !upgrade)) return
-    stop()
-    upgrading = upgrade
-    if (!menu.open) menu.showModal()
-    draw()
-    panel.scrollTop = 0
-  }
-  $('tasks').onclick = () => open(false)
-  $('upgrades').onclick = () => open(true)
-  $('work-close').onclick = () => menu.close()
-  $('work-list').onclick = () => open(false)
-  $('work-shop').onclick = () => open(true)
-  if (!pen) next.onclick = () => start(jobsFor(i, s, seconds(), stall).next)
-  orders.onclick = () => {
-    if (i === 9) {
-      stall = (stall + 1) % 4
-      draw()
-    } else open(false)
-  }
-  function start(job) {
-    if (busy || job.disabled) return
-    stop()
-    if (menu.open) menu.close()
-    if (job.loc === undefined) return void submit(job)
-    going = job
-    walk(...stops[job.loc])
-    draw()
   }
   async function submit(job, point = player, at = Date.now()) {
     busy = true
-    going = null
-    for (const id of ['mode-button', 'gear', 'wallet', 'work-shop', 'work-list', 'work-order'])
-      $(id).disabled = true
-    draw()
-    const state = await account.work({ op: job.op, arg: job.arg, zone: job.zone, x: point.x, z: point.z, at })
+    for (const id of ['mode-button', 'gear', 'wallet']) $(id).disabled = true
+    const action = { op: job.op, arg: job.arg, zone: job.zone, x: point.x, z: point.z, at }
+    const state = await account.work(action)
     if (!state) return
     const prior = s
     s = state
     busy = false
-    for (const id of ['mode-button', 'gear', 'wallet', 'work-shop', 'work-list', 'work-order'])
-      $(id).disabled = false
-    if (pen && state.sales > prior.sales) saleAt = Date.now() + 1460
-    changed(prior, state, job)
+    for (const id of ['mode-button', 'gear', 'wallet']) $(id).disabled = false
+    if (state.sales > prior.sales) saleAt = Date.now() + 1460
+    changed(prior, state, { ...job, ...action })
     draw()
   }
-  // Keep the path while a rollup confirmation is in flight. Re-evaluate each
-  // contact against the confirmed bag so a fast walk never collects the same goods twice.
-  const path = []
-  let saleAt = 0
-  function checkGround(settlingHand) {
-    const at = Date.now()
-    const last = path.at(-1)
-    if (!last || Math.hypot(last.x - player.x, last.z - player.z) > 0.18)
+  function pad(dt, waiting) {
+    const j = padAt()
+    if (j !== latched) {
+      if (latched >= 0) prices[latched].style.removeProperty('--paid')
+      latched = j
+      hold = 0
+    }
+    if (j < 0 || waiting || busy) return
+    const [, limit, cost] = upgrades[i][j]
+    if (s.upgrades[j] >= limit) {
+      // A built hive or hired crew member only changes state on an explicit visit.
+      if (j !== intent) return
+      intent = -1
+      if (i === 8 || (i === 7 && s.upgrades.includes(0))) void submit({ op: i === 8 ? 10 : 11, arg: j })
+      return
+    }
+    if (hold >= 1) return
+    hold = Math.min(1, hold + dt / 1.26)
+    if (hold < 0.22) return
+    if (s.coins < cost) {
+      toast('Earn ' + (cost - s.coins) + ' more coins')
+      hold = 1
+      return
+    }
+    prices[j].style.setProperty('--paid', hold * 100 + '%')
+    if (hold >= 1) {
+      path.length = 0
+      prices[j].style.removeProperty('--paid')
+      void submit({ op: 8, arg: j })
+    }
+  }
+  // Replay positions crossed while a confirmation was in flight. Never replay a
+  // purchase. The player must still be standing on its pad when the hold ends.
+  function checkGround(waiting) {
+    const at = Date.now(),
+      tail = path.at(-1)
+    if (!tail || Math.hypot(tail.x - player.x, tail.z - player.z) > 0.18)
       path.push({ x: player.x, z: player.z, at })
-    if (busy || settlingHand) return
+    if (busy || waiting) return
     while (path.length) {
       const p = path.shift()
       if (at - p.at > 15000) continue
-      const job = contact(s, p, Math.floor(p.at / 1000), i)
+      const t = Math.floor(p.at / 1000)
+      const job = pen
+        ? contact(s, p, t, i)
+        : (gather(i, s, p) ??
+          (t === last ? available : worldJobs(i, s, t)).find((j) => !j.disabled && atJob(i, s, j, p)))
       if (job && (job.op !== 7 || p.at >= saleAt)) {
         void submit(job, p, p.at)
         return
       }
     }
+    if (i === 8 && crewReady(s, last)) void submit({ op: 9, arg: 0 })
   }
   function penTap(x, z, market) {
     let point
@@ -265,8 +222,11 @@ export function production({ account, player, walk, stop, changed }) {
     walk(point.x, point.z)
     return true
   }
+  // Suppress charging when restoring a saved position on a multi-level pad.
+  if (latched >= 0) hold = 1
   draw()
   return {
+    penTap,
     canTend(action) {
       return !busy && (action.op !== 17 || action.at >= saleAt)
     },
@@ -276,61 +236,108 @@ export function production({ account, player, walk, stop, changed }) {
     get busy() {
       return busy
     },
-    get paused() {
-      return menu.open
-    },
-    refreshMenu() {
-      const t = seconds()
-      if (menu.open && !upgrading && last !== t && s.ready.some((end) => end >= last)) {
-        last = t
-        draw()
-      }
+    get payment() {
+      return latched >= 0 && hold > 0.22 && hold < 1 ? { point: buildSites[i][latched], hold } : null
     },
     cancel() {
-      if (going) {
-        going = null
-        draw()
+      intent = -1
+    },
+    project(screen) {
+      for (const { point, el } of markers) {
+        if (el.hidden) continue
+        const buy = el.classList.contains('build')
+        const owned = el.classList.contains('owned')
+        const overHead =
+          Math.abs(player.x - point.x) < 1.02 && player.z - point.z > -0.86 && player.z - point.z < 2.1
+        const base = buy && !owned
+        const h = base
+          ? 0.08
+          : el.classList.contains('buyer')
+            ? 1.35
+            : i === 7 && el.classList.contains('station')
+              ? 0.04
+              : 1.04
+        const { x, y } = screen(point, h)
+        const lift = overHead && y > screen(player, 2.38).y && y < screen(player, 0.12).y + (base ? 0 : 22)
+        const underFoot = base && nearSite(player, point, 940)
+        const top = underFoot ? screen(player, -0.52).y : lift ? screen(player, 2.62).y : y
+        el.style.opacity = !buy && top < innerHeight * 0.19 && !nearSite(player, point, 2400) ? '0' : '1'
+        el.style.transform =
+          'translate(' +
+          x +
+          'px,' +
+          top +
+          'px) translate(-50%, ' +
+          (base && (!lift || underFoot) ? '0%' : '-100%') +
+          ')'
       }
     },
-    tap(x, z, hitOrder) {
-      if (pen) return penTap(x, z, hitOrder)
-      if (busy) return false
+    tap(x, z, market, e, hitOrder) {
+      if (hitOrder) {
+        walk(sale.x, sale.z)
+        return true
+      }
+      const selected = markers.find(({ el }) => {
+        if (el.hidden || el.style.opacity === '0') return false
+        const r = el.getBoundingClientRect()
+        return e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom
+      })
+      const j = selected
+        ? prices.indexOf(selected.el)
+        : buildSites[i].findIndex((q, j) => !prices[j].hidden && nearSite({ x, z }, q, 720))
+      if (j >= 0) {
+        if (prices[j].classList.contains('owned') && selected) intent = j
+        walk(buildSites[i][j].x, buildSites[i][j].z)
+        return true
+      }
+      if (selected) {
+        walk(selected.point.x, selected.point.z)
+        return true
+      }
+      if (pen) return penTap(x, z, market)
+      if (i === 4 && s.upgrades[0] && Math.hypot(x - 2.94, z + 3.1) < 1) {
+        const p = buildSites[4][0]
+        walk(p.x, p.z)
+        return true
+      }
       if (i === 9) {
-        const counter = festivalStalls.findIndex(([sx, sz]) => Math.hypot(sx - x, sz - z - 0.95) < 1.05)
-        if (counter >= 0 || hitOrder) {
-          stall = counter + 1
-          draw()
-          const delivery = jobsFor(i, s, seconds(), stall).list.at(-1)
-          if (!delivery.disabled) start(delivery)
+        const k = festivalStalls.findIndex(([sx, sz]) => Math.hypot(sx - x, sz - z - 1) < 1)
+        if (k >= 0) {
+          const p = jobPoint(i, s, { op: 7, arg: k + 1 })
+          walk(p.x, p.z)
           return true
         }
       }
-      const { list, next: step } = jobsFor(i, s, seconds(), stall)
-      const job = [step, ...list].find((action) => {
-        const [sx, sz] = stops[action.loc]
-        return hitOrder ? action.op === 7 : Math.hypot(sx - x, sz - z - 0.72) < 1.17
+      if (z < -3.2) {
+        const d = (p) => Math.hypot(x - p.x, z - p.z + (i === 7 ? 1.7 : 1))
+        const crop = plots
+          .filter((p, j) => cropAt(i, j) >= 0 && plotEnd(s, j) <= seconds() && d(p) < 1.12)
+          .sort((a, b) => d(a) - d(b))[0]
+        if (crop) {
+          walk(crop.x, crop.z)
+          return true
+        }
+      }
+      const job = available.find((j) => {
+        if (j.op === 7) return false
+        const q = jobPoint(i, s, j)
+        return Math.hypot(x - q.x, z - q.z + 1) < 1.1
       })
-      if (!job) return false
-      if (job.disabled) open(false)
-      else start(job)
-      return true
+      if (job) {
+        const q = jobPoint(i, s, job)
+        walk(q.x, q.z)
+        return true
+      }
+      return false
     },
     syncBalance() {
       s = account.state
       draw()
     },
-    tick(settlingHand) {
-      const t = seconds()
-      if (t !== last) {
-        last = t
-        draw()
-      }
-      if (pen) return checkGround(settlingHand)
-      if (settlingHand) return
-      if (going) {
-        const [x, z] = stops[going.loc]
-        if (Math.hypot(player.x - x, player.z - z) < 0.32) void submit(going)
-      } else if (!busy && i === 8 && crewReady(s, t)) void submit({ op: 9, arg: 0 })
+    tick(waiting, dt) {
+      if (seconds() !== last) draw()
+      pad(dt, waiting)
+      checkGround(waiting)
     },
   }
 }

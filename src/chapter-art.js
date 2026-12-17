@@ -1,12 +1,13 @@
 import { shopper } from './shoppers.js'
 import { walkWorker } from './worker-motion.js'
-import { beaver } from './beaver.js'
+import { beaver, workCap } from './beaver.js'
 import { group, ball, cyl, ring, box, shade, PI, TAU } from './toys.js'
 import { penFences } from './pen-fences.js'
 import { penScene } from './coop-art.js'
 import { carrot } from './animals.js'
-import { windmill, fence } from './farm.js'
-import { prime, festivalStalls } from './chapter.js'
+import { windmill, fence, counter } from './farm.js'
+import { buildSites, station, cropAt, plotEnd, nearSite } from './work-sites.js'
+import { prime, festivalStalls, orderFor, upgrades } from './chapter.js'
 const sides = [-1, 1],
   ivory = 0xfff9df,
   ink = 0x39211f,
@@ -106,7 +107,6 @@ function appleTree(parent, x, z) {
   for (let j = 0; j < 5; j++) {
     const a = (j * TAU) / 5
     ball(g, 0xff9fbe, 0.445 * Math.sin(a), 1.43 + 0.06 * j, 0.45 * Math.cos(a), 1.24)
-    ball(g, 0xf23345, 0.95 * Math.sin(a), 1.32, 0.95 * Math.cos(a), 0.24)
   }
   ball(g, 0xffcad3, 0, 2, 0, 1.42)
   return g
@@ -150,7 +150,14 @@ function goods(p, n) {
   const g = group(p)
   if (n === 0) grain(g, false).scale.setScalar(0.66)
   else if (n === 1) carrot(g).scale.setScalar(0.77)
-  else if (n === 5 || n === 11) {
+  else if (n === 4) {
+    ball(g, 0xffdb94, 0, 0, 0, 0.53, 0.49, 0.43)
+    cyl(g, 0xffedb5, 0, 0.265, 0, 0.16, 0.17, 0.55)
+    ring(g, 0x964322, 0, 0.186, 0, 0.116, 0.032)
+    ball(g, 0xfff7dc, 0, -0.013, 0.185, 0.27, 0.25, 0.06)
+    for (const d of sides)
+      ball(g, 0xc6731f, 0.036 * d, -0.006, 0.217, 0.048, 0.14, 0.026).rotation.z = d * 0.43
+  } else if (n === 5 || n === 11) {
     cyl(g, n === 5 ? ivory : gold, 0, 0.024, 0, 0.201, 0.395)
     cyl(g, n === 5 ? 0x4085fa : 0xd54a15, 0, 0.26, 0, 0.17, 0.09)
   } else {
@@ -169,9 +176,56 @@ function goods(p, n) {
   }
   return g
 }
+function constructionPad(parent, i, j, point) {
+  const base = group(parent, point.x, 0, point.z)
+  const hire = i === 8 || (i <= 3 && j >= i)
+  shade(base, 0, 0, 1.96, 1.7)
+  if (hire) {
+    cyl(base, 0x854020, 0, 0.06, 0, 0.76, 0.12)
+    cyl(base, 0xffcb43, 0, 0.14, 0, 0.73, 0.11)
+    cyl(base, 0x63ac42, 0, 0.2, 0, 0.65, 0.045)
+    ring(base, ivory, 0, 0.23, 0, 0.59, 0.024)
+  } else {
+    box(base, 0x8c4a26, 0, 0.08, 0, 1.5, 0.16, 1.31, 0.08)
+    box(base, 0xffc33e, 0, 0.16, 0, 1.46, 0.12, 1.28, 0.06)
+    box(base, 0x179694, 0, 0.22, 0, 1.32, 0.06, 1.14, 0.03)
+    for (const d of sides) {
+      for (let n = -2; n <= 2; n++) box(base, ivory, 0.23 * n, 0.254, d * 0.46, 0.146, 0.018, 0.042)
+      for (let n = -1; n <= 1; n++) box(base, ivory, d * 0.55, 0.254, n * 0.24, 0.042, 0.018, 0.156)
+    }
+  }
+  const item = group(base)
+  if (hire) workCap(item).rotation.x = -0.26
+  else if (i === 7) hive(item).scale.setScalar(0.68)
+  else {
+    const hammer = group(item)
+    hammer.rotation.z = -0.65
+    cyl(hammer, 0xae5020, 0, -0.035, 0, 0.083, 0.82)
+    cyl(hammer, 0xffb03a, 0, -0.33, 0, 0.107, 0.24)
+    box(hammer, 0x526181, 0, 0.28, 0, 0.73, 0.31, 0.32, 0.07)
+    for (const d of sides) box(hammer, 0xb6d5e6, d * 0.335, 0.28, 0, 0.144, 0.35, 0.36, 0.065)
+    box(hammer, gold, 0, 0.28, 0, 0.2, 0.34, 0.35, 0.04)
+  }
+  return (s, t, player) => {
+    const owned = s.upgrades[j] >= upgrades[i][j][1]
+    base.position.y = owned && i !== 8 ? -60 : 0
+    item.position.y =
+      player && nearSite(player, point, 650) ? -60 : (i === 7 ? 0.31 : 0.74) + 0.05 * Math.sin(t * 3 + j)
+    item.rotation.y = 0.35 * Math.sin(t * 2 + j)
+  }
+}
 export function landscape(root, i, plots) {
   for (const { a, b, sections } of penFences(i)) fence(root, a.x, a.z, b.x, b.z, sections)
-  if (i === 2 || i === 3) return penScene(root, plots, grain, critter, i)
+  const scene = i === 2 || i === 3 ? penScene(root, plots, grain, critter, i) : workshops(root, i, plots)
+  const pads = buildSites[i].map((p, j) => constructionPad(root, i, j, p))
+  const update = scene.update
+  scene.update = (s, t, now, dt, player) => {
+    update(s, t, now, dt, player)
+    for (const pad of pads) pad(s, t, player)
+  }
+  return scene
+}
+function workshops(root, i, plots) {
   const g = group(root)
   const tick = []
   const crew = []
@@ -194,7 +248,7 @@ export function landscape(root, i, plots) {
     }
   const plants = plots.flatMap((p, j) => {
     if (i === 7) {
-      if (j % 2 !== 0 || Math.floor(j / 4) % 2 !== 0) return []
+      if (cropAt(i, j) < 0) return []
       const tree = appleTree(g, p.x, p.z)
       tree.position.y = 0.53
       tree.scale.setScalar(0.75)
@@ -203,15 +257,16 @@ export function landscape(root, i, plots) {
         const apple = goods(apples, 10)
         apple.position.set(side * 0.54, 1.62, 0.88)
       }
-      return apples
+      return { o: apples, j }
     }
-    const crop = [5, 9].includes(i) && j % 4 >= 2 ? carrot(g) : grain(g, false)
+    const crop = cropAt(i, j) === 1 ? carrot(g) : grain(g, false)
     crop.position.set(p.x, 0.676, p.z)
-    return crop
+    return { o: crop, j }
   })
   tick.push((s, t, now) =>
-    plants.forEach((o, j) => {
-      o.scale.setScalar(s.ready[0] > now ? 0.24 : 1)
+    plants.forEach(({ o, j }) => {
+      const left = plotEnd(s, j) - now
+      o.scale.setScalar(left > 0 ? Math.max(0.035, 0.48 - left * 0.022) : 1)
       o.rotation.z = 0.12 * Math.sin(t * 2.3 + j)
     }),
   )
@@ -246,7 +301,7 @@ export function landscape(root, i, plots) {
     const rotor = windmill(mills, 0, 0)
     tick.push((s, t, now) => (rotor.rotation.z = 0.64 - t * 0.76))
     if (i === 4) {
-      const second = here(group(g), 2.35, -2.32, 0.43)
+      const second = here(group(g), 2.94, -2.32, 0.43)
       const blades = windmill(second, 0, 0)
       show(second, (s) => s.upgrades[0])
       tick.push((s, t) => (blades.rotation.z = t * 1.03))
@@ -254,13 +309,12 @@ export function landscape(root, i, plots) {
   }
   if (i === 7) {
     for (let j = 0; j < 6; j++) {
-      const x = -3.37 + (j % 3) * 1.13,
-        z = 0.1 + 1.06 * Math.floor(j / 3)
-      if (prime.includes(j)) appleTree(g, x - 0.51, z - 0.51).scale.setScalar(0.62)
+      const { x, z } = buildSites[i][j]
+      if (prime.includes(j)) appleTree(g, x - 0.67, z - 0.76).scale.setScalar(0.46)
       const h = here(hive(g), x, z)
       show(h, (s) => !!(s.site & (1 << j)))
     }
-    here(hive(g), -2.85, 2.16)
+    here(hive(g), -2.75, 3.64)
     for (let j = 0; j < 10; j++) {
       const bee = group(g)
       ball(bee, gold, 0, 0, 0, 0.23, 0.17, 0.185)
@@ -314,6 +368,9 @@ export function landscape(root, i, plots) {
     }
   }
   if (i === 9) {
+    here(hive(g), -3.65, 1.85)
+    const oven = here(shop(g, 0xeb5778), -0.94, 2.38, 0.55)
+    goods(oven, 6).position.set(0, 1.22, 0)
     for (const [j, [x, z]] of festivalStalls.entries()) {
       const stall = here(shop(g, [0x45b2fd, gold, 0xda50c8][j]), x, z, 0.72)
       goods(stall, [5, 6, 11][j]).position.set(0, 1.22, 0)
@@ -349,6 +406,54 @@ export function landscape(root, i, plots) {
       if (j) ball(g, ivory, x - 0.24, y + 0.19, -4.16, 0.55, 0.041, 0.045)
     }
   }
+  // Visible stock on the counter and finished batches at their source.
+  const table = group(g, counter.x, 0, counter.z)
+  table.rotation.y = counter.angle
+  for (const id of [[], [], [], [], [4], [5, 1, 2], [6, 7, 8, 9], [10, 11], [6, 2], [1]][i]) {
+    const display = group(table)
+    for (const sign of sides) {
+      const o = goods(display, id)
+      o.position.set(sign * 0.76, 1.32, 0.35)
+    }
+    show(display, (s) => orderFor(i, s)[0][0] === id)
+  }
+  for (const [op, items] of [
+    [1, [2]],
+    [2, [4]],
+    [3, [5]],
+    [4, [6, 7, 8, 9]],
+    [5, [11]],
+  ]) {
+    const slot = Math.min(4, op)
+    const p = station(i, op)
+    for (const id of items) {
+      const batch = goods(g, id)
+      tick.push((s, t, now) => {
+        const ready = s.jobs[slot - 1] >> 4 === id && s.ready[slot] <= now
+        batch.position.set(p.x, ready ? 0.39 + 0.08 * Math.sin(4 * t) : -60, p.z)
+      })
+    }
+  }
+  const moving = Array.from({ length: 6 }, () => ({ models: [0, 1, 10].map((id) => goods(g, id)), age: 1 }))
+  let cursor = 0
+  tick.push((s, t, now, dt, player) => {
+    for (const f of moving) {
+      for (const o of f.models) o.position.y = -60
+      if (!player || f.age >= 1) {
+        f.age = 1
+        continue
+      }
+      f.age = Math.min(1, f.age + dt * 2.7)
+      const u = f.age
+      const o = f.models[f.which]
+      o.position.set(
+        f.x + (player.x - f.x) * u,
+        1 + 0.88 * Math.sin(PI * u) + u * 0.45,
+        f.z + (player.z - f.z) * u,
+      )
+      o.rotation.z = -u * 1.5
+    }
+  })
   // The visible stack samples the most recently handled stock.
   const cargo = Array.from({ length: 5 }, () => Array.from({ length: 12 }, (_, k) => goods(g, k)))
   return {
@@ -356,6 +461,12 @@ export function landscape(root, i, plots) {
     crew,
     update(s, t, now, dt, player) {
       for (const step of tick) step(s, t, now, dt, player)
+    },
+    changed(old, s, job) {
+      for (const j of job.indices ?? []) {
+        const f = moving[cursor++ % moving.length]
+        Object.assign(f, { x: plots[j].x, z: plots[j].z, age: 0, which: [0, 1, 10].indexOf(cropAt(i, j)) })
+      }
     },
     clearStack() {
       for (const variants of cargo) for (const o of variants) o.position.y = -60

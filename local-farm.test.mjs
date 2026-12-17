@@ -1,3 +1,4 @@
+import { buildSites } from './src/work-sites.js'
 import { landPad, landCost } from './src/estate.js'
 import { penHand, stepPenHand } from './src/pen-hands.js'
 import { resolveFences, penFences } from './src/pen-fences.js'
@@ -6,7 +7,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { localFarm } from './src/local-farm.js'
 import { useTestWallet, gameLink } from './src/wallets.js'
-import { jobsFor, upgrades, crewReady, stops } from './src/chapter.js'
+import { jobsFor, upgrades, crewReady, jobPoint } from './src/chapter.js'
 import { orderSize } from './src/market.js'
 import { penAt, basket, feeder, nests, contact } from './src/coop.js'
 import { plotAt, sale } from './src/rules.js'
@@ -175,7 +176,7 @@ test('local Adventure plays through all ten islands, with saved hires, stock and
             ? { op: 9, arg: 0 }
             : jobsFor(i, s, now, i === 9 ? s.sales % 4 : 0).next
       if (job.disabled) continue
-      const [x, z] = stops[job.loc] ?? [0, 0]
+      const { x, z } = jobPoint(i, s, job, now) ?? { x: 0, z: 0 }
       update(10, { op: job.op, arg: job.arg, x, z, at })
     }
     assert.equal(s.mask, 7, 'island ' + i)
@@ -317,7 +318,7 @@ test('pen staff use their own baskets across reloads and pay the active zone for
     let game = localFarm(db)
     let s = game.state
     const hire = (arg) => {
-      s = game.update(s.rev, 10, { op: 8, arg, at: 10000, x: 0, z: 0 })
+      s = game.update(s.rev, 10, { op: 8, arg, at: 10000, ...buildSites[zone][arg] })
     }
     const crew = (op, arg, point, t) => {
       s = game.update(s.rev, 11, { zone, op, arg, ...point, at: t * 1000 })
@@ -349,7 +350,7 @@ test('pen staff use their own baskets across reloads and pay the active zone for
     assert.equal(pen.units, zone)
     assert.equal(pen.stock[0], 14)
     assert.equal(pen.stock[zone], 3)
-    assert.equal(pen.position.at, 0)
+    assert.deepEqual(pen.position, { ...buildSites[zone][zone], at: 10000 })
     assert.deepEqual(localFarm(db).state, s)
   }
 })
@@ -367,7 +368,8 @@ test('both beavers keep earning for 15 minutes without crossing fences or using 
     db.setItem(key, JSON.stringify(p))
     let s = game.state
     const hands = [penHand(0), penHand(1)]
-    for (const arg of [zone, zone + 1]) s = game.update(s.rev, 10, { op: 8, arg, at: 1e6, x: 0, z: 0 })
+    for (const arg of [zone, zone + 1])
+      s = game.update(s.rev, 10, { op: 8, arg, at: 1e6, ...buildSites[zone][arg] })
     for (let i = 1; i <= 18000; i++) {
       for (const h of hands) {
         const action = stepPenHand(h, s, zone, 0.05, 1e6 + i * 50)

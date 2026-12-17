@@ -361,6 +361,47 @@ try {
     await wait('total', coins + 27)
     await wait('mode-progress', '3 / 60')
     console.log('Walk through grass, load trough, collect and sell wool OK')
+    // Walking cuts real plots, a short visit costs nothing, and a full hold
+    // pays for one mill. No synthetic station or purchase events.
+    await page.evaluate(() => {
+      const key = 'pocket-harvest.local.v1',
+        p = JSON.parse(localStorage[key])
+      p.active = p.frontier = 4
+      for (const field of p.fields) field.coins = 0
+      const mill = p.fields[4]
+      mill.position = { x: -1.35, z: 0.81, at: 0 }
+      mill.coins = 100
+      localStorage[key] = JSON.stringify(p)
+    })
+    await page.reload()
+    await wait('work-stock', 'Walk through wheat')
+    await page.keyboard.down('w')
+    await page.waitForFunction(
+      () => JSON.parse(localStorage['pocket-harvest.local.v1']).fields[4].stock[0] >= 6,
+    )
+    await page.keyboard.up('w')
+    const pad = '[data-site="pad-0"]'
+    await page.waitForTimeout(800)
+    await tap(pad)
+    await page.waitForFunction((sel) => document.querySelector(sel).style.getPropertyValue('--paid'), pad)
+    await page.keyboard.down('a')
+    await page.waitForFunction((sel) => !document.querySelector(sel).style.getPropertyValue('--paid'), pad)
+    await page.keyboard.up('a')
+    await page.waitForTimeout(900)
+    await wait('total', 100)
+    await tap(pad)
+    await wait('total', 40)
+    await page.locator(pad).waitFor({ state: 'hidden' })
+    await page.waitForFunction(
+      () => JSON.parse(localStorage['pocket-harvest.local.v1']).fields[4].stock[4] >= 2,
+    )
+    await tap('#order')
+    await wait('total', 60)
+    await page.reload()
+    await wait('mode-progress', '2 / 50')
+    assert.ok(await page.locator(pad).isHidden())
+    console.log('Walkable wheat, cancelled hold, second mill, automatic milling and sale OK')
+
     await page.evaluate(() => {
       const key = 'pocket-harvest.local.v1'
       const profile = JSON.parse(localStorage[key])
@@ -581,7 +622,7 @@ try {
   await wait('need', 2)
   assert.equal(await page.locator('#order').getAttribute('aria-label'), '2 potatoes left')
   assert.ok(!(await page.locator('#account').isVisible()))
-  await page.locator('#mode-button').tap()
+  await page.locator('#mode-button').click()
   await page.locator('#modes[open]').waitFor()
   assert.equal(await page.locator('#mode-stat').textContent(), '459 XP')
   await page.screenshot({ path: 'test-results/hills-goals.png', animations: 'disabled' })
@@ -658,22 +699,20 @@ try {
       await wait('mode-go', 'Visit ' + farms[i])
       await tap('#mode-go')
       await page.locator('#modes').waitFor({ state: 'hidden' })
-      await page.locator(i === 3 ? 'body.pasture' : '#work-next').waitFor()
+      await page.locator('#work-stock').waitFor()
       assert.equal(farm[475], i)
-      await page.screenshot({ path: 'test-results/farm-' + (i + 1) + '.png' })
-      if (i === 3) {
-        for (const id of ['work-next', 'work-list', 'work-order'])
-          assert.ok(await page.locator('#' + id).isHidden())
-        await tap('#work-shop')
-        await wait('work-title', farms[i])
-      } else {
-        await tap('#work-list')
-        await wait('work-title', farms[i])
-        await page.screenshot({ path: 'test-results/tasks-' + (i + 1) + '.png' })
-        await tap('#upgrades')
+      assert.equal(
+        await page.locator('#work button, #work-menu, #work-list, #work-shop, #work-next').count(),
+        0,
+      )
+      assert.equal(await page.locator('.site-tag.build').count(), upgrades[i].length)
+      for (const [j, [, , price]] of upgrades[i].entries()) {
+        assert.match(
+          await page.locator('[data-site="pad-' + j + '"]').getAttribute('aria-label'),
+          new RegExp(price + ' coins$'),
+        )
       }
-      assert.equal(await page.locator('#work-items button').count(), upgrades[i].length)
-      await tap('#work-close')
+      await page.screenshot({ path: 'test-results/farm-' + (i + 1) + '.png' })
       await tap('#mode-button')
       await wait('mode-note', hints[i])
       await page.screenshot({ path: 'test-results/map-' + (i + 1) + '.png', animations: 'disabled' })

@@ -7,7 +7,7 @@
 - [x] Give carrots and potatoes separate gardens, buyers and counters. Share vegetable slots, accept partial deliveries and support paid bag and local farmhand platforms.
 - [x] Keep previously started timers running. Let the coop fill its nests, crops regrow, production jobs mature and the Golden Acres crew work while the player visits other zones.
 - [x] Mow grass by walking through it, feed sheep, pick up wool from the basket and sell it at the teal stall.
-- [ ] Replace the remaining task menus from Windmill Fields onwards with walkable interactions.
+- [x] Use walking for harvests, station input and pickup, sales and priced construction platforms in every zone. Keep all task shortcuts off the bottom of the screen.
 - [ ] Connect downstream recipes to goods from earlier zones. The first release carries both vegetables, wheat, egg cartons, grass and wool visually. Later recipes still use their own station stock.
 - [ ] Playtest travel times, upgrade prices, route discovery and the shift limit before changing the economy or adding ranked rewards.
 

@@ -1,10 +1,11 @@
+import { applyCut } from './work-sites.js'
 import { home } from './farmhand.js'
 import { joinEstate, padPrice, pads, legacyFrontier, unlocked, landCost, onLandPad } from './estate.js'
 // Browser-only test wallet. Its identifier, inventory and saves are never sent
 // to Solana. Reuse the game's order and production previews for local play.
 import { penVisit } from './coop.js'
 import { readStage, stageSize } from './chain.js'
-import { farms, jobsFor, orderFor, stageProgress, upgrades, crewReady, prime } from './chapter.js'
+import { farms, jobsFor, atJob, orderFor, stageProgress, upgrades, crewReady, prime } from './chapter.js'
 import { adventure } from './progression.js'
 import { largestOrder, price, potatoPrice, orderSize, queueDelay } from './market.js'
 import { plotAt, sale, saleRadius, gardenDelayMs, regrow, harvestDelay, throwDelay } from './rules.js'
@@ -143,6 +144,7 @@ function shift(s, t) {
   if (flags & 1 && stock[0] <= 246 && s.ready[0] <= t) {
     stock[0] += 9
     s.ready[0] = t + regrow.wheat
+    delete s.plotEnds
   }
   if (flags & 2 && stock[0] && stock[2] <= 252) {
     stock[0]--
@@ -175,10 +177,7 @@ function duration(i, s, { op, arg }) {
 function runJob(s, i, job, t) {
   const { slot, product, amount, op, arg } = job
   if (op === 7) return deliver(s, i, arg)
-  if (!slot) {
-    s.stock[product] += amount
-    s.ready[0] = t + (i === 7 ? regrow.apple : op === 6 ? regrow.carrot : regrow.wheat)
-  } else if (s.jobs[slot - 1]) {
+  if (s.jobs[slot - 1]) {
     s.stock[product] += amount
     s.jobs[slot - 1] = 0
     if (i === 4) s.extra += amount * 3
@@ -224,10 +223,14 @@ function production(s, i, { op, arg, at, x, z }) {
   const t = Math.floor(at / 1000)
   const u = s.upgrades
   const pen = i === 2 || i === 3
+  if (op === 8 || op === 10 || op === 11 || (!pen && op !== 0 && op !== 6 && op !== 9)) {
+    if (!atJob(i, s, { op, arg }, { x, z, at })) throw Error('Out of reach')
+  }
   if (pen) {
     if (op >= 14) tendPen(s, i, { op, arg, at, x, z })
     else penVisit(s, { op, arg, at, x, z }, i)
   }
+  if (op === 8 || op === 10 || op === 11) s.position = { x, z, at }
   if (op === 8) {
     const [, limit, cost] = upgrades[i][arg]
     if (u[arg] >= limit || s.coins < cost) throw Error('Upgrade unavailable')
@@ -242,6 +245,9 @@ function production(s, i, { op, arg, at, x, z }) {
     if (i === 8) s.flags |= 1 << arg
   } else if (i === 2 || i === 3) {
     if (op === 7) deliver(s, i, 0)
+  } else if (op === 0 || op === 6) {
+    applyCut(i, s, { op, arg, at, x, z })
+    s.position = { x, z, at }
   } else if (op === 9 && i === 8) shift(s, t)
   else if (op === 10 && i === 8 && u[arg]) s.flags ^= 1 << arg
   else if (op === 11 && i === 7 && u[arg] && u.includes(0)) {

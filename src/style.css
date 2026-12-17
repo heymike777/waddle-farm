@@ -1458,158 +1458,6 @@ button[data-item='blaze'] {
   font-size: min(4.05vw, 2.44dvh, 19px);
 }
 
-.producing:not(.practicing) #order,
-.practicing #work {
-  display: none;
-}
-#work:not([hidden]) {
-  right: max(3.6vw, env(safe-area-inset-right));
-  bottom: max(3.7vh, env(safe-area-inset-bottom));
-  font-size: clamp(12px, min(4.05vw, 2.4vh), 18px);
-  display: grid;
-  gap: 0.35em;
-  width: 14em;
-  pointer-events: auto;
-  color: #713913;
-}
-.practicing #work:not([hidden]) {
-  display: none;
-}
-#work button,
-#work-menu button {
-  padding: 0.47em 0.5em;
-  border-radius: 1.55em;
-  border: 0.15em solid #7d4117;
-  background: linear-gradient(#fffde4, #ffdf94);
-  color: #653516;
-  box-shadow:
-    inset 0 0.11em white,
-    0 0.18em #6a300e;
-}
-#work #work-next,
-#work-menu [aria-pressed='true'] {
-  color: white;
-  background: linear-gradient(#9fe640, #54ad14);
-  border-color: #397512;
-  box-shadow:
-    inset 0 0.13em #d9ff93,
-    0 0.17em #29580d;
-  text-shadow: 0 0.085em #337110;
-}
-#work #work-next {
-  padding: 0.69em 0.36em;
-  font-size: 1.045em;
-}
-#work button:disabled,
-#work-menu button:disabled {
-  filter: saturate(0.38);
-  cursor: default;
-}
-#work-stock {
-  font-size: 0.9em;
-  text-align: center;
-  background: #472416cf;
-  border-radius: 1em;
-  padding: 0.28em;
-  color: #fffbdf;
-}
-#work div:last-child,
-#work-menu div:not(#work-items) {
-  display: flex;
-  gap: 0.42em;
-}
-#work div button,
-#work-menu div button {
-  flex: 1;
-}
-#work-order {
-  font-size: 0.95em;
-}
-#work-menu {
-  font-size: clamp(14px, min(4.12vw, 2.45dvh), 19px);
-  pointer-events: auto;
-  width: min(94vw, 23.5em);
-  max-height: 93dvh;
-  overflow: auto;
-  border: 0.23em solid #763b13;
-  border-radius: 1.6em;
-  padding: 1.28em 0.92em 1.1em;
-  background: linear-gradient(#fffce1, #ffe6ac);
-  box-shadow:
-    inset 0 0.19em white,
-    0 0.36em #612e0d;
-  color: #6b3618;
-  text-align: center;
-}
-#work-menu,
-#work-menu * {
-  touch-action: pan-y;
-}
-#work-menu::backdrop {
-  background: #34180288;
-  backdrop-filter: blur(4px);
-}
-#work-menu #work-close {
-  position: absolute;
-  right: 0.62em;
-  top: 0.55em;
-  background: #fa5029;
-  color: white;
-  font-size: 1.15em;
-  padding: 0;
-  width: 1.7em;
-  height: 1.7em;
-  line-height: 1;
-}
-#work-title {
-  font-size: 1.29em;
-  margin: 0 1.1em;
-  line-height: 1.15;
-}
-#work-menu p {
-  font-size: 0.91em;
-  line-height: 1.3;
-}
-#work-bag {
-  color: #955419;
-}
-#work-items {
-  overflow: auto;
-  max-height: 51dvh;
-  padding: 0 0.14em 0.4em;
-}
-#work-items button {
-  margin-top: 0.39em;
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  width: 100%;
-  padding: 0.69em 0.69em;
-  text-align: left;
-  background: #fff9de;
-  border-color: #c2874a;
-  box-shadow: 0 0.13em #99521d;
-  border-radius: 1em;
-  font-size: 0.95em;
-}
-#work-items span {
-  color: #428016;
-  font-size: 0.92em;
-  white-space: nowrap;
-}
-#work-items button:disabled {
-  background: #f0d496;
-  color: #a77442;
-  box-shadow: none;
-}
-#work-items button:disabled span {
-  color: #955419;
-}
-@media (max-width: 350px) {
-  #work:not([hidden]) {
-    width: 13.6em;
-  }
-}
 /* My farm uses the map's sky, wood trim and HUD coins. */
 #account:not(.managing) :is(#farm-view, #farm-address, #farm-balance, #connect svg),
 #account.managing :is(#sign-detail, #wallets, #hire-shortfall):empty,
@@ -1925,13 +1773,17 @@ button[data-item='blaze'] {
   }
 }
 
-/* Walkable pens show orders over the queue and keep only the upgrades shortcut. */
 .order-egg,
-.pen #work :is(#work-order, #work-list, #work-next),
-.pen #work-menu > div:not(#work-items),
-.pen:not(.practicing) #order svg,
-.practicing :is(#trough-label, #basket-label) {
+.producing:not(.practicing) #order svg,
+.practicing :is(#work, #trough-label, #basket-label) {
   display: none;
+}
+.producing:not(.practicing) #order {
+  padding-left: 1em;
+  white-space: pre;
+}
+.producing:not(.pen):not(.practicing) #order b {
+  font-size: clamp(15px, min(4.4vw, 2.7vh), 27px);
 }
 .pen:not(.practicing) #order {
   display: flex;
@@ -1952,26 +1804,21 @@ button[data-item='blaze'] {
   background: radial-gradient(ellipse at 34% 30%, #fff, #fff2cc 46%, #efb779);
   rotate: 14deg;
 }
-.pen #work:not([hidden]) {
-  width: auto;
-  justify-items: end;
-  gap: 0.6em;
-  pointer-events: none;
-}
-.pen #work-shop {
-  pointer-events: auto;
-  padding-inline: 1em;
-}
-.pen:not(.practicing) #toast {
+.producing:not(.practicing) #toast {
   top: max(20vh, calc(env(safe-area-inset-top) + 10em));
 }
-.pen #work-stock {
+#work-stock {
+  font-size: clamp(11px, min(3.35vw, 1.96vh), 18px);
+  width: max-content;
+  max-width: 76vw;
+  text-align: center;
+  text-wrap: balance;
   position: fixed;
   top: max(calc(env(safe-area-inset-top) + 6em), 12.5vh);
   left: 50%;
   transform: translateX(-50%);
 }
-.pen #work-stock,
+#work-stock,
 :is(#trough-label, #basket-label) {
   padding: 0.38em 0.85em;
   border-radius: 2em;
@@ -2057,36 +1904,81 @@ body > #bag-count.full:not([hidden]) {
   border-color: #ffce32;
 }
 
-#work-items .pen-hire {
-  display: grid;
-  grid-template-columns: auto 1fr auto;
-  gap: 0.55em;
-  padding: 0.65em 0.55em;
-  background: linear-gradient(#fffef2, #fff1bc);
+#work {
+  inset: 0;
+  overflow: hidden;
 }
-.pen-hire i {
-  font-style: normal;
-  font-size: 1.55em;
-  background: #ffe193;
-  padding: 0.2em;
-  border-radius: 50%;
+#work-stock {
+  white-space: normal;
 }
-.pen-hire small {
+.site-tag {
+  position: absolute;
+  left: 0;
+  top: 0;
+  white-space: pre;
+  text-align: center;
+  font-size: clamp(10px, min(3vw, 1.75vh), 16px);
+  line-height: 1.13;
+  color: #65300e;
+  background: linear-gradient(#fffef3, #ffe196);
+  border: 0.17em solid #863d10;
+  border-radius: 1.35em;
+  box-shadow:
+    inset 0 0.11em white,
+    0 0.16em #682b0fa6;
+  padding: 0.34em 0.55em;
+}
+.site-tag.build {
+  border-radius: 1em;
+  padding: 0.35em 0.53em 0.23em;
+}
+.site-tag.build strong {
   display: block;
-  font-size: 0.79em;
-  line-height: 1.2;
-  margin-top: 0.16em;
-  color: #88542f;
+  font-weight: 900;
+  font-size: 0.95em;
 }
-#work-items .pen-hire.hired {
-  background: #e6f4bd;
-  color: #447722;
-  border-color: #86ac41;
+.site-tag.build span {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.32em;
+  font-size: 1.08em;
 }
-#work-items .pen-hire.hired span {
-  color: #427411;
+.site-tag.build:not(.owned) span:after {
+  content: '';
+  width: 0.78em;
+  height: 0.78em;
+  border-radius: 100%;
+  background: #ffbe00;
+  box-shadow:
+    inset 0 0.11em #ffd836,
+    0 0.09em #af5500;
+  border: 0.11em solid #db8304;
 }
-
+.site-tag.build.ready {
+  background:
+    linear-gradient(to right, #a9ec55 var(--paid, 0%), transparent var(--paid, 0%)),
+    linear-gradient(#fffef3, #ffe196);
+}
+.site-tag.station {
+  background: #663612eb;
+  color: #fff4ce;
+  border-color: #ffe8a6;
+  box-shadow: 0 0.16em #622d0a6b;
+}
+.site-tag.station.running {
+  background: #176f87;
+}
+.site-tag.station.done {
+  background: #397518;
+}
+.site-tag.buyer {
+  border-color: white;
+  background: #fffdf4;
+  font-size: clamp(13px, 3.8vmin, 22px);
+}
+.site-tag.owned {
+  font-size: clamp(9px, 2.65vmin, 14px);
+}
 body > #land-pad:not([hidden]) {
   pointer-events: auto;
   cursor: pointer;
@@ -2126,6 +2018,10 @@ body > #land-pad:not([hidden]) {
   left: max(0.6em, env(safe-area-inset-left)) !important;
   top: 50% !important;
   transform: translateY(-50%) !important;
+}
+.producing #land-pad.edge {
+  scale: 0.78;
+  transform-origin: left top;
 }
 #land-pad::after {
   content: '';

@@ -2,7 +2,7 @@ import { plotAt } from './src/rules.js'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { chapterSize, decodeFarm, readStage } from './src/chain.js'
-import { jobsFor, orderFor, stageProgress, crewReady, stops } from './src/chapter.js'
+import { jobsFor, orderFor, stageProgress, crewReady, jobPoint } from './src/chapter.js'
 import { penAt, penVisit, basket, feeder, nests, eggsDue, contact } from './src/coop.js'
 import { market } from './src/market.js'
 
@@ -56,8 +56,8 @@ test('every rotating order has a reachable first task and a valid destination', 
       for (let k = 0; k < (i === 9 ? 4 : 1); k++) {
         const { list, next } = jobsFor(i, s, 10, k)
         assert.ok(!next.disabled && !next.inputs.length)
-        for (const job of list) assert.ok(stops[job.loc])
-        assert.equal(list.at(-1).loc, 4 + k)
+        for (const job of list) assert.ok(jobPoint(i, s, job, 10))
+        assert.equal(list.at(-1).arg, k)
         assert.equal(list.at(-1).disabled, true)
       }
     }

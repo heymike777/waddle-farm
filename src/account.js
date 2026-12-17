@@ -268,7 +268,10 @@ export async function connectFarm() {
       const hire = $('farmhand')
       const price = 32
       const coins = roster.coins
-      lock('My farm', active < 2 ? '' : 'Visit Upgrades on ' + farms[active] + ' to spend your coins.')
+      lock(
+        'My farm',
+        active < 2 ? '' : 'Stand on a marked platform in ' + farms[active] + ' to spend farm coins.',
+      )
       dialog.classList.add('managing')
       if ($('farm-view').dataset.zone !== String(active)) {
         $('farm-view').dataset.zone = active

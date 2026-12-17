@@ -15,17 +15,39 @@ const APPLE: usize = 10;
 const HONEY: usize = 11;
 const PRICES: [u32; 12] = [2, 4, 8, 9, 10, 12, 24, 36, 40, 74, 6, 14];
 const RECIPES: [[u8; 3]; 4] = [[2, 0, 0], [2, 1, 0], [1, 1, 1], [3, 2, 2]];
-const LOCATIONS: [(i16, i16); 8] = [
-    (-2100, -5300),
-    (-2100, -900),
-    (950, -2800),
-    (-1950, 2150),
-    super::SALE,
-    (-1600, 3450),
-    (1000, 700),
-    (-2150, -2400),
-];
-
+fn build_site(zone: u8, k: usize) -> Option<(i16, i16)> {
+    let sites: &[(i16, i16)] = match zone {
+        2 => &[(-4560, 2100), (-4560, -2000), (1550, -2800), (1570, 1020)],
+        3 => &[
+            (-4560, 2100),
+            (-4560, -2000),
+            (-3130, 4600),
+            (1550, -2800),
+            (1570, 1020),
+        ],
+        4 => &[(1550, -2020)],
+        5 => &[(1800, -1050), (-2850, 1800)],
+        6 => &[(-2460, 4600)],
+        7 => &[
+            (-3350, -2350),
+            (-1420, -2350),
+            (1180, -2350),
+            (-3350, 1400),
+            (-1420, 1400),
+            (1180, 1250),
+        ],
+        8 => &[
+            (-4650, -2080),
+            (-4650, 2060),
+            (1700, -1750),
+            (-1520, 4520),
+            (1600, 1180),
+        ],
+        9 => &[(-240, 5080), (-4360, 3540), (3750, 220), (-4570, -1980)],
+        _ => return None,
+    };
+    sites.get(k).copied()
+}
 // Slot zero is the field cooldown. The other slots hold parallel production jobs.
 #[derive(BorshDeserialize, BorshSerialize, Default, Clone, Debug, PartialEq)]
 pub struct Stage {
@@ -298,6 +320,7 @@ impl Stage {
         if farmer && self.stock[GRAIN] <= 246 && t >= self.ready[0] {
             self.add(GRAIN, 9)?;
             self.ready[0] = t + FIELD_SECONDS;
+            self.save_clocks(8, [0; 10]);
         }
         if rancher && self.stock[GRAIN] > 0 && self.stock[EGG] <= 252 {
             self.take(GRAIN, 1)?;
@@ -532,63 +555,131 @@ impl Stage {
                 && a.at <= now + 2000
                 && a.at >= self.last,
         )?;
-        if matches!(i, 2 | 3) {
-            if a.kind != 8 && a.kind < 14 {
-                check(near(
-                    a.position,
-                    self.position,
-                    (a.at - self.last).min(20000) * 625 / 100 + 30,
-                ))?;
+        let hand = matches!(a.kind, 14..=17);
+        if !hand && a.kind != 9 {
+            check(near(
+                a.position,
+                self.position,
+                (a.at - self.last).min(20000) * 625 / 100 + 30,
+            ))?;
+            if matches!(a.kind, 8 | 10 | 11) {
+                let point = build_site(i, k).ok_or(INVALID)?;
+                check(near(a.position, point, 620))?;
             }
-            self.pen(i, &a, k, t)?;
-            if a.kind != 8 && a.kind < 14 {
-                self.position = a.position;
-                self.last = a.at;
-            }
-            self.update_stars(i);
-            return Ok(());
         }
-        let loc = match a.kind {
-            0 | 6 => 0,
-            1 => 1,
-            2 | 3 => 2,
-            4 | 5 => 3,
-            7 if k < 4 => 4 + k,
-            8..=11 => 8,
-            _ => return Err(INVALID),
-        };
-        if loc < 8 {
-            check(
-                near(a.position, LOCATIONS[loc], 975)
-                    && near(
-                        a.position,
-                        self.position,
-                        (a.at - self.last).min(20000) * 625 / 100 + 30,
-                    ),
-            )?;
+        if matches!(i, 2 | 3) {
+            self.pen(i, &a, k, t)?;
+        }
+        if !hand && a.kind != 9 {
             self.position = a.position;
             self.last = a.at;
         }
+        if matches!(i, 2 | 3) {
+            self.update_stars(i);
+            return Ok(());
+        }
+        let point = match a.kind {
+            0 | 6 | 8..=11 => None,
+            1 => Some((-2100, -900)),
+            2 if i == 4
+                && self.upgrades[0] > 0
+                && near(a.position, build_site(4, 0).ok_or(INVALID)?, 760) =>
+            {
+                None
+            }
+            2 => Some((1000, -4230)),
+            3 => Some((950, -2520)),
+            4 if i == 9 => Some((-430, 2080)),
+            4 => Some((-1950, 2150)),
+            5 if i == 9 => Some((-2950, 1750)),
+            5 => Some((-1950, 3640)),
+            7 if k < 4 => Some([super::SALE, (-1600, 3450), (1000, 700), (-2150, -2400)][k]),
+            _ => return Err(INVALID),
+        };
+        if let Some(q) = point {
+            check(near(a.position, q, if a.kind == 7 { 930 } else { 760 }))?;
+        }
         self.act(i, a.kind, k, t)
     }
-    pub fn act(&mut self, i: u8, op: u8, k: usize, t: u32) -> ProgramResult {
+    // Keep the 88-byte account. Two 4-bit deadlines per byte, relative to
+    // ready[0] in two-second ticks. Zeroed legacy data is a shared deadline.
+    // Outside Festival the four stall counts and two unused products are free.
+    // Festival uses the idle hen timer and six unused products instead.
+    fn crop_clocks(&self, i: u8) -> [u8; 10] {
+        let mut clocks = [0; 10];
+        if i == 9 {
+            clocks[..4].copy_from_slice(&self.ready[1].to_le_bytes());
+            for (j, id) in [EGG, WOOL, 7, 8, CAKE, APPLE].into_iter().enumerate() {
+                clocks[4 + j] = self.stock[id];
+            }
+        } else {
+            for j in 0..4 {
+                clocks[j * 2..j * 2 + 2].copy_from_slice(&self.stalls[j].to_le_bytes());
+            }
+            clocks[8] = self.stock[WOOL];
+            clocks[9] = self.stock[if i == 5 { 7 } else { ROOT }];
+        }
+        clocks
+    }
+    fn save_clocks(&mut self, i: u8, clocks: [u8; 10]) {
+        if i == 9 {
+            self.ready[1] = u32::from_le_bytes([clocks[0], clocks[1], clocks[2], clocks[3]]);
+            for (j, id) in [EGG, WOOL, 7, 8, CAKE, APPLE].into_iter().enumerate() {
+                self.stock[id] = clocks[4 + j];
+            }
+        } else {
+            for j in 0..4 {
+                self.stalls[j] = u16::from_le_bytes([clocks[j * 2], clocks[j * 2 + 1]]);
+            }
+            self.stock[WOOL] = clocks[8];
+            self.stock[if i == 5 { 7 } else { ROOT }] = clocks[9];
+        }
+    }
+    fn harvest(&mut self, i: u8, op: u8, t: u32) -> ProgramResult {
+        let end = t.checked_add(if i == 7 { 30 } else { 26 }).ok_or(INVALID)? & !1;
+        let old = self.crop_clocks(i);
+        let mut next = [255; 10];
+        let mut picked = false;
+        for (j, &p) in super::PLOTS.iter().enumerate() {
+            let shift = 4 * (j % 2);
+            let d = (old[j / 2] >> shift) & 15;
+            let expiry = self.ready[0].saturating_sub(2 * u32::from(d));
+            let offset = if d != 15 && expiry > t {
+                ((end.saturating_sub(expiry) / 2).min(14)) as u8
+            } else {
+                let item = if i == 7 {
+                    if j % 2 != 0 || (j / 4) % 2 != 0 {
+                        continue;
+                    }
+                    APPLE
+                } else if matches!(i, 5 | 9) && j % 4 >= 2 {
+                    ROOT
+                } else {
+                    GRAIN
+                };
+                if self.stock[item] == 255
+                    || !near(self.position, p, if i == 7 { 1050 } else { 880 })
+                {
+                    continue;
+                }
+                picked |= (op == 6) == (item == ROOT);
+                let bonus = item == APPLE && self.site & 37 & (1 << (j / 4 + j % 4 / 2)) != 0;
+                self.stock[item] = self.stock[item].saturating_add(1 + u8::from(bonus));
+                0
+            };
+            next[j / 2] = (next[j / 2] & !(15 << shift)) | (offset << shift);
+        }
+        check(picked)?;
+        self.ready[0] = end;
+        self.save_clocks(i, next);
+        Ok(())
+    }
+    fn act(&mut self, i: u8, op: u8, k: usize, t: u32) -> ProgramResult {
         check((4..10).contains(&i) && k < 6)?;
         check(k == 0 || matches!(op, 4 | 7 | 8 | 10 | 11))?;
         let u = self.upgrades;
         match op {
-            0 | 6 => {
-                check(t >= self.ready[0])?;
-                let (item, n) = if op == 6 {
-                    check(matches!(i, 5 | 9))?;
-                    (ROOT, 4)
-                } else if i == 7 {
-                    (APPLE, 3 + (self.site & 0b100101).count_ones() as u8)
-                } else {
-                    (GRAIN, 9)
-                };
-                self.add(item, n)?;
-                self.ready[0] = t + if item == APPLE { 30 } else { FIELD_SECONDS };
-            }
+            0 | 6 => self.harvest(i, op, t)?,
             1..=5 => self.produce(i, op, k, t)?,
             7 => self.ship(i, k)?,
             8 => self.buy(i, k)?,
@@ -633,7 +724,18 @@ mod tests {
         assert_eq!(s.stock[GRAIN], 90);
     }
     fn act(s: &mut Stage, i: u8, op: u8, k: usize) {
-        let t = s.ready.iter().max().unwrap() + 10;
+        let t = s
+            .ready
+            .iter()
+            .enumerate()
+            .filter(|(j, _)| i != 9 || *j != 1)
+            .map(|(_, v)| v)
+            .max()
+            .unwrap()
+            + 10;
+        if op == 0 || op == 6 {
+            s.position = super::super::PLOTS[if op == 6 { 3 } else { 0 }];
+        }
         s.act(i, op, k, t).unwrap();
     }
     fn supply(s: &mut Stage, i: u8, item: usize, n: u8) {
@@ -737,12 +839,88 @@ mod tests {
         }
     }
     #[test]
-    fn production_fields_respect_harvest_timers() {
-        for (i, op, delay) in [(4, 0, 25), (5, 6, 25), (7, 0, 30), (8, 0, 25), (9, 6, 25)] {
+    fn production_upgrades_require_their_own_platform_and_funds() {
+        for (zone, count) in [
+            (2, 4),
+            (3, 5),
+            (4, 1),
+            (5, 2),
+            (6, 1),
+            (7, 6),
+            (8, 5),
+            (9, 4),
+        ] {
+            for j in 0..count {
+                let mut s = Stage::default();
+                let p = build_site(zone, j).unwrap();
+                assert!(pen_visit(&mut s, zone, 8, j as u8, p, 5).is_err());
+                s.coins = 100;
+                assert!(pen_visit(&mut s, zone, 8, j as u8, (0, 810), 5).is_err());
+                pen_visit(&mut s, zone, 8, j as u8, p, 5).unwrap();
+                assert_eq!(s.upgrades[j], 1);
+                assert!(s.coins < 100);
+                assert_eq!(s.position, p);
+            }
+        }
+    }
+    #[test]
+    fn independent_production_crops_preserve_stalls_and_queued_jobs() {
+        for zone in 4..10 {
             let mut s = Stage::default();
-            s.act(i, op, 0, 10).unwrap();
-            assert!(s.act(i, op, 0, 9 + delay).is_err());
-            s.act(i, op, 0, 10 + delay).unwrap();
+            let plots = super::super::PLOTS;
+            let second = if zone == 7 { 16 } else { 19 };
+            let mixed = matches!(zone, 5 | 9);
+            let op = if mixed { 6 } else { 0 };
+            s.jobs[3] = 0x61;
+            s.ready[4] = 120;
+            if zone == 9 {
+                s.stalls = [12, 78, 9, 65];
+            }
+            assert!(pen_visit(&mut s, zone, 0, 0, (0, 0), 10).is_err());
+            if mixed {
+                assert!(pen_visit(&mut s, zone, 6, 0, plots[0], 10).is_err());
+            }
+            pen_visit(&mut s, zone, 0, 0, plots[0], 10).unwrap();
+            assert!(pen_visit(&mut s, zone, 0, 0, plots[0], 11).is_err());
+            pen_visit(&mut s, zone, op, 0, plots[second], 20).unwrap();
+            let mut restored = Stage::try_from_slice(&borsh::to_vec(&s).unwrap()).unwrap();
+            assert!(pen_visit(&mut restored, zone, op, 0, plots[second], 40).is_err());
+            pen_visit(&mut restored, zone, 0, 0, plots[0], 40).unwrap();
+            assert_eq!(restored.jobs[3], 0x61);
+            assert_eq!(restored.ready[4], 120);
+            if zone == 9 {
+                assert_eq!(restored.stalls, [12, 78, 9, 65]);
+            }
+        }
+    }
+    #[test]
+    fn walking_to_mill_processes_and_sells_an_upgraded_batch() {
+        let mut s = Stage {
+            coins: 60,
+            ..Stage::default()
+        };
+        pen_visit(&mut s, 4, 0, 0, super::super::PLOTS[0], 10).unwrap();
+        pen_visit(&mut s, 4, 0, 0, super::super::PLOTS[19], 12).unwrap();
+        assert_eq!(s.stock[GRAIN], 6);
+        let pad = build_site(4, 0).unwrap();
+        assert!(pen_visit(&mut s, 4, 2, 0, pad, 14).is_err());
+        pen_visit(&mut s, 4, 8, 0, pad, 14).unwrap();
+        pen_visit(&mut s, 4, 2, 0, pad, 15).unwrap();
+        assert_eq!(s.stock[GRAIN], 0);
+        assert!(pen_visit(&mut s, 4, 2, 0, (1000, -4230), 19).is_err());
+        pen_visit(&mut s, 4, 2, 0, (1000, -4230), 20).unwrap();
+        assert!(pen_visit(&mut s, 4, 7, 0, pad, 22).is_err());
+        pen_visit(&mut s, 4, 7, 0, super::super::SALE, 22).unwrap();
+        assert_eq!((s.coins, s.units, s.sales), (20, 2, 1));
+    }
+    #[test]
+    fn production_fields_respect_harvest_timers() {
+        for (i, op, delay) in [(4, 0, 26), (5, 6, 26), (7, 0, 30), (8, 0, 26), (9, 6, 26)] {
+            let mut s = Stage::default();
+            let point = super::super::PLOTS[if op == 6 { 3 } else { 0 }];
+            pen_visit(&mut s, i, op, 0, point, 10).unwrap();
+            assert!(pen_visit(&mut s, i, op, 0, point, 9 + delay).is_err());
+            pen_visit(&mut s, i, op, 0, point, 10 + delay).unwrap();
         }
     }
     #[test]
@@ -755,10 +933,34 @@ mod tests {
             s.stock[..4].copy_from_slice(&[11, 2, 4, 5]);
             let player = s.stock[..4].to_vec();
             assert!(pen_visit(&mut s, zone, 14, 0, FIELD, 2).is_err());
-            assert!(pen_visit(&mut s, zone, 8, zone, FIELD, 2).is_err());
+            assert!(pen_visit(
+                &mut s,
+                zone,
+                8,
+                zone,
+                build_site(zone, zone as usize).unwrap(),
+                2
+            )
+            .is_err());
             s.coins = 80;
-            pen_visit(&mut s, zone, 8, zone, FIELD, 2).unwrap();
-            assert!(pen_visit(&mut s, zone, 8, zone, FIELD, 3).is_err());
+            pen_visit(
+                &mut s,
+                zone,
+                8,
+                zone,
+                build_site(zone, zone as usize).unwrap(),
+                2,
+            )
+            .unwrap();
+            assert!(pen_visit(
+                &mut s,
+                zone,
+                8,
+                zone,
+                build_site(zone, zone as usize).unwrap(),
+                3
+            )
+            .is_err());
             assert!(pen_visit(&mut s, zone, 14, 0, FIELD, 3).is_err());
             assert!(pen_visit(&mut s, zone, 14, 0, FEED, 4).is_err());
             pen_visit(&mut s, zone, 14, 0, FIELD, 4).unwrap();
@@ -769,7 +971,15 @@ mod tests {
             assert_eq!(s.stalls[0], u16::from(food));
             assert!(pen_visit(&mut s, zone, 15, 0, FEED, 8).is_err());
             assert!(pen_visit(&mut s, zone, 16, 0, FIRST, 13).is_err());
-            pen_visit(&mut s, zone, 8, zone + 1, FIELD, 13).unwrap();
+            pen_visit(
+                &mut s,
+                zone,
+                8,
+                zone + 1,
+                build_site(zone, zone as usize + 1).unwrap(),
+                13,
+            )
+            .unwrap();
             assert_eq!(s.coins, 0);
             if zone == 2 {
                 pen_visit(&mut s, zone, 16, 0, FIRST, 15).unwrap();
@@ -785,7 +995,10 @@ mod tests {
             assert_eq!(restored.units, u32::from(zone));
             assert_eq!(restored.sales, 1);
             assert_eq!(&restored.stock[..4], player.as_slice());
-            assert_eq!((restored.position, restored.last), ((0, 0), 0));
+            assert_eq!(
+                (restored.position, restored.last),
+                (build_site(zone, zone as usize + 1).unwrap(), 13000)
+            );
             assert!(pen_visit(&mut restored, zone, 17, 0, super::super::SALE, 22).is_err());
         }
     }
@@ -798,7 +1011,7 @@ mod tests {
         };
         s.stalls[1] = 9;
         s.stock[EGG] = 1;
-        visit(&mut s, 8, 3, FIELD, 1).unwrap();
+        visit(&mut s, 8, 3, build_site(2, 3).unwrap(), 1).unwrap();
         visit(&mut s, 7, 0, super::super::SALE, 3).unwrap();
         visit(&mut s, 16, 6, BASKET_POINT, 5).unwrap();
         assert_eq!((s.jobs[2], s.stalls[1]), (6, 3));
@@ -840,9 +1053,9 @@ mod tests {
             pen_visit(&mut s, 3, 13, 0, BASKET_POINT, t + 24).unwrap();
             pen_visit(&mut s, 3, 7, 0, super::super::SALE, t + 25).unwrap();
             if s.upgrades[0] < 5 && s.coins >= 24 {
-                pen_visit(&mut s, 3, 8, 0, FEED, t + 26).unwrap();
+                pen_visit(&mut s, 3, 8, 0, build_site(3, 0).unwrap(), t + 27).unwrap();
             } else if s.upgrades[1] < 2 && s.coins >= 40 {
-                pen_visit(&mut s, 3, 8, 1, FEED, t + 26).unwrap();
+                pen_visit(&mut s, 3, 8, 1, build_site(3, 1).unwrap(), t + 27).unwrap();
             }
             if s.stars == 7 {
                 break;
@@ -946,7 +1159,7 @@ mod tests {
             }
             visit(&mut s, 7, 0, super::super::SALE, t + 25).unwrap();
             if s.coins >= 24 && s.upgrades[0] < 3 {
-                visit(&mut s, 8, 0, super::super::SALE, t + 26).unwrap();
+                visit(&mut s, 8, 0, build_site(2, 0).unwrap(), t + 27).unwrap();
             }
             if s.stars == 7 {
                 break;
