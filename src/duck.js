@@ -93,7 +93,7 @@ function bill(head) {
   shell(0xff6551, 0.12, 0.038, 0.06, -0.214, 0.704, 0.017)
   gloss(shell(orange, 0.258, 0.054, 0.157, -0.085, 0.642, 0.012, 0.08))
 }
-function backpack(body) {
+export function backpack(body) {
   const pack = group(body, 0, 1.029, -0.587)
   pack.scale.x = 1.102
   box(pack, 0x743410, 0, -0.034, 0, 1.18, 0.619, 0.572)

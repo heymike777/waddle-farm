@@ -2,22 +2,28 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { Group, Vector3 } from 'three'
 import { duck } from './src/duck.js'
+import { bonk } from './src/bonk.js'
 import { carrotStack } from './src/cargo.js'
 
-test('the supporting foot stays planted as weight shifts left and right', () => {
-  const hero = duck(new Group())
-  const pos = new Vector3()
-  for (let i = 0; i < 120; i++) {
-    const phase = (i * Math.PI) / 60
-    hero.animate(phase / 14.6, phase, 1, 0, Math.sin(phase))
-    const stance = Math.cos(phase) > 0 ? 0 : 1
-    const ankle = hero.feet[stance].foot.getWorldPosition(pos).y
-    assert.ok(Math.abs(ankle - 0.103) < 1e-6)
-    const raised = hero.feet[1 - stance].foot.getWorldPosition(pos).y
-    assert.ok(raised >= ankle - 1e-6)
-    if (i % 60 === 0) assert.ok(raised > ankle + 0.24)
-  }
-})
+for (const [name, make, height] of [
+  ['Duckling', duck, 0.103],
+  ['BONK Dog', bonk, 0.15],
+]) {
+  test(name + ' keeps the supporting foot planted as weight shifts', () => {
+    const hero = make(new Group())
+    const pos = new Vector3()
+    for (let i = 0; i < 120; i++) {
+      const phase = (i * Math.PI) / 60
+      hero.animate(phase / 14.6, phase, 1, 0, Math.sin(phase))
+      const stance = Math.cos(phase) > 0 ? 0 : 1
+      const ankle = hero.feet[stance].foot.getWorldPosition(pos).y
+      assert.ok(Math.abs(ankle - height) < 1e-6)
+      const raised = hero.feet[1 - stance].foot.getWorldPosition(pos).y
+      assert.ok(raised >= ankle - 1e-6)
+      if (i % 60 === 0) assert.ok(raised > ankle + 0.24)
+    }
+  })
+}
 
 for (const fps of [20, 30, 60, 120]) {
   test('the load bends, overshoots, and settles at ' + fps + ' fps', () => {

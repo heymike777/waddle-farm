@@ -4,7 +4,7 @@ import * as T from 'three'
 import { group, ball, cyl, ring, bake, PI } from './toys.js'
 import { softLight } from './light.js'
 import { farm, bed, counter, sale, shore } from './farm.js'
-import { duck } from './duck.js'
+import { characters } from './characters.js'
 import { carrotStack } from './cargo.js'
 import { bunny, carrot, customers } from './animals.js'
 import { market, customerSpot as rabbit, largestOrder, price } from './market.js'
@@ -51,16 +51,19 @@ function resize() {
   Object.assign(camera, { left: -viewW / 2, right: viewW / 2, top: viewH / 2, bottom: -viewH / 2 })
   camera.updateProjectionMatrix()
 }
-window.addEventListener('resize', resize)
 resize()
 const world = new T.Group(),
   actors = new T.Group()
 const { time, plots } = farm(scene, world)
-const hero = duck(actors),
-  player = hero.base.position
-player.set(0, 0, 0.81)
-hero.root.rotation.y = 0.56
-hero.base.scale.setScalar(0.998)
+const roster = characters(scene, renderer, stopMovement)
+window.addEventListener('resize', () => {
+  resize()
+  if (roster.paused) {
+    updateCamera(0)
+    render(scene)
+  }
+})
+const player = new T.Vector3(0, 0, 0.81)
 const line = market(customers.length)
 const rabbits = line.customers.map(({ id }) => bunny(actors, id))
 const focus = new T.Vector3(0.22, 0, -1.49)
@@ -242,18 +245,19 @@ const keyMap = {
   ArrowRight: [1, 0],
 }
 window.onkeydown = (e) => {
-  if (!keyMap[e.code]) return
+  if (roster.paused || !keyMap[e.code]) return
   e.preventDefault()
   target = null
   keys.add(e.code)
   if (!e.repeat) unlock()
 }
 window.onkeyup = (e) => keys.delete(e.code)
-window.onblur = () => {
+function stopMovement() {
   keys.clear()
   target = null
   inputEnd()
 }
+window.onblur = stopMovement
 canvas.oncontextmenu = (e) => e.preventDefault()
 let clock = 0,
   phase = 0,
@@ -295,6 +299,7 @@ function localXZ(obj) {
   return [x * c - z * s, x * s + z * c]
 }
 function walk(dt) {
+  const hero = roster.current
   direction.copy(axis)
   if (target) direction.set(target.x - player.x, target.y - player.z).multiplyScalar(5)
   for (const key of keys) {
@@ -360,6 +365,7 @@ function walk(dt) {
   turn += (steering - turn) * (1 - Math.exp(-dt * 13))
   const previousStep = Math.floor(phase / PI + 0.5)
   phase += speed * 14.6 * dt
+  hero.base.position.copy(player)
   hero.root.rotation.y = face
   const rewardJump = Math.sin(PI * squash((clock - line.completedAt) * 2.65))
   hero.animate(clock, phase, speed, rewardJump * 0.3, turn)
@@ -394,7 +400,7 @@ const pos = new T.Vector3()
 function stack(dt) {
   const links = updateStack(
     dt,
-    hero.rack.getWorldPosition(pos),
+    roster.current.rack.getWorldPosition(pos),
     travel.x,
     travel.y,
     phase,
@@ -533,6 +539,10 @@ function adjustQuality(dt) {
 function frame(now) {
   const dt = Math.max(0.001, Math.min((now - previous) / 1000, 0.066))
   previous = now
+  if (roster.paused) {
+    requestAnimationFrame(frame)
+    return
+  }
   clock += dt
   time.value = clock
   adjustQuality(dt)
@@ -542,6 +552,7 @@ function frame(now) {
   trade()
   effects(dt)
   updateCustomers()
+  roster.current.sync()
   sync()
   updateCamera(dt)
   render(scene)
