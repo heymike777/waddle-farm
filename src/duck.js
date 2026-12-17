@@ -1,10 +1,10 @@
+import { accessory, dress } from './accessories.js'
 import * as T from 'three'
-import { group, ball, box, cyl, ring, shade, lathe, line, part, TAU } from './toys.js'
+import { group, ball, box, cyl, ring, shade, lathe, line, part } from './toys.js'
 
 const sides = [-1, 1]
 const yellow = 0xffce14,
   orange = 0xff8200,
-  red = 0xe91e2d,
   denim = 0x366ca1
 const gloss = (o) => {
   o.finish = 'gloss'
@@ -14,66 +14,6 @@ const cloth = (o) => {
   o.finish = 'denim'
   return o
 }
-function hat(parent) {
-  const g = group(parent, 0, 0.316, -0.089)
-  g.rotation.set(-0.12, -0.412, 0.135)
-  g.scale.set(1.058, 1.134, 1.058)
-  const straw = lathe(g, 0xffbc53, 0, 0, 0, [
-    [0, -0.071],
-    [0.48, -0.061],
-    [0.65, -0.04],
-    [0.752, -0.019],
-    [0.767, 0.008],
-    [0.745, 0.039],
-    [0.633, 0.068],
-    [0.543, 0.083],
-    [0.509, 0.199],
-    [0.47, 0.286],
-    [0.403, 0.352],
-    [0.31, 0.397],
-    [0.18, 0.426],
-    [0, 0.439],
-  ])
-  straw.finish = 'straw'
-  ring(g, 0xffcb69, 0, 0.005, 0, 0.747, 0.031)
-  // Binding on the brim, and an actual raised ribbon with folded ends.
-  for (let i = 0; i < 64; i++) {
-    const a = (TAU * i) / 64
-    const thread = ball(g, 0xffda83, 0.753 * Math.sin(a), 0.008, 0.753 * Math.cos(a), 0.012, 0.063, 0.055)
-    thread.rotation.set(0, a, -0.24, 'YXZ')
-  }
-  lathe(g, red, 0, 0, 0, [
-    [0.519, 0.071],
-    [0.546, 0.077],
-    [0.538, 0.118],
-    [0.504, 0.216],
-    [0.49, 0.227],
-    [0.47, 0.227],
-  ])
-  ring(g, 0xf43837, 0, 0.216, 0, 0.493, 0.012)
-  const ribbon = group(g, -0.435, 0.154, 0.318)
-  ribbon.rotation.y = -0.814
-  ribbon.scale.setScalar(1.19)
-  for (const s of sides) {
-    const loop = group(ribbon, 0.045 * s, 0, 0.04)
-    loop.rotation.z = s * 0.29
-    const fold = lathe(loop, red, 0, 0, 0, [
-      [0, 0],
-      [0.056, 0.004],
-      [0.119, 0.155],
-      [0.118, 0.18],
-      [0.095, 0.185],
-      [0.045, 0.055],
-      [0, 0.05],
-    ])
-    fold.rotation.z = (-s * Math.PI) / 2
-    fold.scale.z = 0.53
-    box(ribbon, 0xc71b2b, s * 0.16, -0.134, 0.05, 0.135, 0.257, 0.056, 0.025).rotation.z = s * 0.69
-  }
-  box(ribbon, 0xff2c2d, 0, 0, 0.09, 0.133, 0.16, 0.111, 0.048)
-  return g
-}
-
 // Curve each surface across the bill so its corners meet in a smile.
 function bill(head) {
   function shell(color, w, h, d, y, z, bend, peak = 0) {
@@ -93,22 +33,10 @@ function bill(head) {
   shell(0xff6551, 0.12, 0.038, 0.06, -0.214, 0.704, 0.017)
   gloss(shell(orange, 0.258, 0.054, 0.157, -0.085, 0.642, 0.012, 0.08))
 }
-export function woodenCrate(parent) {
-  const pack = group(parent)
-  box(pack, 0x743410, 0, -0.034, 0, 1.18, 0.619, 0.572)
-  for (const s of sides) {
-    for (let n = -1; n <= 1; n++) {
-      box(pack, 0xc16c29, 0, n * 0.202, s * 0.27, 1.213, 0.199, 0.073, 0.018).finish = 'wood'
-      box(pack, 0xdc863a, s * 0.604, n * 0.202, 0, 0.066, 0.199, 0.553, 0.012).finish = 'wood'
-      for (const k of sides) gloss(ball(pack, 0xffb848, s * 0.65, n * 0.202, k * 0.214, 0.04, 0.05, 0.05))
-    }
-    box(pack, 0xe29b49, s * 0.552, 0, 0.314, 0.091, 0.636, 0.052, 0.009)
-    for (const n of sides) gloss(ball(pack, 0xffb848, s * 0.553, n * 0.225, 0.347, 0.052, 0.052, 0.032))
-  }
-  return pack
-}
-function backpack(body) {
-  const pack = woodenCrate(body)
+function backpack(body, id) {
+  if (id === 'none') return
+  const pack = group(body)
+  const animate = accessory(pack, id)
   pack.position.set(0, 1.029, -0.587)
   pack.scale.x = 1.102
   for (const s of sides) {
@@ -126,6 +54,7 @@ function backpack(body) {
       0.054,
     )
   }
+  return animate
 }
 function legs(body) {
   return sides.map((s) => {
@@ -196,12 +125,12 @@ function overalls(body) {
   }
   return wings
 }
-export function duck(parent) {
+export function duck(parent, look = { hats: 'straw', backpacks: 'crate' }) {
   const base = group(parent),
     root = group(base),
     body = group(root)
   shade(base, 0, 0, 1.941, 1.24, 0.015, 0.59)
-  backpack(body)
+  const packMotion = backpack(body, look.backpacks)
   const feet = legs(root),
     wings = overalls(body)
   const rack = group(body, 0, 1.61, -0.84)
@@ -249,7 +178,7 @@ export function duck(parent) {
       ball(brow, 0x96511b, k * 0.08 * s, k > 0 ? 0.04 : -0.018, k > 0 ? 0.006 : 0.018, 0.038)
   }
   bill(head)
-  const straw = hat(head)
+  const wear = dress(root, head, look, 'duck')
   return {
     base,
     root,
@@ -276,9 +205,8 @@ export function duck(parent) {
         0.047 - roll * 0.55 - 0.045 * step * sway,
         'YXZ',
       )
-      straw.rotation.x = -0.135 + 0.039 * motion * Math.sin(phase * 2 - 0.38)
-      straw.rotation.z = 0.135 + sway * 0.06 * Math.sin(phase - 0.34)
-      straw.position.y = 0.316 + 0.025 * motion * Math.pow(Math.sin(phase - 0.4), 2)
+      packMotion?.(t)
+      wear(t, phase, motion)
       for (const [i, s] of sides.entries()) {
         const { leg, shin, foot } = feet[i]
         const lift = Math.max(0, s * swing)

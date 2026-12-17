@@ -269,7 +269,6 @@ let inventory = 2,
   payout = 0,
   level = 1,
   shownOrder = -1,
-  gold = 0,
   nextSale = 0,
   nextHarvest = 0,
   toastEnd = 0
@@ -500,7 +499,7 @@ function effects(dt) {
     o.rotation.y = 5 * a + i * 0.3
     if (a >= 1) {
       hide(o)
-      $('total').textContent = ++gold
+      roster.earn()
       if (i % 5 === 0) pop($('cash'))
       if (i === payout - 1) {
         const progress = line.sales % 3

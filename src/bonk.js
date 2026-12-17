@@ -1,6 +1,6 @@
 import * as T from 'three'
 import { ball, box, group, lathe, part, shade } from './toys.js'
-import { woodenCrate } from './duck.js'
+import { accessory, dress } from './accessories.js'
 
 const orange = 0xff710e
 const cream = 0xfff5dc
@@ -16,7 +16,7 @@ function sculpt(parent, color, x, y, z, shape) {
   return part(parent, geo, color, x, y, z)
 }
 
-function face(body) {
+function face(body, hat) {
   // Tip the top of the continuous silhouette towards the farm camera.
   const pivot = 1.86
   const tilt = -0.54
@@ -82,22 +82,25 @@ function face(body) {
   for (const s of sides) {
     const ear = group(head, 0.339 * s, 0.359, -0.023)
     ears.push(ear)
-    ear.rotation.z = -s * 0.254
-    const profile = [
-      [0, -0.113],
-      [0.159, -0.071],
-      [0.16, 0],
-      [0.146, 0.092],
-      [0.112, 0.208],
-      [0.082, 0.288],
-      [0.051, 0.33],
-      [0.025, 0.347],
-      [0, 0.351],
-    ]
-    lathe(ear, orange, 0, 0, 0, profile).scale.z = 0.76
-    const inner = lathe(ear, cream, 0, 0.066, 0.095, profile)
-    inner.rotation.x = -0.235
-    inner.scale.set(0.61, 0.626, 0.253)
+    if (!hat || hat === 'none' || hat === 'crown' || hat === 'sprout') {
+      if (hat === 'sprout') ear.position.set(0.428 * s, 0.463, -0.066)
+      ear.rotation.z = -s * 0.254
+      const profile = [
+        [0, -0.113],
+        [0.159, -0.071],
+        [0.16, 0],
+        [0.146, 0.092],
+        [0.112, 0.208],
+        [0.082, 0.288],
+        [0.051, 0.33],
+        [0.025, 0.347],
+        [0, 0.351],
+      ]
+      lathe(ear, orange, 0, 0, 0, profile).scale.z = 0.76
+      const inner = lathe(ear, cream, 0, 0.066, 0.095, profile)
+      inner.rotation.x = -0.235
+      inner.scale.set(0.61, 0.626, 0.253)
+    }
     const brow = ball(head, cream, s * 0.277, 0.26, 0.37, 0.207, 0.114, 0.092)
     brow.rotation.set(-0.41, s * 0.52, -s * 0.45, 'YXZ')
     const eye = sculpt(head, ink, s * 0.195, 0.061, 0.482, (x, y, z) => {
@@ -106,14 +109,17 @@ function face(body) {
     })
     eye.rotation.set(-0.24, s * 0.355, -s * 0.099, 'YXZ')
   }
-  return ears
+  return { ears, head }
 }
 
-function backpack(body) {
+function backpack(body, id) {
   const harness = group(body)
-  const crate = woodenCrate(harness)
+  const crate = group(harness)
   crate.position.set(0, 1.17, -0.734)
   crate.scale.set(0.88, 1, 0.94)
+  const rack = group(crate, 0, 0.581, -0.105)
+  if (id === 'none') return { harness, rack }
+  const packMotion = accessory(crate, id)
   box(harness, 0x85411c, 0, 1.16, -0.382, 0.63, 0.52, 0.223, 0.08)
   // Follow BONK's tapered chest, passing over the shoulder and under the arm.
   for (const s of sides) {
@@ -140,7 +146,7 @@ function backpack(body) {
     box(buckle, 0xffbb39, 0, 0, 0, 0.135, 0.126, 0.065, 0.02).finish = 'gloss'
     box(buckle, 0x743410, 0, 0, 0.032, 0.072, 0.063, 0.016, 0.006)
   }
-  return { harness, rack: group(crate, 0, 0.581, -0.105) }
+  return { harness, rack, packMotion }
 }
 
 function arm(parent, s) {
@@ -156,13 +162,14 @@ function arm(parent, s) {
   return { shoulder, elbow }
 }
 
-export function bonk(parent) {
+export function bonk(parent, look = { backpacks: 'crate' }) {
   const base = group(parent),
     root = group(base),
     body = group(root)
   shade(base, 0, 0, 1.87, 1.23, 0.015, 0.59)
-  const ears = face(body)
-  const { harness, rack } = backpack(body)
+  const { ears, head } = face(body, look.hats)
+  const wear = dress(root, head, look, 'bonk')
+  const { harness, rack, packMotion } = backpack(body, look.backpacks)
   const arms = sides.map((s) => arm(body, s))
   const feet = sides.map((s) => {
     const leg = group(root, s * 0.201, 0.77, 0)
@@ -180,6 +187,8 @@ export function bonk(parent) {
     arms,
     feet,
     animate(t, phase, motion, jump, turn) {
+      wear(t, phase, motion)
+      packMotion?.(t)
       const step = Math.sin(phase),
         pass = Math.cos(phase)
       const breath = Math.sin(t * 2.9)

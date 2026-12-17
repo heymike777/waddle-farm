@@ -1,104 +1,149 @@
-import * as T from 'three'
-import { bake } from './toys.js'
-import { duck } from './duck.js'
-import { bonk } from './bonk.js'
+import { catalog, wardrobe } from './wardrobe.js'
+import { makeHero, studio } from './studio.js'
+import { disposeModel } from './toys.js'
 
-const preference = 'pocket-harvest.character'
-
-// Render the same meshes that walk on the farm into transparent portrait cards.
-function portraits(renderer, roster) {
-  const size = 384
-  const studio = new T.Scene()
-  const camera = new T.OrthographicCamera(-1.37, 1.37, 1.37, -1.37, 0.1, 20)
-  camera.position.set(0, 5.3, 8.7)
-  camera.lookAt(0, 1.25, 0)
-  const key = new T.DirectionalLight(0xfff3df, 2.52)
-  key.position.set(-4, 7, 5)
-  const rim = new T.DirectionalLight(0xffefb5, 2.2)
-  rim.position.set(4, 4, -4)
-  studio.add(key, rim, new T.HemisphereLight(0xfffaff, 0xffdbbb, 1.6))
-  const target = new T.WebGLRenderTarget(size, size, { samples: 4, colorSpace: T.SRGBColorSpace })
-  const pixels = new Uint8Array(size * size * 4)
-  const alpha = renderer.getClearAlpha()
-  renderer.setClearAlpha(0)
-  for (const [id, hero] of Object.entries(roster)) {
-    hero.animate(0, 0, 0, 0, 0)
-    hero.root.rotation.y = id === 'duck' ? 0.36 : -0.44
-    hero.sync()
-    studio.add(hero.graphics)
-    renderer.setRenderTarget(target)
-    renderer.render(studio, camera)
-    renderer.setRenderTarget(null)
-    renderer.readRenderTargetPixels(target, 0, 0, size, size, pixels)
-    const canvas = document.querySelector('[data-character="' + id + '"] canvas')
-    canvas.width = canvas.height = size
-    canvas
-      .getContext('2d')
-      .putImageData(new ImageData(new Uint8ClampedArray(pixels.buffer), size, size), 0, 0)
-    studio.remove(hero.graphics)
-  }
-  renderer.setClearAlpha(alpha)
-  target.dispose()
-}
-
+const $ = (id) => document.getElementById(id)
 export function characters(scene, renderer, stopMovement) {
-  const roster = {}
-  for (const [id, make] of Object.entries({ duck, bonk })) {
-    const model = new T.Group()
-    const hero = make(model)
-    hero.graphics = new T.Group()
-    hero.sync = bake(model, hero.graphics, true)
-    roster[id] = hero
-  }
-  portraits(renderer, roster)
-  for (const hero of Object.values(roster)) scene.add(hero.graphics)
-
-  const settings = document.getElementById('settings')
-  const choices = settings.querySelectorAll('[data-character]')
-  const gear = document.getElementById('gear')
-  let selected = 'duck'
+  let storage
   try {
-    if (localStorage.getItem(preference) === 'bonk') selected = 'bonk'
+    storage = window.localStorage
   } catch {
-    /* Storage may be disabled in private browsing. */
+    /* Browser storage disabled. */
   }
-  function select(id) {
-    selected = id
-    for (const choice of choices) {
-      const on = choice.dataset.character === id
-      choice.setAttribute('aria-pressed', String(on))
-    }
-    gear.dataset.current = id
+  const profile = wardrobe(storage)
+  const dialog = $('settings'),
+    gear = $('gear'),
+    choices = $('choices'),
+    action = $('resume')
+  const view = studio(renderer, $('portrait'))
+  const tabs = dialog.querySelectorAll('[data-slot]')
+  const review = $('review')
+  let current, character, look, slot, confirmedCost
+  function updateCoins() {
+    $('total').textContent = $('balance').textContent = profile.coins
   }
-  function showSelected() {
-    for (const [id, hero] of Object.entries(roster)) hero.graphics.visible = id === selected
+  function equip() {
+    if (current) disposeModel(current.graphics)
+    current = makeHero(profile.character, profile.outfit())
+    gear.dataset.current = profile.character
+    scene.add(current.graphics)
+    updateCoins()
   }
-  select(selected)
-  showSelected()
-  settings.onclose = showSelected
-  for (const button of choices)
-    button.onclick = () => {
-      select(button.dataset.character)
-      try {
-        localStorage.setItem(preference, selected)
-      } catch {
-        /* Keep this session's selection. */
+  equip()
+  function refresh(changed = true) {
+    const active = slot === 'characters' ? character : look[slot]
+    for (const button of choices.children)
+      button.setAttribute('aria-pressed', String(button.dataset.item === active))
+    const entry = catalog[slot].find((o) => o.id === active)
+    $('item-name').textContent = entry.name
+    $('rarity').textContent =
+      entry.id === 'none' ? 'Unequipped' : slot === 'characters' ? 'Character' : entry.rarity
+    $('rarity').dataset.rarity = entry.rarity
+    const { items, cost } = profile.quote(look)
+    action.disabled = cost > profile.coins
+    action.textContent = action.disabled
+      ? 'Need ' + (cost - profile.coins) + (cost - profile.coins === 1 ? ' more coin' : ' more coins')
+      : cost
+        ? 'Buy ' + items.length + (items.length === 1 ? ' item' : ' items') + ' · ' + cost + ' coins'
+        : 'Save & play'
+    $('reset').hidden = !cost
+    if (changed) view.show(character, look)
+  }
+  function category(name, changed = false) {
+    slot = name
+    for (const tab of tabs) tab.setAttribute('aria-pressed', String(tab.dataset.slot === slot))
+    choices.replaceChildren()
+    choices.dataset.category = slot
+    for (const entry of catalog[slot]) {
+      const button = document.createElement('button')
+      button.type = 'button'
+      button.dataset.item = entry.id
+      button.dataset.rarity = entry.rarity
+      const label = document.createElement('span')
+      label.textContent = entry.name
+      const status = document.createElement('small')
+      if (profile.owns(entry)) {
+        status.textContent = entry.id === 'none' ? '' : 'Owned'
+      } else {
+        status.innerHTML = '<i class="coin"><i class="star"></i></i>' + entry.price
+        status.className = 'price'
+        button.setAttribute('aria-label', entry.name + ', ' + entry.price + ' coins')
       }
+      if (entry.id === 'none') {
+        const empty = document.createElement('i')
+        empty.className = 'empty'
+        button.append(empty)
+      } else button.append(view.thumbnail(slot, entry.id))
+      button.append(label, status)
+      button.onclick = () => {
+        if (slot === 'characters') {
+          if (character === entry.id) return
+          character = entry.id
+          look = profile.outfit(character)
+        } else look[slot] = entry.id
+        view.face(slot === 'backpacks')
+        refresh()
+      }
+      choices.append(button)
     }
+    view.face(slot === 'backpacks')
+    refresh(changed)
+  }
+  function finish(cost) {
+    if (!profile.apply(character, look, cost)) return
+    equip()
+    dialog.close()
+  }
+  action.onclick = () => {
+    const { cost, items } = profile.quote(look)
+    if (!cost) return finish(0)
+    confirmedCost = cost
+    $('shopping-list').replaceChildren(
+      ...items.map((entry) => {
+        const row = document.createElement('li')
+        row.textContent = entry.name + ' · ' + entry.price + ' coins'
+        return row
+      }),
+    )
+    $('confirm').textContent = 'Buy & play · ' + cost + ' coins'
+    review.showModal()
+  }
+  $('confirm').onclick = () => {
+    review.close()
+    finish(confirmedCost)
+  }
+  $('back').onclick = () => review.close()
+  $('reset').onclick = () => {
+    look = profile.outfit(character)
+    category(slot, true)
+  }
+  for (const tab of tabs) tab.onclick = () => category(tab.dataset.slot)
+  for (const button of dialog.querySelectorAll('[data-rotate]'))
+    button.onclick = () => view.rotate(Number(button.dataset.rotate))
   gear.onclick = () => {
     stopMovement()
-    settings.showModal()
-    settings.querySelector('[aria-pressed="true"]').focus({ preventScroll: true })
+    character = profile.character
+    look = profile.outfit()
+    category('characters', true)
+    dialog.showModal()
+    choices.querySelector('[aria-pressed=true]').focus({ preventScroll: true })
   }
-  settings.onclick = (event) => {
-    if (event.target === settings || event.target.closest('[data-dismiss]')) settings.close()
+  dialog.onclick = (e) => {
+    if (e.target === dialog || e.target.closest('[data-dismiss]')) dialog.close()
+  }
+  dialog.onclose = () => {
+    if (!dialog.open) view.stop()
   }
   return {
     get current() {
-      return roster[selected]
+      return current
     },
     get paused() {
-      return settings.open
+      return dialog.open
+    },
+    earn() {
+      profile.earn()
+      updateCoins()
     },
   }
 }

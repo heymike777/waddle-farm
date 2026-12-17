@@ -11,8 +11,20 @@ export const group = (parent, x = 0, y = 0, z = 0) => {
   return o
 }
 const shapes = new Map()
+const shared = new WeakSet()
+export function disposeModel(graphics) {
+  graphics.removeFromParent()
+  const materials = new Set()
+  for (const mesh of graphics.children) {
+    mesh.dispose()
+    materials.add(mesh.material)
+    if (!shared.has(mesh.geometry)) mesh.geometry.dispose()
+  }
+  for (const material of materials) material.dispose()
+}
 function geometry(key, make) {
   if (!shapes.has(key)) shapes.set(key, make())
+  shared.add(shapes.get(key))
   return shapes.get(key)
 }
 export function part(p, g, c, x, y, z, w = 1, h = 1, d = 1) {
