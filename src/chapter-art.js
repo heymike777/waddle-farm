@@ -1,0 +1,350 @@
+import { group, ball, cyl, ring, box, shade, PI, TAU } from './toys.js'
+import { carrot, bunny } from './animals.js'
+import { windmill, fence } from './farm.js'
+import { prime, festivalStalls } from './chapter.js'
+const sides = [-1, 1],
+  ivory = 0xfff9df,
+  ink = 0x39211f,
+  gold = 0xffac20
+export const colors = [
+  0xe63c26, 0x8548d9, 0xffa914, 0x1ba69e, 0x9463e6, 0x369ed8, 0xeb5778, 0xf47d9e, 0x478ec5, 0xe94059,
+]
+function critter(parent, kind) {
+  const base = group(parent),
+    body = group(base),
+    hen = kind === 2,
+    cow = kind === 5
+  const coat = hen ? 0xfffcf4 : cow ? 0xfff9e8 : 0xfff2d5
+  const face = group(body, 0, hen ? 0.78 : 0.67, hen ? 0.18 : 0.48)
+  shade(base, 0, 0, 1.42, 1.19)
+  ball(body, coat, 0, 0.47, 0, 0.85, 0.66, hen ? 0.86 : 1.04)
+  const fleece = group(body)
+  if (kind === 3)
+    for (let j = 0; j < 12; j++) {
+      const a = j * 2.4
+      ball(fleece, ivory, 0.31 * Math.cos(a), 0.51 + 0.16 * Math.sin(j * 4), 0.33 * Math.sin(a), 0.48)
+    }
+  const feet = []
+  for (const s of sides) {
+    for (const z of hen ? [0] : [-0.27, 0.27]) {
+      const leg = group(base, s * 0.19, 0.28, z)
+      cyl(leg, hen ? gold : ink, 0, -0.106, 0, 0.065, 0.24)
+      ball(leg, hen ? gold : ink, 0, -0.215, 0.034, 0.18, 0.13, 0.22)
+      feet.push(leg)
+    }
+    if (hen) {
+      ball(body, ivory, 0.39 * s, 0.48, 0, 0.23, 0.39, 0.56).rotation.x = 0.32
+      ball(body, ivory, 0.11 * s, 0.66, -0.34, 0.23, 0.47, 0.29).rotation.x = -0.69
+    } else {
+      ball(face, cow ? ink : 0x633f3c, 0.33 * s, 0.08, 0, 0.33, 0.16, 0.17).rotation.z = s * 0.33
+      if (cow) {
+        cyl(face, gold, s * 0.22, 0.27, 0, 0.08, 0.23, 0.24).rotation.z = s * -0.36
+        ball(body, ink, 0.32 * s, 0.57, -0.1, 0.24, 0.42, 0.49)
+      }
+    }
+  }
+  ball(face, kind === 3 ? 0x593a36 : coat, 0, 0, 0, 0.68, 0.64, 0.65)
+  for (const s of sides) {
+    ball(face, 0x20172a, s * 0.154, 0.025, 0.284, 0.088, 0.12, 0.08)
+    ball(face, 0xffffff, s * 0.154 - 0.012, 0.048, 0.322, 0.032)
+    ball(face, 0xff977f, s * 0.196, -0.072, 0.246, 0.109, 0.058, 0.052)
+  }
+  if (hen) {
+    for (let j = -1; j <= 1; j++)
+      ball(face, 0xf62c1e, 0, 0.303, 0.14 * j, 0.154, j === 0 ? 0.285 : 0.21, 0.187)
+    ball(face, 0xf54719, 0, -0.18, 0.309, 0.139, 0.174, 0.133)
+    ball(face, gold, 0, -0.071, 0.348, 0.236, 0.145, 0.22)
+  } else if (cow) {
+    ball(face, 0xffb39a, 0, -0.138, 0.284, 0.55, 0.31, 0.26)
+    for (const s of sides) ball(face, 0x804437, 0.12 * s, -0.122, 0.41, 0.057)
+    ring(body, 0xe72d24, 0, 0.47, 0.32, 0.346, 0.044)
+    ball(body, gold, 0, 0.325, 0.69, 0.17)
+  } else {
+    for (const s of [-1, 0, 1]) ball(face, ivory, 0.169 * s, 0.237, 0.135, 0.251, 0.22, 0.266)
+    ball(face, 0xf3a4a0, 0, -0.073, 0.32, 0.127, 0.083, 0.061)
+  }
+  return {
+    base,
+    pose(t, working, wool) {
+      const step = Math.sin(t * 7)
+      body.position.y = 0.045 * Math.abs(step)
+      face.rotation.x = working ? 0.5 + 0.4 * Math.sin(t * 6) : 0.045 * Math.sin(t * 3)
+      face.rotation.z = 0.1 * Math.sin(t * 2)
+      feet.forEach((f, j) => (f.rotation.x = (j % 2 ? 1 : -1) * 0.34 * step))
+      fleece.scale.setScalar(wool ? 1 : 0.001)
+    },
+  }
+}
+function hive(parent) {
+  const g = group(parent)
+  for (let j = 0; j < 5; j++)
+    cyl(g, j % 2 ? gold : 0xffcd39, 0, 0.12 + j * 0.157, 0, 0.463 - 0.017 * j * j, 0.167, 0.95)
+  ball(g, 0x642916, 0, 0.24, 0.43, 0.21, 0.23, 0.077)
+  return g
+}
+function shop(p, color) {
+  const g = group(p)
+  shade(g, 0, 0, 2.4, 1.7)
+  box(g, 0xc2712e, 0, 0.45, 0, 1.62, 0.89, 1.12, 0.09)
+  box(g, 0xffcf73, 0, 0.91, 0, 1.84, 0.147, 1.28)
+  for (const s of sides) box(g, 0x914123, s * 0.72, 1.27, -0.32, 0.11, 1.33, 0.11)
+  for (let j = -3; j <= 3; j++) {
+    const c = j % 2 ? color : ivory
+    box(g, c, j * 0.285, 1.9, 0, 0.31, 0.19, 1.54).rotation.x = 0.26
+    ball(g, c, j * 0.285, 1.65, 0.71, 0.287, 0.34, 0.15)
+  }
+  return g
+}
+function appleTree(parent, x, z) {
+  const g = group(parent, x, 0, z)
+  cyl(g, 0x974614, 0, 0.63, 0, 0.16, 1.35)
+  for (let j = 0; j < 5; j++) {
+    const a = (j * TAU) / 5
+    ball(g, 0xff9fbe, 0.445 * Math.sin(a), 1.43 + 0.06 * j, 0.45 * Math.cos(a), 1.24)
+    ball(g, 0xf23345, 0.95 * Math.sin(a), 1.32, 0.95 * Math.cos(a), 0.24)
+  }
+  ball(g, 0xffcad3, 0, 2, 0, 1.42)
+  return g
+}
+function grain(parent, grass) {
+  const g = group(parent)
+  for (const s of [-1, 0, 1]) {
+    const stalk = group(g, s * 0.12, 0, 0)
+    stalk.rotation.z = -0.22 * s
+    cyl(stalk, 0x84a622, 0, 0.21, 0, 0.028, 0.7)
+    if (grass) ball(stalk, 0x62b523, 0, 0.35, 0, 0.17, 0.74, 0.15)
+    else
+      for (let j = 0; j < 4; j++)
+        ball(stalk, j % 2 ? gold : 0xffdb4d, ((j % 2) - 0.5) * 0.064, 0.39 + j * 0.098, 0, 0.121, 0.192, 0.14)
+  }
+  return g
+}
+export function landmark(parent, i) {
+  if (i === 2 || i === 3 || i === 5) return critter(parent, i).base
+  if (i === 4) return grain(parent, false)
+  if (i === 7) return hive(parent)
+  if (i === 8) return tractor(parent)
+  return shop(parent, colors[i])
+}
+function tractor(parent) {
+  const g = group(parent)
+  box(g, 0xf05027, 0, 0.55, 0, 0.89, 0.73, 1.56, 0.156)
+  box(g, 0x398ac0, 0, 1.12, -0.32, 0.92, 0.79, 0.78, 0.09)
+  box(g, 0xf83e1f, 0, 1.53, -0.32, 1.16, 0.13, 1.01)
+  for (const side of sides) {
+    for (const z of [-0.5, 0.51]) {
+      const size = z < 0 ? 0.85 : 0.57
+      ball(g, ink, side * 0.5, size / 2, z, 0.33, size, size)
+      ball(g, gold, side * 0.64, size / 2, z, 0.16, size * 0.5, size * 0.5)
+    }
+    ball(g, ivory, side * 0.26, 0.72, 0.759, 0.186)
+  }
+  return g
+}
+function goods(p, n) {
+  const g = group(p)
+  if (n === 0) grain(g, false).scale.setScalar(0.66)
+  else if (n === 1) carrot(g).scale.setScalar(0.77)
+  else if (n === 5 || n === 11) {
+    cyl(g, n === 5 ? ivory : gold, 0, 0.024, 0, 0.201, 0.395)
+    cyl(g, n === 5 ? 0x4085fa : 0xd54a15, 0, 0.26, 0, 0.17, 0.09)
+  } else {
+    ball(
+      g,
+      [0, 0, ivory, ivory, 0xffdf96, 0, 0xe8892f, 0xffaf3d, 0xf7809e, 0xff8299, 0xf52c1a][n],
+      0,
+      0,
+      0,
+      0.49,
+      n === 2 ? 0.583 : 0.434,
+      0.45,
+    )
+    if (n === 8 || n === 9) ball(g, ivory, 0, 0.16, 0, 0.37, 0.22, 0.37)
+    if (n === 3) ring(g, 0xe2c69a, 0, 0, 0, 0.232, 0.021)
+  }
+  return g
+}
+export function landscape(root, i, plots) {
+  const g = group(root)
+  const tick = []
+  const here = (o, x, z, size = 1) => {
+    o.position.set(x, 0, z)
+    o.scale.setScalar(size)
+    return o
+  }
+  const show = (o, visible) => {
+    const scale = o.scale.x
+    tick.push((s) => o.scale.setScalar(visible(s) ? scale : 0.001))
+  }
+  const palette = colors[i]
+  for (const side of sides)
+    for (let j = 0; j < 5; j++) {
+      const f = group(g, side * (3.28 + Math.sin(j) * 0.42), 0, j * 1.17 - 3.85)
+      ball(f, palette, 0, 0.24, 0, 0.22)
+      for (let a = 0; a < 6; a++)
+        ball(f, ivory, 0.16 * Math.cos(a * 1.047), 0.2, 0.16 * Math.sin(a * 1.047), 0.177, 0.14, 0.177)
+    }
+  const plants = plots.flatMap((p, j) => {
+    if (i === 7) {
+      if (j % 2 !== 0 || Math.floor(j / 4) % 2 !== 0) return []
+      const tree = appleTree(g, p.x, p.z)
+      tree.position.y = 0.53
+      tree.scale.setScalar(0.75)
+      const apples = group(tree)
+      for (const side of sides) {
+        const apple = goods(apples, 10)
+        apple.position.set(side * 0.54, 1.62, 0.88)
+      }
+      return apples
+    }
+    const crop = [2, 5, 9].includes(i) && j % 4 >= 2 ? carrot(g) : grain(g, i === 3)
+    crop.position.set(p.x, 0.676, p.z)
+    return crop
+  })
+  tick.push((s, t, now) =>
+    plants.forEach((o, j) => {
+      o.scale.setScalar(s.ready[0] > now ? 0.24 : 1)
+      o.rotation.z = 0.12 * Math.sin(t * 2.3 + j)
+    }),
+  )
+  if ([2, 3, 5, 6, 8].includes(i)) {
+    fence(g, -3.69, -2.8, -3.69, 1.21, 4)
+    const pen = group(g, -2.81, 0, -1.34)
+    for (const s of sides) box(pen, 0xd18c35, 0, 0.18, s * 0.203, 1.3, 0.32, 0.079)
+    box(pen, gold, 0, 0.154, 0, 1.24, 0.19, 0.36)
+    const herd = i === 3 ? 8 : i === 2 ? 5 : 3
+    for (let j = 0; j < herd; j++) {
+      const a = critter(g, i === 3 ? 3 : 2)
+      tick.push((s, t, now) => {
+        const phase = t * 0.96 + j * 2.39
+        const feeding = s.jobs[0] && s.ready[1] > now
+        const visible = j < (i === 3 ? 3 + s.upgrades[0] : i === 2 ? 2 + s.upgrades[0] : 3)
+        a.base.scale.setScalar(visible ? (i === 3 ? 0.69 : 0.64) : 0.001)
+        a.base.position.set(
+          -2.22 + Math.sin(phase) * (feeding ? 0.58 : 1),
+          0,
+          -1.05 + Math.cos(phase * 1.3) * (feeding ? 0.46 : 1.15),
+        )
+        a.base.rotation.y = feeding ? -2.16 : 0.48 + 0.65 * Math.cos(phase)
+        a.pose(t + 0.53 * j, feeding, !feeding)
+      })
+    }
+  }
+  if ([5, 6, 9].includes(i)) {
+    const a = critter(g, 5)
+    here(a.base, 1.65, -3.31, 0.91).rotation.y = -0.65
+    tick.push((s, t, now) => a.pose(t, s.ready[3] > now, true))
+  }
+  if ([4, 6, 8, 9].includes(i)) {
+    const mills = group(g, 2.2, 0, -4.58)
+    mills.scale.setScalar(0.565)
+    const rotor = windmill(mills, 0, 0)
+    tick.push((s, t, now) => (rotor.rotation.z = 0.64 - t * 0.76))
+    if (i === 4) {
+      const second = here(group(g), 2.35, -2.32, 0.43)
+      const blades = windmill(second, 0, 0)
+      show(second, (s) => s.upgrades[0])
+      tick.push((s, t) => (blades.rotation.z = t * 1.03))
+    }
+  }
+  if (i === 7) {
+    for (let j = 0; j < 6; j++) {
+      const x = -3.37 + (j % 3) * 1.13,
+        z = 0.1 + 1.06 * Math.floor(j / 3)
+      if (prime.includes(j)) appleTree(g, x - 0.51, z - 0.51).scale.setScalar(0.62)
+      const h = here(hive(g), x, z)
+      show(h, (s) => !!(s.site & (1 << j)))
+    }
+    here(hive(g), -2.85, 2.16)
+    for (let j = 0; j < 10; j++) {
+      const bee = group(g)
+      ball(bee, gold, 0, 0, 0, 0.23, 0.17, 0.185)
+      ball(bee, ink, 0.056, 0, 0, 0.139, 0.18, 0.193)
+      for (const d of sides) ball(bee, ivory, 0, 0.076, d * 0.087, 0.13, 0.08, 0.17)
+      tick.push((s, t) =>
+        bee.position.set(
+          -2.29 + 1.52 * Math.sin(t + j),
+          1.18 + 0.35 * Math.cos(t * 4 + j),
+          0.71 + 1.42 * Math.cos(t * 1.4 + j),
+        ),
+      )
+    }
+  }
+  if (i === 6 || i === 8) {
+    const oven = here(shop(g, palette), -2.91, 2.64, 0.8)
+    for (let j = -1; j <= 1; j++) goods(oven, 7 + j).position.set(j * 0.49, 1.22, 0.21)
+  }
+  if (i === 8) {
+    here(tractor(g), -3.32, 3.8, 0.89).rotation.y = 1
+    for (let j = 0; j < 5; j++) {
+      const worker = bunny(g, j)
+      worker.base.scale.setScalar(0.53)
+      tick.push((s, t) => {
+        const busy = s.flags & (1 << j),
+          phase = t * 1.7 + j
+        worker.animate(t, {
+          x: -1.84 + j * 0.62,
+          z: s.upgrades[j] ? -1 + Math.sin(phase) * (busy ? 3.5 : 0) : -65,
+          angle: Math.cos(phase) > 0 ? 0 : PI,
+          hop: busy ? Math.abs(Math.sin(t * 6)) : 0,
+          happy: 0,
+          received: busy ? 2 : 0,
+        })
+      })
+    }
+  }
+  if (i === 9) {
+    for (const [j, [x, z]] of festivalStalls.entries()) {
+      const stall = here(shop(g, [0x45b2fd, gold, 0xda50c8][j]), x, z, 0.72)
+      goods(stall, [5, 6, 11][j]).position.set(0, 1.22, 0)
+      let sales,
+        completedAt = -10
+      tick.push((s, t) => {
+        if (sales !== undefined && sales !== s.stalls[j + 1]) completedAt = t
+        sales = s.stalls[j + 1]
+      })
+      for (let n = 0; n < 2; n++) {
+        const b = bunny(g, (j * 2 + n) % 7)
+        b.base.scale.setScalar(0.53)
+        tick.push((s, t) => {
+          const first = (sales + n) % 2 === 0
+          const progress = Math.min(1, (t - completedAt) / 1.2)
+          const turn = Math.sin(progress * PI)
+          b.animate(t, {
+            x: x + 0.28 + (first ? 1 - progress : progress) * 0.72,
+            z: z + 0.7 + (first ? 0 : turn * 0.6),
+            angle: -0.46 + (first ? 0 : turn * 1.8),
+            hop: Math.abs(Math.sin(progress * 3 * PI)),
+            happy: first ? 0 : turn,
+            received: 0,
+          })
+        })
+      }
+    }
+    for (let j = 0; j < 19; j++) {
+      const y = 3.63 - 0.9 * Math.sin((PI * j) / 18)
+      const x = j * 0.48 - 4.32
+      cyl(g, [0xff5151, 0xffcf2a, 0x25c9ed][j % 3], x, y, -4.16, 0.19, 0.39, 0.07, 5).rotation.x = PI
+      if (j) ball(g, ivory, x - 0.24, y + 0.19, -4.16, 0.55, 0.041, 0.045)
+    }
+  }
+  // The visible stack samples the most recently handled stock.
+  const cargo = Array.from({ length: 5 }, () => Array.from({ length: 12 }, (_, k) => goods(g, k)))
+  return {
+    g,
+    update(s, t, now) {
+      for (const step of tick) step(s, t, now)
+    },
+    stack(links, items) {
+      cargo.forEach((variants, j) =>
+        variants.forEach((o, k) => {
+          if (items[j] !== k) o.position.y = -60
+          else {
+            o.position.copy(links[j].position)
+            o.rotation.z = links[j].tilt
+          }
+        }),
+      )
+    },
+  }
+}

@@ -1,0 +1,466 @@
+use super::{check, near, BorshDeserialize, BorshSerialize, ProgramResult, INVALID};
+
+pub const SIZE: usize = 88;
+pub const LENGTH: usize = super::PROFILE_SIZE + 8 * SIZE;
+const GRAIN: usize = 0;
+const ROOT: usize = 1;
+const EGG: usize = 2;
+const WOOL: usize = 3;
+const FLOUR: usize = 4;
+const MILK: usize = 5;
+const BREAD: usize = 6;
+const CAKE: usize = 9;
+const APPLE: usize = 10;
+const HONEY: usize = 11;
+const PRICES: [u32; 12] = [2, 4, 8, 9, 10, 12, 24, 36, 40, 74, 6, 14];
+const RECIPES: [[u8; 3]; 4] = [[2, 0, 0], [2, 1, 0], [1, 1, 1], [3, 2, 2]];
+const LOCATIONS: [(i16, i16); 8] = [
+    (-2100, -5300),
+    (-2100, -900),
+    (950, -2800),
+    (-1950, 2150),
+    super::SALE,
+    (-1600, 3450),
+    (1000, 700),
+    (-2150, -2400),
+];
+
+// Slot zero is the field cooldown. The other slots hold parallel production jobs.
+#[derive(BorshDeserialize, BorshSerialize, Default, Clone, Debug, PartialEq)]
+pub struct Stage {
+    pub coins: u32,
+    pub sales: u32,
+    pub units: u32,
+    pub extra: u32,
+    pub xp: u32,
+    pub stock: [u8; 12],
+    pub upgrades: [u8; 6],
+    pub ready: [u32; 5],
+    pub jobs: [u8; 4],
+    pub delivered: [u8; 3],
+    pub stalls: [u16; 4],
+    pub position: (i16, i16),
+    pub last: i64,
+    pub site: u8,
+    pub stars: u8,
+    pub flags: u8,
+}
+pub fn range(i: u8) -> std::ops::Range<usize> {
+    let offset = super::PROFILE_SIZE + (usize::from(i) - 2) * SIZE;
+    offset..offset + SIZE
+}
+impl Stage {
+    pub fn goals(&self, i: u8) -> [bool; 3] {
+        let u = self.upgrades;
+        match i {
+            2 => [self.units >= 40, u[0] >= 3, self.sales >= 30],
+            3 => [self.units >= 60, u[0] >= 5, u[1] >= 2],
+            4 => [self.units >= 50, u[0] > 0, self.extra >= 200],
+            5 => [self.sales >= 25, self.units >= 80, u[0] >= 2 && u[1] >= 2],
+            6 => [self.units >= 40, self.flags & 15 == 15, self.extra >= 10],
+            7 => [
+                self.units >= 60,
+                self.site.count_ones() >= 6,
+                self.site & 0b100101 == 0b100101,
+            ],
+            8 => [
+                self.sales >= 60,
+                u[..5].iter().all(|v| *v > 0),
+                self.extra > 0,
+            ],
+            9 => [
+                self.sales >= 100,
+                self.extra >= 10,
+                u[..4].iter().all(|v| *v >= 2),
+            ],
+            _ => [false; 3],
+        }
+    }
+    fn add(&mut self, k: usize, n: u8) -> ProgramResult {
+        self.stock[k] = self.stock[k].checked_add(n).ok_or(INVALID)?;
+        Ok(())
+    }
+    fn take(&mut self, k: usize, n: u8) -> ProgramResult {
+        self.stock[k] = self.stock[k].checked_sub(n).ok_or(INVALID)?;
+        Ok(())
+    }
+    fn buy(&mut self, i: u8, k: usize) -> ProgramResult {
+        check(k < 6)?;
+        let (limit, price) = match i {
+            2 => [(3, 24), (2, 40), (0, 0), (0, 0), (0, 0), (0, 0)][k],
+            3 => [(5, 24), (2, 40), (2, 32), (0, 0), (0, 0), (0, 0)][k],
+            4 if k == 0 => (1, 60),
+            5 if k < 2 => (2, 48),
+            6 if k == 0 => (2, 60),
+            7 => {
+                check(self.site & (1 << k) == 0)?;
+                self.site |= 1 << k;
+                (1, 36)
+            }
+            8 if k < 5 => (1, 48),
+            9 if k < 4 => (2, 48),
+            _ => return Err(INVALID),
+        };
+        check(self.upgrades[k] < limit)?;
+        self.coins = self.coins.checked_sub(price).ok_or(INVALID)?;
+        self.upgrades[k] += 1;
+        if i == 8 {
+            self.flags |= 1 << k;
+        }
+        Ok(())
+    }
+    fn order(&self, i: u8, k: usize) -> [(usize, u8); 3] {
+        let empty = (0, 0);
+        let q = 2 + (self.sales % 3) as u8;
+        match i {
+            2 if self.sales % 3 == 2 => [(ROOT, 4), empty, empty],
+            2 => [(EGG, q), empty, empty],
+            3 => [(WOOL, q + 1), empty, empty],
+            4 => [(FLOUR, 2 + (self.sales % 2) as u8), empty, empty],
+            5 => [(MILK, q), (EGG, 2), (ROOT, 3)],
+            6 => [(BREAD + (self.sales % 4) as usize, 1), empty, empty],
+            7 => [(HONEY, q), (APPLE, 2), empty],
+            8 if self.sales % 4 == 3 => [(EGG, 2), empty, empty],
+            8 => [(BREAD, 1), empty, empty],
+            9 => [
+                (
+                    [ROOT, MILK, BREAD, HONEY][k],
+                    if self.stalls[k] % 10 == 9 { 4 } else { 2 },
+                ),
+                empty,
+                empty,
+            ],
+            _ => [empty; 3],
+        }
+    }
+    fn ship(&mut self, i: u8, k: usize) -> ProgramResult {
+        check(k == 0 || (i == 9 && k < 4))?;
+        let order = self.order(i, k);
+        let mut any = false;
+        let mut done = true;
+        let mut value = 0u32;
+        for (j, &(kind, amount)) in order.iter().enumerate() {
+            let n = self.stock[kind].min(amount.checked_sub(self.delivered[j]).ok_or(INVALID)?);
+            self.take(kind, n)?;
+            self.delivered[j] += n;
+            any |= n > 0;
+            done &= self.delivered[j] == amount;
+            value = value
+                .checked_add(PRICES[kind].checked_mul(u32::from(amount)).ok_or(INVALID)?)
+                .ok_or(INVALID)?;
+        }
+        // Independent festival queues accept complete deliveries only.
+        check(any && (done || i != 9))?;
+        if !done {
+            return Ok(());
+        }
+        self.delivered = [0; 3];
+        self.sales = self.sales.checked_add(1).ok_or(INVALID)?;
+        let (kind, n) = order[0];
+        if kind != ROOT {
+            self.units = self.units.checked_add(n.into()).ok_or(INVALID)?;
+        }
+        if i == 9 {
+            self.stalls[k] = self.stalls[k].checked_add(1).ok_or(INVALID)?;
+            if self.stalls[k].is_multiple_of(10) {
+                self.extra += 1;
+                value = value.checked_mul(2).ok_or(INVALID)?;
+            }
+            value = value
+                .checked_add(
+                    value
+                        .checked_mul(u32::from(self.upgrades[k]))
+                        .ok_or(INVALID)?
+                        / 4,
+                )
+                .ok_or(INVALID)?;
+        }
+        self.coins = self.coins.checked_add(value).ok_or(INVALID)?;
+        self.xp = self.xp.checked_add(10 + value / 2).ok_or(INVALID)?;
+        Ok(())
+    }
+    fn produce(&mut self, i: u8, op: u8, k: usize, t: u32) -> ProgramResult {
+        let slot = match op {
+            1 => 1,
+            2 => 2,
+            3 => 3,
+            4 | 5 => 4,
+            _ => return Err(INVALID),
+        };
+        if self.jobs[slot - 1] != 0 {
+            check(t >= self.ready[slot])?;
+            let job = self.jobs[slot - 1];
+            check((op == 5) == (usize::from(job >> 4) == HONEY))?;
+            self.add((job >> 4) as usize, job & 15)?;
+            self.jobs[slot - 1] = 0;
+            if i == 4 {
+                self.extra += u32::from(job & 15) * 3;
+            }
+            if i == 6 && op == 4 {
+                let recipe = (job >> 4) as usize - BREAD;
+                self.flags |= 1 << recipe;
+                if (job >> 4) as usize == CAKE {
+                    self.extra += 1;
+                }
+            }
+            return Ok(());
+        }
+        let u = self.upgrades;
+        let (item, count, seconds) = match op {
+            1 if i == 3 => {
+                self.take(GRAIN, 1)?;
+                (WOOL, 3 + u[0], 8 - u32::from(u[1] + u[2]))
+            }
+            1 if matches!(i, 2 | 5 | 6 | 8) => {
+                self.take(GRAIN, 1)?;
+                (
+                    EGG,
+                    if i == 2 { 2 + u[0] } else { 3 },
+                    if i == 2 { 6 - u32::from(u[1]) } else { 5 },
+                )
+            }
+            2 if matches!(i, 4 | 6 | 8 | 9) => {
+                let count = if i == 4 { 1 + u[0] } else { 2 };
+                self.take(GRAIN, count * 3)?;
+                (FLOUR, count, 5)
+            }
+            3 if i == 5 || i == 6 || i == 9 => {
+                self.take(GRAIN, 2)?;
+                (
+                    MILK,
+                    if i == 5 { 3 + u[0] } else { 3 },
+                    if i == 5 { 7 - u32::from(u[1]) } else { 5 },
+                )
+            }
+            4 if (i == 6 && k < 4) || ((i == 8 || i == 9) && k == 0) => {
+                let [f, m, e] = RECIPES[k];
+                self.take(FLOUR, f)?;
+                self.take(MILK, m)?;
+                self.take(EGG, e)?;
+                (
+                    BREAD + k,
+                    1,
+                    5 + k as u32 - if i == 6 { u32::from(u[0]) } else { 0 },
+                )
+            }
+            5 if i == 7 => {
+                self.take(APPLE, 1)?;
+                (
+                    HONEY,
+                    1 + self.site.count_ones() as u8,
+                    9 - 2 * (self.site & 0b100101).count_ones(),
+                )
+            }
+            5 if i == 9 => (HONEY, 3, 7),
+            _ => return Err(INVALID),
+        };
+        check(self.stock[item] <= 255 - count)?;
+        self.ready[slot] = t.checked_add(seconds).ok_or(INVALID)?;
+        self.jobs[slot - 1] = (item as u8) << 4 | count;
+        Ok(())
+    }
+    fn crew(&mut self, t: u32) -> ProgramResult {
+        check(self.flags != 0 && t >= self.ready[4] && self.jobs[3] == 0)?;
+        let active = |k: u8| self.flags & (1 << k) != 0;
+        let [farmer, rancher, carrier, baker, seller] =
+            [active(0), active(1), active(2), active(3), active(4)];
+        let before = self.stock;
+        if farmer && self.stock[GRAIN] <= 246 {
+            self.add(GRAIN, 9)?;
+        }
+        if rancher && self.stock[GRAIN] > 0 && self.stock[EGG] <= 252 {
+            self.take(GRAIN, 1)?;
+            self.add(EGG, 3)?;
+        }
+        if carrier && self.stock[GRAIN] >= 6 && self.stock[FLOUR] <= 253 {
+            self.take(GRAIN, 6)?;
+            self.add(FLOUR, 2)?;
+        }
+        if baker && self.stock[FLOUR] >= 2 && self.stock[BREAD] < 255 {
+            self.take(FLOUR, 2)?;
+            self.add(BREAD, 1)?;
+        }
+        let (kind, n) = self.order(8, 0)[0];
+        if seller && self.stock[kind] >= n {
+            self.ship(8, 0)?;
+            if farmer && carrier && baker && kind == BREAD {
+                self.extra = 1;
+            }
+        } else {
+            check(self.stock != before)?;
+        }
+        self.ready[4] = t + 8;
+        Ok(())
+    }
+    pub fn visit(&mut self, i: u8, payload: &[u8], now: i64) -> ProgramResult {
+        check(payload.len() == 14)?;
+        let a = super::Action::try_from_slice(&payload[..13])?;
+        let k = usize::from(payload[13]);
+        let t = u32::try_from(a.at / 1000).map_err(|_| INVALID)?;
+        check(k < 6 && a.at >= now - 20000 && a.at <= now + 2000 && a.at >= self.last)?;
+        let loc = match a.kind {
+            0 | 6 => 0,
+            1 => 1,
+            2 | 3 => 2,
+            4 | 5 => 3,
+            7 if k < 4 => 4 + k,
+            8..=11 => 8,
+            _ => return Err(INVALID),
+        };
+        if loc < 8 {
+            check(
+                near(a.position, LOCATIONS[loc], 975)
+                    && near(
+                        a.position,
+                        self.position,
+                        (a.at - self.last).min(20000) * 625 / 100 + 30,
+                    ),
+            )?;
+            self.position = a.position;
+            self.last = a.at;
+        }
+        self.act(i, a.kind, k, t)
+    }
+    pub fn act(&mut self, i: u8, op: u8, k: usize, t: u32) -> ProgramResult {
+        check((2..10).contains(&i) && k < 6)?;
+        check(k == 0 || matches!(op, 4 | 7 | 8 | 10 | 11))?;
+        let u = self.upgrades;
+        match op {
+            0 | 6 => {
+                check(t >= self.ready[0])?;
+                let (item, n) = if op == 6 {
+                    check(matches!(i, 2 | 5 | 9))?;
+                    (ROOT, 4)
+                } else if i == 7 {
+                    (APPLE, 3 + (self.site & 0b100101).count_ones() as u8)
+                } else {
+                    (GRAIN, if i == 3 { 2 + u[1] } else { 9 })
+                };
+                self.add(item, n)?;
+                self.ready[0] = t + 4;
+            }
+            1..=5 => self.produce(i, op, k, t)?,
+            7 => self.ship(i, k)?,
+            8 => self.buy(i, k)?,
+            9 if i == 8 => self.crew(t)?,
+            10 if i == 8 && k < 5 && u[k] > 0 => {
+                self.flags ^= 1 << k;
+            }
+            11 if i == 7 && self.site & (1 << k) != 0 => {
+                let free = (0..6).find(|j| self.site & (1 << j) == 0).ok_or(INVALID)?;
+                self.site ^= (1 << free) | (1 << k);
+                self.upgrades.swap(free, k);
+            }
+            _ => return Err(INVALID),
+        }
+        let [a, b, c] = self.goals(i);
+        self.stars |= u8::from(a) | u8::from(b) << 1 | u8::from(c) << 2;
+        Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    fn act(s: &mut Stage, i: u8, op: u8, k: usize) {
+        let t = s.ready.iter().max().unwrap() + 10;
+        s.act(i, op, k, t).unwrap();
+    }
+    fn supply(s: &mut Stage, i: u8, item: usize, n: u8) {
+        while s.stock[item] < n {
+            let op = match item {
+                ROOT => 6,
+                GRAIN | APPLE => 0,
+                EGG | WOOL => {
+                    supply(s, i, GRAIN, 1);
+                    1
+                }
+                MILK => {
+                    supply(s, i, GRAIN, 2);
+                    3
+                }
+                FLOUR => {
+                    supply(s, i, GRAIN, 6);
+                    2
+                }
+                HONEY => {
+                    if i == 7 {
+                        supply(s, i, APPLE, 1)
+                    }
+                    5
+                }
+                _ => {
+                    let [f, m, e] = RECIPES[item - BREAD];
+                    supply(s, i, FLOUR, f);
+                    supply(s, i, MILK, m);
+                    supply(s, i, EGG, e);
+                    4
+                }
+            };
+            act(s, i, op, item.saturating_sub(BREAD) * usize::from(op == 4));
+            if op != 0 && op != 6 {
+                act(s, i, op, 0);
+            }
+        }
+    }
+    #[test]
+    fn three_stars_from_empty_stock() {
+        assert_eq!(borsh::object_length(&Stage::default()).unwrap(), SIZE);
+        for i in 2..10 {
+            let mut s = Stage::default();
+            let upgrades: &[usize] = match i {
+                2 => &[0, 0, 0],
+                3 => &[0, 0, 0, 0, 0, 1, 1],
+                4 => &[0],
+                5 => &[0, 0, 1, 1],
+                6 => &[0],
+                7 => &[0, 2, 5, 3, 4, 1],
+                8 => &[0, 1, 2, 3, 4],
+                _ => &[0, 1, 2, 3, 0, 1, 2, 3],
+            };
+            let mut bought = 0;
+            for step in 0..120 {
+                if s.coins >= 60 && bought < upgrades.len() {
+                    act(&mut s, i, 8, upgrades[bought]);
+                    bought += 1;
+                }
+                if i == 8 && bought == 5 {
+                    act(&mut s, i, 9, 0);
+                } else {
+                    let k = if i == 9 { step % 4 } else { 0 };
+                    for (item, n) in s.order(i, k) {
+                        supply(&mut s, i, item, n);
+                    }
+                    act(&mut s, i, 7, k);
+                }
+                if s.stars == 7 {
+                    break;
+                }
+            }
+            assert_eq!(s.stars, 7, "island {i} {s:?}");
+        }
+    }
+    #[test]
+    fn invalid_actions_and_partial_shipments() {
+        let mut s = Stage::default();
+        assert!(s.act(2, 7, 0, 1).is_err());
+        assert!(s.act(2, 8, 0, 1).is_err());
+        assert!(s.act(2, 1, 0, 1).is_err());
+        s.act(2, 0, 0, 2).unwrap();
+        assert!(s.act(2, 0, 0, 3).is_err());
+        s.act(2, 1, 0, 3).unwrap();
+        assert!(s.act(2, 1, 0, 4).is_err());
+        assert!(s.act(2, 5, 0, 12).is_err());
+        let mut dairy = Stage::default();
+        supply(&mut dairy, 5, MILK, 2);
+        act(&mut dairy, 5, 7, 0);
+        assert_eq!(
+            (dairy.delivered, dairy.coins, dairy.sales),
+            ([2, 0, 0], 0, 0)
+        );
+        supply(&mut dairy, 5, EGG, 2);
+        supply(&mut dairy, 5, ROOT, 3);
+        act(&mut dairy, 5, 7, 0);
+        assert_eq!((dairy.delivered, dairy.coins, dairy.sales), ([0; 3], 52, 1));
+    }
+}

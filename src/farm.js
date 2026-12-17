@@ -244,7 +244,7 @@ function barn(p, x, z) {
   barrel(g, 2.426, 2.586)
 }
 export const counter = { x: 3.58, z: 3.14, angle: -0.61 }
-function stall(p, hills) {
+function stall(p, hills, accent) {
   const g = group(p, counter.x, 0, counter.z)
   g.rotation.y = counter.angle
   shade(g, 0, 0.13, 4.472, 2.93, 0.014, 0.61)
@@ -273,7 +273,7 @@ function stall(p, hills) {
     curveSegments: 12,
   })
   for (let i = -3; i <= 3; i++) {
-    const c = i % 2 ? (hills ? 0x8340c5 : 0xf33430) : 0xfff4e3
+    const c = i % 2 ? (accent ?? (hills ? 0x8340c5 : 0xf33430)) : 0xfff4e3
     box(g, c, i * 0.486, 2.99, -0.191, 0.489, 0.171, 1.947, 0.064).rotation.x = 0.259
     part(g, scallop, c, i * 0.486, 2.709, 0.697)
   }
@@ -345,10 +345,18 @@ export function windmill(parent, x, z, actors = parent) {
   ball(rotor, 0xffb414, 0, 0, 0.07, 0.51)
   return rotor
 }
-export function farm(scene, p, hills, actors) {
+export function farm(scene, p, hills, actors, stage = 0, accent) {
+  hills = hills || stage === 4 || stage === 8
   const time = terrain(scene, hills)
   const sails = hills ? windmill(p, -3.32, -10.07, actors) : null
-  if (!hills) barn(p, -3.32, -10.07)
+  if (!hills) {
+    const home = group(p)
+    barn(home, -3.32, -10.07)
+    if (accent)
+      home.traverse((o) => {
+        if ([red, 0xf73a28, 0xcf2e27, 0xae2622, 0xb11f22].includes(o.tint?.getHex())) o.tint.setHex(accent)
+      })
+  }
   tree(p, 0.67, -9.41, 0.815)
   fence(p, -0.04, -9.037, 4.64, -4.53, 4)
   fence(p, -8.73, 2.1, -3.65, 4.62, 4)
@@ -479,7 +487,7 @@ export function farm(scene, p, hills, actors) {
       plots.push(plotAt(i * 4 + j))
     }
   }
-  stall(p, hills)
+  stall(p, hills, accent)
   p.traverse((o) => {
     if (
       o.tint &&

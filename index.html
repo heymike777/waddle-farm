@@ -42,6 +42,7 @@
           <button id="adventure-tab" type="button">Adventure</button>
           <button id="weekly-tab" type="button">Weekly Harvest</button>
         </div>
+        <div id="map-pages" role="group" aria-label="Farm pairs"></div>
         <div class="island-view">
           <div id="mode-art"></div>
           <span id="mode-stage"></span><span id="mode-stat"></span>
@@ -52,6 +53,20 @@
         <button id="mode-go" type="button"></button>
         <button id="mode-back" type="button" hidden>Back to adventure</button>
       </section>
+    </dialog>
+    <div id="work" hidden>
+      <button id="work-order"></button>
+      <div id="work-stock"></div>
+      <button id="work-next"></button>
+      <div><button id="work-list">Tasks</button><button id="work-shop">Upgrades</button></div>
+    </div>
+    <dialog id="work-menu" aria-labelledby="work-title">
+      <button id="work-close" aria-label="Close tasks">×</button>
+      <h2 id="work-title"></h2>
+      <p id="work-hint"></p>
+      <div><button id="tasks">Tasks</button><button id="upgrades">Upgrades</button></div>
+      <p id="work-bag"></p>
+      <div id="work-items"></div>
     </dialog>
     <div id="order" role="img" class="bubble">
       <svg viewBox="0 0 84 80" aria-hidden="true">

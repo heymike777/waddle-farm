@@ -88,17 +88,52 @@ async function send(url, signer, instructions) {
   throw Error('Confirmation timed out')
 }
 
+export const stageSize = 88
+export const chapterSize = 486 + 8 * stageSize
+
+export function readStage(data, offset = 0) {
+  const view = new DataView(data.buffer, data.byteOffset + offset, stageSize)
+  const u32 = (n) => view.getUint32(n, true)
+  const items = (offset, n) => Array.from(data.subarray(offset, offset + n))
+  data = data.subarray(offset, offset + stageSize)
+  return {
+    coins: u32(0),
+    sales: u32(4),
+    units: u32(8),
+    extra: u32(12),
+    stageXp: u32(16),
+    stock: items(20, 12),
+    upgrades: items(32, 6),
+    ready: Array.from({ length: 5 }, (_, i) => u32(38 + 4 * i)),
+    jobs: items(58, 4),
+    delivered: items(62, 3),
+    stalls: Array.from({ length: 4 }, (_, i) => view.getUint16(65 + 2 * i, true)),
+    position: {
+      x: view.getInt16(73, true) / 1000,
+      z: view.getInt16(75, true) / 1000,
+      at: Number(view.getBigInt64(77, true)),
+    },
+    site: data[85],
+    mask: data[86],
+    flags: data[87],
+  }
+}
+
 export function decodeFarm(data, wallet) {
   const view = new DataView(data.buffer, data.byteOffset, data.length)
   const version = data[0]
   if (
-    !((version === 1 && data.length === 276) || (version === 2 && data.length === 486)) ||
+    !(
+      (version === 1 && data.length === 276) ||
+      (version === 2 && data.length === 486) ||
+      (version === 3 && data.length === chapterSize)
+    ) ||
     bs58.encode(data.slice(1, 33)) !== wallet
   )
     throw Error('Invalid farm')
   const time = (i) => Number(view.getBigInt64(i, true))
-  const active = version === 2 ? data[475] : 0
-  if (active > 1) throw Error('Invalid location')
+  const active = version >= 2 ? data[475] : 0
+  if (active > (version === 3 ? 9 : 1)) throw Error('Invalid location')
   function field(i) {
     const offset = i * 199
     return {
@@ -117,14 +152,15 @@ export function decodeFarm(data, wallet) {
       ready: Array.from({ length: 20 }, (_, j) => time(offset + 116 + j * 8)),
     }
   }
-  const fields = version === 2 ? [field(0), field(1)] : [field(0)]
+  const fields = version >= 2 ? [field(0), field(1)] : [field(0)]
+  if (version === 3) for (let i = 0; i < 8; i++) fields.push(readStage(data, 486 + i * stageSize))
   return {
     version,
     active,
     fields,
     ...fields[active],
-    stars: version === 2 ? [data[476], data[477]] : undefined,
-    xp: version === 2 ? Number(view.getBigUint64(478, true)) : undefined,
+    stars: version >= 2 ? [data[476], data[477], ...fields.slice(2).map((f) => f.mask)] : undefined,
+    xp: version >= 2 ? Number(view.getBigUint64(478, true)) : undefined,
     session: bs58.encode(data.slice(33, 65)),
     expires: time(65),
     rev: view.getUint32(73, true),
@@ -180,7 +216,7 @@ export async function farmFor(wallet) {
           writable(await pda('delegation-metadata', [key(farm)], delegation)),
         ]
     await send(delegated ? rollup : base, owner, [
-      ix(wallet, [writable(farm), ...extra], [delegated ? 6 : 8, ...key(session.wallet)]),
+      ix(wallet, [writable(farm), ...extra], [delegated ? 6 : 9, ...key(session.wallet)]),
     ])
     return waitFor(rollup, (s) => s.session === session.wallet)
   }
@@ -189,8 +225,14 @@ export async function farmFor(wallet) {
     new DataView(seq.buffer).setUint32(0, rev, true)
     const accounts = [writable(farm)]
     if (op === 3) accounts.push(writable(context), read(magic))
-    if (op === 7 && actions !== 0 && actions !== 1) throw Error('Invalid destination')
-    const payload = op === 7 ? [actions] : encodeActions(actions)
+    if (op === 7 && (!Number.isInteger(actions) || actions < 0 || actions > 9))
+      throw Error('Invalid destination')
+    const payload =
+      op === 7
+        ? [actions]
+        : op === 10
+          ? [...encodeActions([{ ...actions, plot: actions.op }]), actions.arg]
+          : encodeActions(actions)
     await send(rollup, session, [ix(session.wallet, accounts, [op, ...seq, ...payload])])
     return waitFor(op === 3 ? base : rollup, (s) => s.rev === rev + 1)
   }

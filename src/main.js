@@ -1,3 +1,5 @@
+import { landscape, colors } from './chapter-art.js'
+import { production } from './production.js'
 import { modes } from './modes.js'
 import { connectFarm } from './account.js'
 import {
@@ -26,7 +28,11 @@ const account = await connectFarm()
 if (!account) throw new Error('Farm unavailable')
 const saved = account.state
 const hills = saved?.active === 1
-const paused = () => roster.paused || $('account').open || gameModes.paused
+const stage = saved?.active ?? 0
+let work,
+  displayStock = []
+const producing = () => work && !gameModes.active
+const paused = () => roster.paused || $('account').open || gameModes.paused || work?.paused
 const canvas = $('game'),
   scene = new T.Scene()
 canvas.setAttribute('aria-label', copy.controls)
@@ -71,7 +77,15 @@ function resize() {
 resize()
 const world = new T.Group(),
   actors = new T.Group()
-const { time, plots, sails } = farm(scene, world, hills, actors)
+const { time, plots, sails } = farm(
+  scene,
+  world,
+  hills,
+  actors,
+  stage,
+  stage >= 2 ? colors[stage] : undefined,
+)
+const chapter = stage >= 2 ? landscape(actors, stage, plots) : null
 const roster = characters(scene, renderer, stopMovement, account)
 window.addEventListener('resize', () => {
   resize()
@@ -129,7 +143,7 @@ for (const [i, p] of plots.entries()) {
   p.model = crop(i)
   p.model.position.set(p.x, 0.554, p.z)
   p.model.rotation.set(0.16 * Math.sin(i), i * 0.54, 0.21 * Math.cos(i))
-  p.ready = saved ? (saved.ready[i] - account.now) / 1000 : 0
+  p.ready = saved && !chapter ? (saved.ready[i] - account.now) / 1000 : 0
 }
 function hide(o) {
   o.position.y = -60
@@ -212,6 +226,7 @@ function inputEnd() {
 }
 canvas.onpointerdown = (e) => {
   if (paused() || press || e.button !== 0) return
+  work?.cancel()
   unlock()
   const rect = stick.getBoundingClientRect(),
     r = rect.width / 2
@@ -245,15 +260,19 @@ canvas.onpointerup = (e) => {
     const hitOrder =
       Math.abs(e.clientX - order.x - order.width / 2) < order.width / 2 + 6 &&
       Math.abs(e.clientY - order.y - order.height / 2) < order.height / 2 + 8
-    if (
+    const atMarket =
       hitOrder ||
       Math.hypot(x - counter.x, z - counter.z + 1.62) < 2.06 ||
       rabbits.some(({ base }) => Math.hypot(x - base.position.x, z - base.position.z + 1.47) < 1.29) ||
       Math.hypot(x - sale.x, z - sale.z) < 1.12
-    ) {
+    if (producing() && work.tap(x, z, atMarket)) {
+      inputEnd()
+      return
+    }
+    if (atMarket) {
       x = sale.x
       z = sale.z
-    } else if (Math.hypot(x - bed.x, z - bed.z + 1) < 3.28) {
+    } else if (!producing() && Math.hypot(x - bed.x, z - bed.z + 1) < 3.28) {
       const closest = plots
         .filter((p, i) => p.ready <= clock && line.canPick(i, inventory))
         .sort((a, b) => Math.hypot(a.x - x, a.z - z - 1) - Math.hypot(b.x - x, b.z - z - 1))[0]
@@ -280,12 +299,14 @@ const keyMap = {
 window.onkeydown = (e) => {
   if (paused() || !keyMap[e.code]) return
   e.preventDefault()
+  work?.cancel()
   target = null
   keys.add(e.code)
   if (!e.repeat) unlock()
 }
 window.onkeyup = (e) => keys.delete(e.code)
 function stopMovement() {
+  work?.cancel()
   keys.clear()
   target = null
   inputEnd()
@@ -297,13 +318,13 @@ let clock = 0,
   speed = 0,
   face = 0.56,
   turn = 0
-let inventory = saved?.inventory ?? 2,
+let inventory = chapter ? 0 : (saved?.inventory ?? 2),
   capacity = capacityFor(line.sales),
   payout = 0,
   level = levelFor(line.sales),
   shownOrder = -1,
-  nextSale = saved ? (saved.throwAt - account.now) / 1000 : 0,
-  nextHarvest = saved ? (saved.pickAt - account.now) / 1000 : 0,
+  nextSale = saved && !chapter ? (saved.throwAt - account.now) / 1000 : 0,
+  nextHarvest = saved && !chapter ? (saved.pickAt - account.now) / 1000 : 0,
   toastEnd = 0
 let flights = new Map()
 const velocity = new T.Vector2(),
@@ -522,6 +543,7 @@ function stack(dt) {
     face,
     clock,
   )
+  if (producing()) chapter.stack(links, displayStock)
   for (const [i, o] of load.entries()) {
     arc(i, null)
     if (i >= inventory) {
@@ -554,6 +576,7 @@ function updateCustomers() {
     const pose = line.pose(customer, clock)
     rabbits[customer.id].animate(clock, pose, customer.potatoes)
   }
+  if (producing()) return
   const remaining = line.bubble(clock) === line.front() ? line.remaining : 0
   if (remaining === shownOrder) return
   shownOrder = remaining
@@ -691,6 +714,7 @@ function frame(now) {
   previous = now
   gameModes.tick()
   if (paused()) {
+    work?.refreshMenu()
     requestAnimationFrame(frame)
     return
   }
@@ -699,9 +723,14 @@ function frame(now) {
   if (sails) sails.rotation.z = 0.62 - clock * 0.48
   adjustQuality(dt)
   walk(dt)
-  harvest()
+  if (chapter) chapter.g.scale.setScalar(producing() ? 1 : 0.0001)
+  if (producing()) {
+    work.tick()
+    chapter.update(account.state, clock, Math.floor(Date.now() / 1000))
+    for (const p of plots) p.model.scale.setScalar(0.001)
+  } else harvest()
   stack(dt)
-  trade()
+  if (!producing()) trade()
   effects(dt)
   updateCustomers()
   roster.current.sync()
@@ -709,6 +738,50 @@ function frame(now) {
   updateCamera(dt)
   render(scene)
   requestAnimationFrame(frame)
+}
+function pack(state, preferred) {
+  displayStock = []
+  const ids = state.stock.map((_, id) => id).filter((id) => state.stock[id])
+  if (ids.includes(preferred)) ids.sort((a, b) => Number(b === preferred) - Number(a === preferred))
+  for (let n = 0; n < 5; n++)
+    for (const id of ids) if (n < state.stock[id] && displayStock.length < 5) displayStock.push(id)
+}
+if (chapter) {
+  pack(saved)
+  work = production({
+    account,
+    player,
+    stop: stopMovement,
+    walk(x, z) {
+      unlock()
+      target = new T.Vector2(x, z)
+    },
+    changed(old, state, job) {
+      pack(state, job.product)
+      const reward = state.coins - old.coins
+      if (state.sales > old.sales) {
+        if (line.sales < state.sales) line.advance(clock)
+        updateLevel()
+        pop($('cash'))
+      }
+      $('total').textContent = state.coins
+      particles(player.x, 1, player.z, 12)
+      note(reward > 0 ? 987 : 650)
+      const milestone = gameModes.updated()
+      if (milestone) toast(milestone)
+      else if (reward > 0)
+        toast((state.active === 9 && state.extra > old.extra ? 'Special! ' : '') + copy.coins(reward))
+      else if (job.op === 8) toast('Upgrade complete!')
+      else if (job.op === 7) toast('Basket updated')
+      if (state.active === 9 && old.sales < 100 && state.sales === 100) {
+        for (let j = 0; j < 12; j++)
+          setTimeout(
+            () => particles(player.x + Math.random() * 5 - 2.5, 2 + Math.random() * 2, player.z, 20),
+            j * 260,
+          )
+      }
+    },
+  })
 }
 frame(previous)
 account.init?.(roster, stopMovement)

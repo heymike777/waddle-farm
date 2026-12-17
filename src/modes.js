@@ -1,3 +1,4 @@
+import { farms, hints, stageProgress } from './chapter.js'
 import { island } from './island.js'
 import { adventure, challenge, formatTime, practicePoints, practiceSeconds } from './progression.js'
 import { soldCarrots } from './market.js'
@@ -11,10 +12,13 @@ export function modes({ account, roster, stopMovement, enterPractice, leavePract
     close = $('mode-close')
   const tabs = [$('adventure-tab'), $('weekly-tab')]
   let weeklyBanner
-  const farms = ['Carrot Valley', 'Potato Hills']
+
   const active = account.state?.active ?? 0
   let selected = active
-  let progress = adventure(account.state?.sales ?? 0, !!account.state?.worker, account.offline, active)
+  let progress =
+    active >= 2
+      ? stageProgress(active, account.state)
+      : adventure(account.state?.sales ?? 0, !!account.state?.worker, account.offline, active)
   let run = null
   let switching = false
   function best(event, score) {
@@ -76,21 +80,40 @@ export function modes({ account, roster, stopMovement, enterPractice, leavePract
     button.append(label)
     return button
   })
+  const pages = Array.from({ length: 5 }, (_, i) => {
+    const button = document.createElement('button')
+    button.textContent = 2 * i + 1 + '–' + (2 * i + 2)
+    button.onclick = () => {
+      selected = i * 2
+      map()
+    }
+    return button
+  })
+  $('map-pages').replaceChildren(...pages)
   function map() {
     const state = account.state
     const stages = farms.map((_, i) => {
       const field = state?.fields[i]
-      return i === active ? progress : adventure(field?.sales ?? 0, !!field?.worker, account.offline, i)
+      return i === active
+        ? progress
+        : i >= 2
+          ? stageProgress(i, field)
+          : adventure(field?.sales ?? 0, !!field?.worker, account.offline, i)
     })
+    const page = Math.floor(selected / 2)
+    const lockedAt = (i) => i > 0 && !stages[i - 1].complete
+    pages.forEach((b, i) => b.setAttribute('aria-pressed', String(i === page)))
+    const pair = islands.slice(2 * page, 2 * page + 2)
+    if ($('mode-art').firstChild !== pair[0]) $('mode-art').replaceChildren(...pair)
     for (const [i, button] of islands.entries()) {
-      if (!button.querySelector('canvas'))
-        button.prepend(roster.landscape((tree) => island(tree, false, i === 1)))
+      if (!pair.includes(button)) continue
+      if (!button.querySelector('canvas')) button.prepend(roster.landscape((tree) => island(tree, false, i)))
       button.setAttribute('aria-pressed', String(selected === i))
-      button.classList.toggle('locked', i === 1 && !stages[0].complete)
+      button.classList.toggle('locked', lockedAt(i))
     }
     const current = stages[selected]
     const mask = state?.stars?.[selected]
-    const locked = selected === 1 && !stages[0].complete
+    const locked = lockedAt(selected)
     const here = selected === active
     $('mode-stage').textContent = 'Farm ' + (selected + 1) + (here ? ' · Here' : locked ? ' · Locked' : '')
     $('mode-stat').textContent = (state?.xp ?? progress.xp).toLocaleString('en-US') + ' XP'
@@ -102,23 +125,19 @@ export function modes({ account, roster, stopMovement, enterPractice, leavePract
         mask === undefined ? goal.value >= goal.target : !!(mask & (1 << i)),
       ]),
     )
-    let note =
-      current.stars === 3
-        ? 'All three stars earned!'
-        : current.complete
-          ? selected
-            ? 'Farm complete! Keep playing for extra stars.'
-            : 'Potato Hills unlocked! Select the island to travel.'
-          : selected
-            ? 'Pick only the crop each rabbit asks for. Orders alternate between potatoes and carrots.'
-            : 'Sell 50 carrots to unlock Potato Hills. Each star gives 250 XP.'
-    if (locked) note = 'Sell 50 carrots in Carrot Valley to unlock this farm.'
-    else if (!here && !account.wallet)
-      note = 'Travel is available in the online game with a connected wallet.'
-    else if (!here && state.version === 1)
-      note = 'Choose “Save to Solana & sign out” in My farm, then reconnect to upgrade your farm.'
+    const outdated = state && (state.version === 1 || (selected >= 2 && state.version < 3))
+    let note = hints[selected]
+    if (current.complete)
+      note =
+        selected === 9
+          ? 'Harvest Valley complete! Collect all 30 stars.'
+          : farms[selected + 1] + ' unlocked! Keep playing for extra stars.'
+    if (locked) note = 'Complete ' + farms[selected - 1] + ' to unlock this island.'
+    else if (!here && !account.wallet) note = 'Travel requires a connected wallet in the online game.'
+    else if (!here && outdated)
+      note = 'Use “Save to Solana & sign out” in My farm, then reconnect once to upgrade.'
     $('mode-note').textContent = note
-    go.disabled = !here && (locked || state?.version !== 2)
+    go.disabled = !here && (locked || !account.wallet || outdated)
     go.textContent = here ? 'Continue adventure' : locked ? 'Farm locked' : 'Travel to ' + farms[selected]
     go.onclick = here ? () => screen.close() : travel
   }
@@ -131,7 +150,7 @@ export function modes({ account, roster, stopMovement, enterPractice, leavePract
     if (weekly) {
       weeklyBanner ??= roster.landscape((tree) => island(tree, true))
       $('mode-art').replaceChildren(weeklyBanner)
-    } else $('mode-art').replaceChildren(...islands)
+    }
     close.hidden = !!run?.ended
     back.hidden = !run
     go.disabled = false
@@ -229,6 +248,14 @@ export function modes({ account, roster, stopMovement, enterPractice, leavePract
       const remaining = formatTime((run.deadline - Date.now()) / 1000)
       if ($('mode-progress').textContent !== remaining) $('mode-progress').textContent = remaining
     },
+    updated() {
+      const old = progress
+      progress = stageProgress(active, account.state)
+      hud()
+      if (progress.complete && !old.complete)
+        return active === 9 ? 'Harvest Valley complete!' : farms[active + 1] + ' unlocked!'
+      if (progress.stars > old.stars) return 'Star earned! +250 XP'
+    },
     sold(sales) {
       if (run) {
         const previous = run.points
@@ -240,8 +267,7 @@ export function modes({ account, roster, stopMovement, enterPractice, leavePract
       const old = progress
       progress = adventure(sales, !!account.state?.worker, account.offline, active)
       hud()
-      if (progress.complete && !old.complete)
-        return active ? 'Potato Hills complete! +250 XP' : 'Potato Hills unlocked! +250 XP'
+      if (progress.complete && !old.complete) return farms[active + 1] + ' unlocked! +250 XP'
       if (progress.stars > old.stars) return 'Star earned! +250 XP'
     },
   }

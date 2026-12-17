@@ -29,8 +29,9 @@ export function characters(scene, renderer, stopMovement, account) {
     slot,
     checking = false
   const sol = (price) => price / 1e9 + ' SOL'
+  const balance = () => (account.state?.active >= 2 ? account.state.coins : profile.coins)
   function updateCoins() {
-    if (!document.body.classList.contains('practicing')) $('total').textContent = profile.coins
+    if (!document.body.classList.contains('practicing')) $('total').textContent = balance()
   }
   function equip() {
     if (current) disposeModel(current.graphics)
@@ -202,7 +203,7 @@ export function characters(scene, renderer, stopMovement, account) {
   return {
     landscape: view.landscape,
     get coins() {
-      return profile.coins
+      return balance()
     },
     get current() {
       return current

@@ -96,11 +96,11 @@ if (process.argv.includes('--shop')) {
     assert.ok(state.worker)
   }
   if (process.argv.includes('--adventure')) {
-    if (state.version === 1) {
+    if (state.version < 3) {
       await update(3)
       state = await farm.open(session, owner)
     }
-    assert.equal(state.version, 2)
+    assert.equal(state.version, 3)
     console.log('Adventure', state.active, state.sales, state.xp, state.stars)
     async function deliver() {
       const count = orderSize(state.sales) - state.received
@@ -135,9 +135,28 @@ if (process.argv.includes('--shop')) {
       await deliver()
       assert.equal(state.coins, 32)
     }
+    if (process.argv.includes('--coop')) {
+      while (state.sales < 20) await deliver()
+      await update(7, 2)
+      assert.equal(state.active, 2)
+      async function visit(op, x, z) {
+        await wait(1800)
+        await update(10, { op, arg: 0, x, z, at: Date.now() })
+      }
+      if (!state.sales) {
+        if (!state.jobs[0]) {
+          if (!state.stock[0]) await visit(0, -2.1, -5.3)
+          await visit(1, -2.1, -0.9)
+        }
+        await wait(6000)
+        await visit(1, -2.1, -0.9)
+        await visit(7, 1.16, 4.74)
+        assert.equal(state.coins, 16)
+      }
+    }
     const hills = state.fields[1]
     await update(7, 0)
-    assert.deepEqual(state.fields, [valley, hills])
+    assert.deepEqual(state.fields.slice(0, 2), [valley, hills])
     console.log('Returned', state.active, state.xp, state.stars)
   }
   const prior = state

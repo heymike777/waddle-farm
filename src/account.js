@@ -90,7 +90,7 @@ export async function connectFarm() {
       saving = saving
         .then(async () => {
           if (failed) return
-          const update = await farm.update(session, rev, op, op === 7 ? destination : batch)
+          const update = await farm.update(session, rev, op, op === 7 || op === 10 ? destination : batch)
           state = update
           rev = update.rev
           return update.coins
@@ -211,7 +211,7 @@ export async function connectFarm() {
       choice.append(document.createTextNode(name), action)
       options.append(choice)
     }
-    message.textContent = 'Use a Devnet wallet with about 0.006 test SOL for setup. Sessions last 4 hours.'
+    message.textContent = 'Use a Devnet wallet with about 0.009 test SOL for setup. Sessions last 4 hours.'
     button.textContent = 'Check again'
     button.onclick = choose
   }
@@ -243,9 +243,11 @@ export async function connectFarm() {
       hire.disabled = state.worker || roster.coins < 32
       hire.textContent = state.worker ? 'Farmhand hired ✓' : 'Hire farmhand · 32 coins'
       hire.onclick = () => manage(2)
-      options.append(hire)
+      if (state.active < 2) options.append(hire)
       message.textContent =
-        'A farmhand doubles crop growth speed. Progress saves on MagicBlock Devnet while you play.'
+        state.active >= 2
+          ? 'Use Upgrades on the farm to spend coins. Adventure saves on MagicBlock Devnet.'
+          : 'A farmhand doubles crop growth speed. Progress saves on MagicBlock Devnet while you play.'
     } else {
       lock(
         complete ? 'First delivery complete!' : 'Welcome back!',
@@ -262,11 +264,16 @@ export async function connectFarm() {
       return state
     },
     async travel(destination) {
-      if (!wallet || failed || state.version !== 2) return
+      if (!wallet || failed || state.version < 2) return
       await flush()
       if (failed) return
       await flush(7, destination)
       if (!failed) location.reload()
+    },
+    async work(action) {
+      if (!wallet || failed || state.active < 2) return
+      await flush(10, action)
+      if (!failed) return state
     },
     wallet,
     now,

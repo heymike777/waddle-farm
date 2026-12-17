@@ -3,7 +3,8 @@ import {
   getTransactionEncoder,
   getCompiledTransactionMessageDecoder,
 } from '@solana/kit'
-import { farmFor, storeFor, program } from './src/chain.js'
+import { chapterSize, stageSize, farmFor, storeFor, program } from './src/chain.js'
+import { farms, hints, upgrades } from './src/chapter.js'
 import { chromium } from 'playwright'
 import { createServer } from 'vite'
 import { ed25519 } from '@noble/curves/ed25519.js'
@@ -69,10 +70,10 @@ try {
       assert.equal(msg.staticAccounts[ix.programAddressIndex], program)
       const payer = msg.staticAccounts[0]
       assert.ok(ed25519.verify(tx.signatures[payer], tx.messageBytes, bs58.decode(payer)))
-      if (ix.data[0] === 8) {
+      if (ix.data[0] === 9) {
         assert.equal(payer, address)
-        farm = Buffer.alloc(486)
-        farm[0] = 2
+        farm = Buffer.alloc(chapterSize)
+        farm[0] = 3
         farm.writeBigUInt64LE(14n, 478)
         farm.set(publicKey, 1)
         farm.set(ix.data.slice(1), 33)
@@ -91,8 +92,35 @@ try {
         assert.equal(Buffer.from(ix.data).readUInt32LE(1), farm.readUInt32LE(73))
         if (ix.data[0] === 7) {
           assert.equal(ix.data.length, 6)
-          assert.equal(ix.data[5], 1 - farm[475])
+          assert.notEqual(ix.data[5], farm[475])
           farm[475] = ix.data[5]
+        } else if (ix.data[0] === 10) {
+          assert.equal(farm[475], 2)
+          const b = Buffer.from(ix.data),
+            op = b[5],
+            offset = 486
+          assert.equal(b.length, 19)
+          const [x, z] = [b.readInt16LE(6), b.readInt16LE(8)]
+          const [X, Z] = { 0: [-2100, -5300], 1: [-2100, -900], 7: [1160, 4740] }[op]
+          assert.ok(Math.hypot(X - x, Z - z) < 975)
+          if (op === 0) farm[offset + 20] = 9
+          else if (op === 1 && !farm[offset + 58]) {
+            assert.equal(farm[offset + 20], 9)
+            farm[offset + 20]--
+            farm[offset + 58] = 34
+            farm.writeUInt32LE(Math.floor(Date.now() / 1000) + 2, offset + 42)
+          } else if (op === 1) {
+            assert.ok(farm.readUInt32LE(offset + 42) <= Math.floor(Date.now() / 1000))
+            farm[offset + 58] = 0
+            farm[offset + 22] = 2
+          } else {
+            assert.equal(op, 7)
+            assert.equal(farm[offset + 22], 2)
+            farm[offset + 22] = 0
+            farm[offset] = 16
+            farm[offset + 4] = 1
+            farm[offset + 8] = 2
+          }
         } else if (ix.data[0] === 1) {
           assert.equal(farm[475], 1)
           for (let offset = 5; offset < ix.data.length; offset += 13) {
@@ -349,6 +377,59 @@ try {
   await wait('total', 204)
   assert.equal(farm[475], 0)
   console.log('Locked farm, travel, crop and practice isolation OK')
+  farm.writeUInt32LE(20, 280)
+  farm[477] = 1
+  await page.reload()
+  await page.locator('#wallet.linked').waitFor({ state: 'visible' })
+  await tap('#mode-button')
+  await tap('#map-pages button:nth-child(2)')
+  await wait('mode-go', 'Travel to Sunny Coop')
+  await page.screenshot({ path: 'test-results/coop-map.png', animations: 'disabled' })
+  await tap('#mode-go')
+  await wait('mode-progress', '0 / 40')
+  await page.screenshot({ path: 'test-results/farm-3.png' })
+  for (const name of ['Gather wheat', 'Feed hens', 'Collect eggs', 'Deliver order']) {
+    const b = page.locator('#work-next').filter({ hasText: name })
+    await b.tap({ timeout: 18000 })
+  }
+  await wait('total', 16)
+  await wait('mode-progress', '2 / 40')
+  await tap('#mode-button')
+  await tap('#weekly-tab')
+  await tap('#mode-go')
+  await page.locator('body.practicing').waitFor()
+  assert.ok(await page.locator('#work').isHidden())
+  await tap('#mode-button')
+  await tap('#mode-back')
+  await wait('total', 16)
+  if (process.env.ALL_ISLANDS)
+    for (let i = 3; i < 10; i++) {
+      const offset = 486 + stageSize * (i - 2)
+      farm[offset - stageSize + 86] = 1
+      farm[offset] = 100
+      await page.reload()
+      await page.locator('#wallet.linked').waitFor({ state: 'visible' })
+      await tap('#mode-button')
+      await tap('#map-pages button:nth-child(' + (Math.floor(i / 2) + 1) + ')')
+      await tap('.destination[aria-label="' + farms[i] + '"]')
+      await wait('mode-go', 'Travel to ' + farms[i])
+      await tap('#mode-go')
+      await page.locator('#modes').waitFor({ state: 'hidden' })
+      await page.locator('#work-next').waitFor()
+      assert.equal(farm[475], i)
+      await page.screenshot({ path: 'test-results/farm-' + (i + 1) + '.png' })
+      await tap('#work-list')
+      await wait('work-title', farms[i])
+      await page.screenshot({ path: 'test-results/tasks-' + (i + 1) + '.png' })
+      await tap('#upgrades')
+      assert.equal(await page.locator('#work-items button').count(), upgrades[i].length)
+      await tap('#work-close')
+      await tap('#mode-button')
+      await wait('mode-note', hints[i])
+      await page.screenshot({ path: 'test-results/map-' + (i + 1) + '.png', animations: 'disabled' })
+      await tap('#mode-close')
+    }
+  console.log('Production farm, feeding, egg sale and practice return OK')
   await tap('#wallet')
   await page.screenshot({ path: 'test-results/manage.png' })
   await tap('#connect')

@@ -72,6 +72,8 @@ struct Farm {
     xp: u64,
 }
 
+mod chapter;
+use chapter::Stage;
 const LEGACY_SIZE: usize = 276;
 const PROFILE_SIZE: usize = 486;
 
@@ -107,11 +109,13 @@ impl Farm {
         let mut data = [0; PROFILE_SIZE];
         check(
             (bytes.first() == Some(&1) && bytes.len() == LEGACY_SIZE)
-                || (bytes.first() == Some(&2) && bytes.len() == PROFILE_SIZE),
+                || (bytes.first() == Some(&2) && bytes.len() == PROFILE_SIZE)
+                || (bytes.first() == Some(&3) && bytes.len() == chapter::LENGTH),
         )?;
-        data[..bytes.len()].copy_from_slice(bytes);
+        let len = bytes.len().min(PROFILE_SIZE);
+        data[..len].copy_from_slice(&bytes[..len]);
         let state = Self::try_from_slice(&data)?;
-        check(state.active <= 1)?;
+        check(state.active < if state.version == 3 { 10 } else { 2 })?;
         Ok(state)
     }
     fn load(info: &AccountInfo) -> Result<Self, ProgramError> {
@@ -135,6 +139,25 @@ impl Farm {
                 sold + potatoes + 10 * u64::from(f.sales) + 250 * u64::from(mask.count_ones());
         }
     }
+    fn visit_island(&mut self, info: &AccountInfo, target: u8) -> ProgramResult {
+        if self.version != 3 {
+            return self.travel(target);
+        }
+        check(target < 10 && target != self.active)?;
+        self.progress();
+        let unlocked = match target {
+            0 => true,
+            1 | 2 => self.stars[target as usize - 1] & 1 != 0,
+            _ => {
+                Stage::try_from_slice(&info.try_borrow_data()?[chapter::range(target - 1)])?.stars
+                    & 1
+                    != 0
+            }
+        };
+        check(unlocked)?;
+        self.active = target;
+        Ok(())
+    }
     fn travel(&mut self, target: u8) -> ProgramResult {
         check(self.version == 2 && target <= 1 && target != self.active)?;
         check(target == 0 || self.fields[0].totals(false).0 >= 50)?;
@@ -144,14 +167,29 @@ impl Farm {
     fn save(&mut self, info: &AccountInfo) -> ProgramResult {
         self.rev = self.rev.checked_add(1).ok_or(INVALID)?;
         self.progress();
+        if self.version == 3 {
+            let bytes = info.try_borrow_data()?;
+            for i in 2..10 {
+                let stage = Stage::try_from_slice(&bytes[chapter::range(i)])?;
+                self.xp += u64::from(stage.xp) + 250 * u64::from(stage.stars.count_ones());
+            }
+        }
         let data = borsh::to_vec(self)?;
         let len = if self.version == 1 {
             LEGACY_SIZE
         } else {
             PROFILE_SIZE
         };
-        check(info.data_len() == len && data.len() == PROFILE_SIZE)?;
-        info.try_borrow_mut_data()?.copy_from_slice(&data[..len]);
+        check(
+            info.data_len()
+                == if self.version == 3 {
+                    chapter::LENGTH
+                } else {
+                    len
+                }
+                && data.len() == PROFILE_SIZE,
+        )?;
+        info.try_borrow_mut_data()?[..len].copy_from_slice(&data[..len]);
         Ok(())
     }
 }
@@ -256,15 +294,20 @@ fn process(program: &Pubkey, accounts: &[AccountInfo], data: &[u8]) -> ProgramRe
         return shop(accounts, op, args);
     }
     let now = Clock::get()?.unix_timestamp * 1000;
-    if matches!(op, 0 | 6 | 8) {
+    if matches!(op, 0 | 6 | 8 | 9) {
         let seeds: &[&[u8]] = &[b"farm", user.key.as_ref()];
         let (key, bump) = Pubkey::find_program_address(seeds, program);
         check(farm.key == &key && farm.is_writable && args.len() == 32 && args != [0; 32])?;
+        let (version, size) = match op {
+            9 => (3, chapter::LENGTH),
+            8 => (2, PROFILE_SIZE),
+            _ => (1, LEGACY_SIZE),
+        };
         let mut state = if op != 6 && farm.data_is_empty() {
             let sys = rest.first().ok_or(INVALID)?;
             check(farm.owner == &SYSTEM && sys.key == &SYSTEM)?;
             let initial = Farm {
-                version: if op == 8 { 2 } else { 1 },
+                version,
                 owner: user.key.to_bytes(),
                 fields: [
                     Field {
@@ -278,7 +321,7 @@ fn process(program: &Pubkey, accounts: &[AccountInfo], data: &[u8]) -> ProgramRe
                 ],
                 ..Farm::default()
             };
-            let size = if op == 8 { PROFILE_SIZE } else { LEGACY_SIZE };
+
             let rent = Rent::get()?
                 .minimum_balance(size)
                 .saturating_sub(farm.lamports());
@@ -305,11 +348,11 @@ fn process(program: &Pubkey, accounts: &[AccountInfo], data: &[u8]) -> ProgramRe
         };
         check(state.owner == user.key.to_bytes())?;
         // Only a wallet-signed L1 delegation can fund and resize a legacy account.
-        if op == 8 && state.version == 1 {
+        if version > state.version {
             let sys = rest.first().ok_or(INVALID)?;
             check(sys.key == &SYSTEM)?;
             let extra = Rent::get()?
-                .minimum_balance(PROFILE_SIZE)
+                .minimum_balance(size)
                 .saturating_sub(farm.lamports());
             if extra > 0 {
                 invoke(
@@ -317,10 +360,12 @@ fn process(program: &Pubkey, accounts: &[AccountInfo], data: &[u8]) -> ProgramRe
                     &[user.clone(), farm.clone(), sys.clone()],
                 )?;
             }
-            farm.resize(PROFILE_SIZE)?;
-            state.version = 2;
+            let initial_len = farm.data_len();
+            farm.resize(size)?;
+            farm.try_borrow_mut_data()?[initial_len..size].fill(0);
+            state.version = version;
         }
-        check(op != 0 || state.version == 1)?;
+        check(op == 6 || state.version == version)?;
         state.session.copy_from_slice(args);
         state.expires = now + 4 * 3600 * 1000;
         state.save(farm)?;
@@ -364,7 +409,7 @@ fn process(program: &Pubkey, accounts: &[AccountInfo], data: &[u8]) -> ProgramRe
     check(args.starts_with(&state.rev.to_le_bytes()))?;
     let payload = &args[4..];
     match op {
-        1 => {
+        1 if state.active < 2 => {
             check(!payload.is_empty() && payload.len() <= 32 * 13 && payload.len() % 13 == 0)?;
             for bytes in payload.chunks_exact(13) {
                 state.fields[state.active as usize].play(
@@ -374,8 +419,17 @@ fn process(program: &Pubkey, accounts: &[AccountInfo], data: &[u8]) -> ProgramRe
                 )?;
             }
         }
-        2 if payload.is_empty() => state.fields[state.active as usize].hire()?,
-        7 if payload.len() == 1 => state.travel(payload[0])?,
+        2 if state.active < 2 && payload.is_empty() => {
+            state.fields[state.active as usize].hire()?
+        }
+        7 if payload.len() == 1 => state.visit_island(farm, payload[0])?,
+        10 if state.version == 3 && state.active >= 2 => {
+            let range = chapter::range(state.active);
+            let mut bytes = farm.try_borrow_mut_data()?;
+            let mut stage = Stage::try_from_slice(&bytes[range.clone()])?;
+            stage.visit(state.active, payload, now)?;
+            stage.serialize(&mut &mut bytes[range])?;
+        }
         3 if payload.is_empty() => {
             let [ctx, magic] = rest else {
                 return Err(INVALID);

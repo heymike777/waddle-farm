@@ -41,7 +41,15 @@ export function market(count, sales = 0, received = 0, hills = false) {
   front().potatoes = potatoes()
   front().received = received
   const order = () => orderSize(served)
+  function advance(now) {
+    front().servedAt = completedAt = now
+    served++
+    front().potatoes = potatoes()
+    front().received = 0
+    sent = 0
+  }
   return {
+    advance,
     customers,
     hills,
     get potatoes() {
@@ -71,12 +79,8 @@ export function market(count, sales = 0, received = 0, hills = false) {
       const current = front()
       if (current.received >= sent) throw Error('Unexpected crop delivery')
       if (++current.received < order()) return 0
-      current.servedAt = completedAt = now
       const reward = (potatoes() ? potatoPrice : price) * order()
-      served++
-      front().potatoes = potatoes()
-      front().received = 0
-      sent = 0
+      advance(now)
       return reward
     },
     bubble(now) {
