@@ -4,11 +4,11 @@ import {
   getCompiledTransactionMessageDecoder,
 } from '@solana/kit'
 import { penVisit } from './src/coop.js'
-import { chapterSize, readStage, stageSize, farmFor, storeFor, program } from './src/chain.js'
+import { base, rollup, chapterSize, readStage, stageSize, farmFor, storeFor, program } from './src/chain.js'
 import { farms, hints, upgrades } from './src/chapter.js'
 import { useTestWallet } from './src/wallets.js'
 import { chromium } from 'playwright'
-import { createServer } from 'vite'
+import { createServer, loadEnv } from 'vite'
 import { ed25519 } from '@noble/curves/ed25519.js'
 import bs58 from 'bs58'
 import assert from 'node:assert/strict'
@@ -22,6 +22,10 @@ const targetURL = new URL(local || vite.resolvedUrls.local[0])
 const loopback = useTestWallet(targetURL)
 if (loopback) targetURL.searchParams.set('wallet', 'devnet')
 const url = targetURL.href
+const { FRONTEND_RPC_URL } = loadEnv('development', process.cwd(), 'FRONTEND_RPC_URL')
+const l1 = new URL(FRONTEND_RPC_URL?.trim() || base).href
+const erUrl = new URL(rollup).href
+const isRpc = (url) => url.href === l1 || url.href === erUrl
 const browser = await chromium.launch({ channel: 'chrome', args: ['--enable-unsafe-swiftshader'] })
 try {
   const page = await browser.newPage({ viewport: { width: 390, height: 844 }, hasTouch: true })
@@ -40,9 +44,9 @@ try {
   const { farm: pda } = await farmFor(address)
   const signature = bs58.encode(new Uint8Array(64).fill(1))
   const account = (owner, data) => ({ owner, data: [data.toString('base64'), 'base64'] })
-  await page.route(/https:\/\/(api.devnet.solana.com|devnet-eu.magicblock.app)\//, async (route) => {
+  await page.route(isRpc, async (route) => {
     const { id, method, params } = route.request().postDataJSON()
-    const er = route.request().url().includes('magicblock')
+    const er = route.request().url() === erUrl
     let result
     if (method === 'getBalance') result = { value: 1e9 }
     else if (method === 'getLatestBlockhash')
@@ -204,7 +208,7 @@ try {
   if (loopback) {
     const calls = []
     const track = (req) => {
-      if (req.url().includes('magicblock.app') || req.url().includes('solana.com')) calls.push(req.url())
+      if (isRpc(new URL(req.url()))) calls.push(req.url())
     }
     page.on('request', track)
     await page.goto(targetURL.origin)
@@ -446,7 +450,7 @@ try {
   // The competition preview must never write gameplay or change this wallet's farm.
   const calls = []
   const track = (req) => {
-    if (req.url().includes('magicblock.app')) calls.push(req.url())
+    if (req.url() === erUrl) calls.push(req.url())
   }
   page.on('request', track)
   await tap('#mode-button')

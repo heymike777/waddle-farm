@@ -82,6 +82,15 @@ On `localhost`, `127.0.0.1` and `[::1]`, the game automatically creates a simula
 
 For the regular wallet flow, open [Devnet mode](http://127.0.0.1:5183/?wallet=devnet). Public deployments always use the regular flow.
 
+## Devnet RPC configuration
+
+Copy [.env.example](.env.example) to `.env.local` if needed. Restart Vite after changing the file.
+
+- `FRONTEND_RPC_URL` is public. Vite embeds it in both web and standalone builds. Set it in Vercel for hosted builds.
+- `BACKEND_RPC_URL` is private. Only the Node Devnet script reads it, preferring the process environment over `.env.local`. Keep it out of browser configuration and static deployments.
+
+Each endpoint independently defaults to the public Solana Devnet RPC. Gameplay on the MagicBlock rollup uses its own endpoint.
+
 ## Build and test
 
 - `npm run build` creates the web build and a self-contained `dist/Pocket-Harvest.html` for isolated offline playtests. File mode has no wallet or server rewards.

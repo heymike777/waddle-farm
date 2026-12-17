@@ -1,7 +1,8 @@
 // Use only a disposable Devnet keypair. No browser extension or server needed.
 import { readFileSync } from 'node:fs'
 import assert from 'node:assert/strict'
-import { sessionSigner, storeFor, farmFor, base, rpc, program } from '../src/chain.js'
+import { sessionSigner, storeFor, farmFor, rpc, program } from '../src/chain.js'
+import { backendRpc } from './backend-rpc.mjs'
 import { penAt, basket, feeder, nests, eggsDue } from '../src/coop.js'
 import { plotAt, sale } from '../src/rules.js'
 import { orderSize, soldCarrots } from '../src/market.js'
@@ -11,14 +12,15 @@ const owner = sessionSigner(
   Uint8Array.from(JSON.parse(readFileSync('program/target/test-keypair.json'))).slice(0, 32),
 )
 let session = sessionSigner()
-const store = await storeFor(owner.wallet)
-const farm = await farmFor(owner.wallet)
-const balance = async () => (await rpc(base, 'getBalance', owner.wallet, { commitment: 'confirmed' })).value
+const store = await storeFor(owner.wallet, backendRpc)
+const farm = await farmFor(owner.wallet, backendRpc)
+const balance = async () =>
+  (await rpc(backendRpc, 'getBalance', owner.wallet, { commitment: 'confirmed' })).value
 const before = await balance()
 console.log({ wallet: owner.wallet, lamports: before, collection: store.collection, farm: farm.farm })
 assert.ok(
   (
-    await rpc(base, 'getAccountInfo', program, {
+    await rpc(backendRpc, 'getAccountInfo', program, {
       encoding: 'base64',
       dataSlice: { offset: 0, length: 0 },
       commitment: 'confirmed',

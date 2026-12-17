@@ -14,7 +14,7 @@ import { ed25519 } from '@noble/curves/ed25519.js'
 import bs58 from 'bs58'
 import { catalog, slots } from './catalog.js'
 
-export const base = 'https://api.devnet.solana.com'
+export const base = import.meta.env?.FRONTEND_RPC_URL || 'https://api.devnet.solana.com'
 export const rollup = 'https://devnet-eu.magicblock.app'
 export const program = '2s5yq8Yt8ow1G9Wy7wtmH6NeVJoNA1HcJLZDHjTxVnvW'
 const delegation = 'DELeGGvXpWV2fqJUhqcF5ZSYMS4JTLjteaAMARRSaeSh'
@@ -81,7 +81,7 @@ async function send(url, signer, instructions) {
     preflightCommitment: 'confirmed',
   })
   for (let n = 0; n < 45; n++) {
-    await delay(url === base ? 650 : 120)
+    await delay(url === rollup ? 120 : 650)
     const [status] = (await rpc(url, 'getSignatureStatuses', [signature])).value
     if (status?.err) throw Error('Transaction failed ' + JSON.stringify(status.err))
     if (status && status.confirmationStatus !== 'processed') return signature
@@ -197,7 +197,7 @@ export function encodeActions(actions) {
   })
   return data
 }
-export async function farmFor(wallet) {
+export async function farmFor(wallet, endpoint = base) {
   const farm = await pda('farm', [key(wallet)])
   const account = async (url) => {
     const row = await info(url, farm)
@@ -213,7 +213,7 @@ export async function farmFor(wallet) {
     throw Error('Farm synchronization timed out')
   }
   async function open(session, owner, trial = false) {
-    const row = await info(base, farm)
+    const row = await info(endpoint, farm)
     if (row && row.owner !== delegation && row.owner !== program && !(row.owner === system && !row.data[0]))
       throw Error('Invalid farm account')
     if ((!row || row.owner === system) && !trial) throw Error('First delivery required')
@@ -234,7 +234,7 @@ export async function farmFor(wallet) {
           writable(await pda('delegation', [key(farm)], delegation)),
           writable(await pda('delegation-metadata', [key(farm)], delegation)),
         ]
-    await send(delegated ? rollup : base, owner, [
+    await send(delegated ? rollup : endpoint, owner, [
       ix(wallet, [writable(farm), ...extra], [delegated ? 6 : 9, ...key(session.wallet)]),
     ])
     return waitFor(rollup, (s) => s.session === session.wallet)
@@ -253,7 +253,7 @@ export async function farmFor(wallet) {
           ? [...encodeActions([{ ...actions, plot: actions.op }]), actions.arg]
           : encodeActions(actions)
     await send(rollup, session, [ix(session.wallet, accounts, [op, ...seq, ...payload])])
-    return waitFor(op === 3 ? base : rollup, (s) => s.rev === rev + 1)
+    return waitFor(op === 3 ? endpoint : rollup, (s) => s.rev === rev + 1)
   }
   return { farm, open, update }
 }
@@ -272,17 +272,17 @@ const skus = [
   'rainbow',
 ]
 const items = slots.flatMap((slot) => catalog[slot]).filter((item) => item.price)
-export async function storeFor(wallet) {
+export async function storeFor(wallet, endpoint = base) {
   const collection = await pda('collection')
   const authority = await pda('authority')
   const common = [writable(collection), read(authority), read(core), read(system)]
   async function bootstrap(signer) {
-    if (!(await info(base, collection))) return send(base, signer, [ix(wallet, common, [4])])
+    if (!(await info(endpoint, collection))) return send(endpoint, signer, [ix(wallet, common, [4])])
   }
   async function owned() {
     // Core AssetV1 prefix, wallet owner, Collection update authority and its PDA.
     const prefix = Uint8Array.of(1, ...key(wallet), 2, ...key(collection))
-    const rows = await rpc(base, 'getProgramAccounts', core, {
+    const rows = await rpc(endpoint, 'getProgramAccounts', core, {
       ...config,
       filters: [{ memcmp: { offset: 0, bytes: bs58.encode(prefix) } }],
     })
@@ -311,7 +311,7 @@ export async function storeFor(wallet) {
       const asset = await pda('item', [key(wallet), args])
       instructions.push(ix(wallet, [...common, writable(treasury), writable(asset)], [5, ...args]))
     }
-    return send(base, signer, instructions)
+    return send(endpoint, signer, instructions)
   }
   return { collection, bootstrap, owned, buy }
 }
