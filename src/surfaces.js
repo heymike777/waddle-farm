@@ -71,6 +71,7 @@ export function surface(finish) {
   const gloss = finish === 'gloss' || finish === 'produce',
     plumage = finish === 'down'
   const material = new T.MeshPhongMaterial({
+    vertexColors: finish === 'bonkTail',
     shininess: gloss ? 52 : 24,
     specular: finish === 'produce' ? 0x51402c : gloss ? 0x826b51 : 0x282018,
   })

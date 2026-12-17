@@ -1,4 +1,5 @@
 import * as T from 'three'
+import { tailTube } from './tail.js'
 import { ball, box, cyl, group, lathe, line, part, ring, shade } from './toys.js'
 import { accessory, dress } from './accessories.js'
 
@@ -221,48 +222,15 @@ function leg(root, s) {
   return { hip, shin, foot }
 }
 
-// Sweep a tapered tube along a chain of fixed-length links. Each ring follows
-// the previous frame of the curve, so even a vertical curl has no twist seam.
 function plume(body) {
-  const links = 32,
-    sides = 14,
-    length = 1.74
-  const mesh = new T.CylinderGeometry(1, 1, 1, sides, links, true)
-  const { position, normal } = mesh.attributes
-  position.setUsage(T.DynamicDrawUsage)
-  normal.setUsage(T.DynamicDrawUsage)
-  const tail = part(body, mesh, white, 0, 0.547, -0.29)
-  tail.finish = 'fur'
-  const center = new T.Vector3(),
-    tangent = new T.Vector3()
-  const across = new T.Vector3(),
-    perpendicular = new T.Vector3(),
-    radial = new T.Vector3()
-  const circle = Array.from({ length: sides + 1 }, (_, i) => {
-    const a = (2 * Math.PI * i) / sides
-    return [Math.sin(a), Math.cos(a)]
-  })
   const smooth = T.MathUtils.smoothstep
   const radius = (u) => (0.085 + 0.062 * Math.sin(2.94 * u)) * (1 - smooth(u, 0.76, 1))
-  const rings = Array.from({ length: links + 1 }, (_, j) => {
-    const u = j / links
-    return {
-      u,
-      index: j * (sides + 1),
-      width: radius(u),
-      slope: (radius(u + 0.001) - radius(u - 0.001)) / (0.002 * length),
-      yaw: 0,
-      pitch: 0,
-    }
-  })
-  let last
-  return (t, phase, motion, jump, turn) => {
-    const dt = t - last
-    last = t
-    center.set(0, 0, 0)
-    across.set(1, 0, 0)
-    for (const ring of rings) {
-      const { u, width, slope } = ring
+  const { mesh, wag } = tailTube(
+    1.74,
+    radius,
+    0.104,
+    (ring, center, follow, t, phase, motion, jump, turn) => {
+      const { u } = ring
       // The base dips below the backpack. At rest the tip curls up and
       // flicks, then streams out behind the cat as it picks up speed.
       const wave = 1.69 * t + 0.29 * Math.sin(t * 0.91) - 0.89 * u
@@ -281,32 +249,14 @@ function plume(body) {
         (-0.59 + 0.06 * motion) * (1 - smooth(u, 0.05, 0.38)) +
         (lift + 0.95 * jump) * smooth(u, 0.54, 0.81) +
         flick * (1 - 0.46 * motion) * smooth(u, 0.67, 1)
-      // Let the end catch up on turns and stops, independent of frame rate.
-      const follow = dt >= 0 && dt < 0.5 ? 1 - Math.exp(-dt / (0.022 + 0.104 * u * u)) : 1
       ring.yaw += (yaw - ring.yaw) * follow
       // Allow a tighter hook only once the tail is beside the pack.
       const limit = 1.76 + 0.56 * smooth(Math.abs(center.x), 0.82, 1.08)
       ring.pitch += (Math.min(limit, pitch) - ring.pitch) * follow
-      const horizontal = Math.cos(ring.pitch)
-      tangent.set(-Math.sin(ring.yaw) * horizontal, Math.sin(ring.pitch), -Math.cos(ring.yaw) * horizontal)
-      if (u > 0) center.addScaledVector(tangent, length / links)
-      perpendicular.crossVectors(tangent, across).normalize()
-      across.crossVectors(perpendicular, tangent)
-      let index = ring.index
-      for (const [sin, cos] of circle) {
-        radial.copy(across).multiplyScalar(sin).addScaledVector(perpendicular, cos)
-        position.setXYZ(
-          index,
-          center.x + width * radial.x,
-          center.y + width * radial.y,
-          center.z + width * radial.z,
-        )
-        radial.addScaledVector(tangent, -slope).normalize()
-        normal.setXYZ(index++, radial.x, radial.y, radial.z)
-      }
-    }
-    position.needsUpdate = normal.needsUpdate = true
-  }
+    },
+  )
+  part(body, mesh, white, 0, 0.547, -0.29).finish = 'fur'
+  return wag
 }
 
 export function jupiter(parent, look = { hats: 'none', backpacks: 'orbit' }) {

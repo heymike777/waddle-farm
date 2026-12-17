@@ -73,8 +73,9 @@ export function studio(renderer, canvas) {
     if (slot === 'characters') {
       const hero = makeHero(id)
       hero.animate(0, 0, 0, 0, 0)
-      // Center the full silhouette, including the tail on the left.
+      // Center the full silhouettes, including the tails.
       if (id === 'jupiter') hero.base.position.x = 0.192
+      if (id === 'bonk') hero.base.position.x = -0.115
       hero.root.rotation.y = id === 'bonk' ? -0.4 : 0.32
       if (valley[id]) {
         hero.root.rotation.y = id === 'oracle' ? 0.16 : 0.245

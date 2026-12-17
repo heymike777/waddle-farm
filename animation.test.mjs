@@ -215,3 +215,53 @@ test('All four Danger Valley Ducks wag their tail feathers independently of the 
     assert.ok(sample(0.52).distanceTo(sample(0.73)) > 0.04, id)
   }
 })
+
+test('BONK wags at rest and on the move, keeping the curl clear of each pack', () => {
+  for (const { id: backpacks } of catalog.backpacks) {
+    const dog = bonk(new Group(), { backpacks })
+    let tail
+    dog.base.traverse((node) => {
+      if (node.finish === 'bonkTail') tail = node
+    })
+    const vertices = tail.shape.attributes.position
+    const pack = []
+    dog.harness.traverse((node) => {
+      if (!node.shape) return
+      node.shape.computeBoundingBox()
+      pack.push({ node, box: new Box3() })
+    })
+    const local = new Matrix4(),
+      inverse = new Matrix4(),
+      point = new Vector3()
+    for (const motion of [0, 1]) {
+      const tips = new Box3()
+      for (let frame = 0; frame < 90; frame++) {
+        const t = frame / 30 + motion * 3
+        dog.animate(
+          t,
+          14.6 * t,
+          motion,
+          0.3 * motion * Math.max(0, Math.sin(7 * t)),
+          motion * Math.sin(5 * t),
+        )
+        dog.base.updateMatrixWorld()
+        inverse.copy(tail.matrixWorld).invert()
+        for (const { node, box } of pack) {
+          local.multiplyMatrices(inverse, node.matrixWorld)
+          box.copy(node.shape.boundingBox).applyMatrix4(local)
+        }
+        for (let i = 0; i < vertices.count; i++) {
+          point.fromBufferAttribute(vertices, i)
+          for (const { box } of pack) {
+            assert.ok(!box.containsPoint(point), backpacks)
+          }
+        }
+        // The last ring is the cream tip. Keep it outside BONK's rounded back.
+        point.add(tail.position)
+        assert.ok(Math.hypot(point.x, point.z / 0.91) > 0.5)
+        tips.expandByPoint(point)
+      }
+      assert.ok(tips.max.x - tips.min.x > 0.45, backpacks)
+    }
+  }
+})

@@ -1,4 +1,5 @@
 import * as T from 'three'
+import { tailTube } from './tail.js'
 import { ball, box, group, lathe, part, shade } from './toys.js'
 import { accessory, dress } from './accessories.js'
 
@@ -164,6 +165,46 @@ function arm(parent, s) {
   return { shoulder, elbow }
 }
 
+// A Shiba's tail holds a compact curl above the hips. With a pack, the
+// first stretch passes under the bag and the tip curls to one side.
+function shibaTail(body, packed) {
+  const { smoothstep, lerp } = T.MathUtils
+  const radius = (u) => (0.082 + 0.096 * smoothstep(u, 0.13, 0.66)) * (1 - smoothstep(u, 0.76, 1))
+  const { mesh, wag } = tailTube(
+    packed ? 1.95 : 1.64,
+    radius,
+    0.056,
+    (ring, _center, follow, t, phase, motion, jump, turn) => {
+      const { u } = ring
+      const idle = Math.sin(5.3 * t - 0.88 * u + 0.36 * Math.sin(2 * t)) * (0.66 + 0.23 * Math.cos(2.3 * t))
+      const run = 0.72 * Math.sin(phase - 1.42 * u)
+      const sweep = lerp(idle, run, motion) - 0.51 * turn
+      const curl = smoothstep(u, packed ? 0.49 : 0.245, 1)
+      const hook = (packed ? 3.42 : 3.82) - 0.83 * motion + 0.27 * Math.sin(4.5 * t - 2 * u) + 0.86 * jump
+      const swing = sweep * (0.19 + 0.81 * smoothstep(u, 0.08, 0.44))
+      const yaw = packed
+        ? lerp(swing, 1.53 + 0.26 * swing, smoothstep(u, 0.64, 0.84))
+        : lerp(swing, 1.21 - 0.24 * swing, smoothstep(u, 0.48, 0.79))
+      const pitch = packed ? -0.7 * (1 - smoothstep(u, 0.04, 0.34)) + curl * hook : 0.19 + curl * hook
+      ring.yaw += (yaw - ring.yaw) * follow
+      ring.pitch += (pitch - ring.pitch) * follow
+    },
+  )
+  const { uv } = mesh.attributes
+  const colors = new T.BufferAttribute(new Float32Array(uv.count * 3), 3)
+  const coat = new T.Color(orange),
+    tip = new T.Color(cream),
+    color = new T.Color()
+  for (let i = 0; i < uv.count; i++) {
+    const edge = 0.733 + 0.021 * Math.cos(uv.getX(i) * Math.PI * 6)
+    color.lerpColors(coat, tip, smoothstep(1 - uv.getY(i), edge - 0.024, edge + 0.024))
+    colors.setXYZ(i, color.r, color.g, color.b)
+  }
+  mesh.setAttribute('color', colors)
+  part(body, mesh, 0xffffff, 0, packed ? 0.681 : 0.77, -0.254).finish = 'bonkTail'
+  return wag
+}
+
 export function bonk(parent, look = { backpacks: 'crate' }) {
   const base = group(parent),
     root = group(base),
@@ -172,6 +213,7 @@ export function bonk(parent, look = { backpacks: 'crate' }) {
   const { ears, head } = face(body, look.hats)
   const wear = dress(root, head, look, 'bonk')
   const { harness, rack, packMotion } = backpack(body, look.backpacks)
+  const wag = shibaTail(body, look.backpacks !== 'none')
   const arms = sides.map((s) => arm(body, s))
   const feet = sides.map((s) => {
     const leg = group(root, s * 0.201, 0.77, 0)
@@ -191,6 +233,7 @@ export function bonk(parent, look = { backpacks: 'crate' }) {
     animate(t, phase, motion, jump, turn) {
       wear(t, phase, motion)
       packMotion?.(t)
+      wag(t, phase, motion, jump, turn)
       const step = Math.sin(phase),
         pass = Math.cos(phase)
       const breath = Math.sin(t * 2.9)
