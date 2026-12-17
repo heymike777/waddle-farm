@@ -2,6 +2,7 @@ use super::{check, near, BorshDeserialize, BorshSerialize, ProgramResult, INVALI
 
 pub const SIZE: usize = 88;
 pub const LENGTH: usize = super::PROFILE_SIZE + 8 * SIZE;
+const FIELD_SECONDS: u32 = 25;
 const GRAIN: usize = 0;
 const ROOT: usize = 1;
 const EGG: usize = 2;
@@ -274,7 +275,11 @@ impl Stage {
             }
             let mut next = self.clone();
             if next.crew(at).is_err() {
-                break;
+                // If the crew had nothing else to do, resume at the next harvest.
+                let ripe = self.ready[0];
+                if self.flags & 1 == 0 || ripe <= at || ripe > t || next.crew(ripe).is_err() {
+                    break;
+                }
             }
             *self = next;
         }
@@ -290,8 +295,9 @@ impl Stage {
         let [farmer, rancher, carrier, baker, seller] =
             [active(0), active(1), active(2), active(3), active(4)];
         let before = self.stock;
-        if farmer && self.stock[GRAIN] <= 246 {
+        if farmer && self.stock[GRAIN] <= 246 && t >= self.ready[0] {
             self.add(GRAIN, 9)?;
+            self.ready[0] = t + FIELD_SECONDS;
         }
         if rancher && self.stock[GRAIN] > 0 && self.stock[EGG] <= 252 {
             self.take(GRAIN, 1)?;
@@ -382,20 +388,42 @@ impl Stage {
         }
         match a.kind {
             0 if k == 0 => {
-                if t >= self.ready[0] {
-                    self.extra = 0;
-                    self.ready[0] = t.checked_add(if sheep { 4 } else { 6 }).ok_or(INVALID)?;
-                }
+                // Pen format 2 keeps the 88-byte layout. Each cut plot expires
+                // 0..31 seconds before ready[0]. Pack six offsets per u32,
+                // using the spare stalls[2] for the last two. See src/coop.js.
+                let end = t + u32::from(a.at % 1000 != 0) + if sheep { 20 } else { FIELD_SECONDS };
+                let old = [
+                    self.ready[2],
+                    self.ready[3],
+                    self.ready[4],
+                    u32::from(self.stalls[2]),
+                ];
+                let mut offsets = [0u32; 4];
                 let before = self.stock[GRAIN];
+                let mut cut = 0;
                 for (j, &plot) in super::PLOTS.iter().enumerate() {
-                    if self.extra & (1 << j) == 0
-                        && self.stock[GRAIN] < 255
+                    let shift = (j % 6) * 5;
+                    let delta = if self.flags == 2 {
+                        (old[j / 6] >> shift) & 31
+                    } else {
+                        0
+                    };
+                    let expiry = self.ready[0].saturating_sub(delta);
+                    if self.extra & (1 << j) != 0 && expiry > t {
+                        cut |= 1 << j;
+                        offsets[j / 6] |= (end - expiry) << shift;
+                    } else if self.stock[GRAIN] < 255
                         && near(a.position, plot, if sheep { 680 } else { 950 })
                     {
-                        self.extra |= 1 << j;
+                        cut |= 1 << j;
                         self.stock[GRAIN] += 1;
                     }
                 }
+                self.extra = cut;
+                self.flags = 2;
+                self.ready[0] = end;
+                self.ready[2..].copy_from_slice(&offsets[..3]);
+                self.stalls[2] = offsets[3] as u16;
                 check(before < self.stock[GRAIN])?;
             }
             1 if k == 0 => {
@@ -503,7 +531,7 @@ impl Stage {
                     (GRAIN, 9)
                 };
                 self.add(item, n)?;
-                self.ready[0] = t + 4;
+                self.ready[0] = t + if item == APPLE { 30 } else { FIELD_SECONDS };
             }
             1..=5 => self.produce(i, op, k, t)?,
             7 => self.ship(i, k)?,
@@ -539,8 +567,10 @@ mod tests {
         };
         s.away(100).unwrap();
         s.away(116).unwrap();
-        assert_eq!(s.stock[GRAIN], 18);
+        assert_eq!(s.stock[GRAIN], 9);
         s.away(116).unwrap();
+        assert_eq!(s.stock[GRAIN], 9);
+        s.away(133).unwrap();
         assert_eq!(s.stock[GRAIN], 18);
         s.away(10000).unwrap();
         s.away(10000).unwrap();
@@ -636,6 +666,29 @@ mod tests {
     const FIELD: (i16, i16) = (-2100, -5300);
     const FIRST: (i16, i16) = (-2350, 550);
     const BASKET_POINT: (i16, i16) = (-1200, 3730);
+    #[test]
+    fn independent_pen_clocks_survive_other_cuts_and_feeding() {
+        for (zone, delay) in [(2, 25), (3, 20)] {
+            let mut s = Stage::default();
+            let plots = super::super::PLOTS;
+            pen_visit(&mut s, zone, 0, 0, plots[19], 10).unwrap();
+            pen_visit(&mut s, zone, 0, 0, plots[0], 14).unwrap();
+            pen_visit(&mut s, zone, 1, 0, FEED, 16).unwrap();
+            assert!(pen_visit(&mut s, zone, 0, 0, plots[19], 9 + delay).is_err());
+            pen_visit(&mut s, zone, 0, 0, plots[19], 10 + delay).unwrap();
+            assert!(pen_visit(&mut s, zone, 0, 0, plots[0], 13 + delay).is_err());
+            pen_visit(&mut s, zone, 0, 0, plots[0], 14 + delay).unwrap();
+        }
+    }
+    #[test]
+    fn production_fields_respect_harvest_timers() {
+        for (i, op, delay) in [(4, 0, 25), (5, 6, 25), (7, 0, 30), (8, 0, 25), (9, 6, 25)] {
+            let mut s = Stage::default();
+            s.act(i, op, 0, 10).unwrap();
+            assert!(s.act(i, op, 0, 9 + delay).is_err());
+            s.act(i, op, 0, 10 + delay).unwrap();
+        }
+    }
     #[test]
     fn pasture_checks_contact_cooldown_and_old_jobs() {
         let mut s = Stage::default();

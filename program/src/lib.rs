@@ -365,7 +365,7 @@ impl Field {
                 self.pick_at = at + 108;
             }
             self.grow_ms[i] =
-                (if potatoes { 6000 } else { 4400 }) / if self.worker { 2 } else { 1 };
+                (if potatoes { 30 } else { 25 }) * if self.worker { 800 } else { 1000 };
         }
         if hand {
             self.hand_position = position;

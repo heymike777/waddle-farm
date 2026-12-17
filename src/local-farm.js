@@ -7,7 +7,7 @@ import { readStage, stageSize } from './chain.js'
 import { farms, jobsFor, orderFor, stageProgress, upgrades, crewReady, prime } from './chapter.js'
 import { adventure } from './progression.js'
 import { largestOrder, price, potatoPrice, orderSize, queueDelay } from './market.js'
-import { plotAt, sale, saleRadius, regrow, harvestDelay, throwDelay } from './rules.js'
+import { plotAt, sale, saleRadius, gardenDelayMs, regrow, harvestDelay, throwDelay } from './rules.js'
 
 const saveKey = 'pocket-harvest.local.v1'
 const prices = [2, 4, 8, 9, 10, 12, 24, 36, 40, 74, 6, 14]
@@ -15,7 +15,7 @@ const prices = [2, 4, 8, 9, 10, 12, 24, 36, 40, 74, 6, 14]
 function freshField(i) {
   if (i >= 2) return readStage(new Uint8Array(stageSize))
   const ready = Array(20).fill(0)
-  if (i === 0) ready[14] = ready[15] = Date.now() + regrow * 1000
+  if (i === 0) ready[14] = ready[15] = Date.now() + gardenDelayMs(false, false)
   return {
     coins: 0,
     sales: 0,
@@ -76,13 +76,14 @@ function play(s, i, { type, x, z, plot, at }, other) {
       s.hand = { ...home, at }
     } else s.bag++
   } else if (type === 'pick') {
+    if (s.ready[plot] > at) throw Error('Unavailable crop')
     if (hand) {
-      if (s.hand.cargo >= largestOrder || s.ready[plot] > at) throw Error('Unavailable crop')
+      if (s.hand.cargo >= largestOrder) throw Error('Unavailable crop')
       s.hand.cargo++
     } else if (s.inventory + other >= 4 + s.bag * 2 || !Number.isInteger(plot) || plot < 0 || plot >= 20)
       throw Error('Bag full or invalid crop')
     else s.inventory++
-    s.ready[plot] = at + (potatoes ? 6000 : regrow * 1000) / (s.worker ? 2 : 1)
+    s.ready[plot] = at + gardenDelayMs(potatoes, s.worker)
     if (!hand) s.pickAt = at + harvestDelay * 1000
   } else {
     if (hand) {
@@ -129,7 +130,10 @@ function shift(s, t) {
   if (!crewReady(s, t)) return
   const stock = s.stock,
     flags = s.flags
-  if (flags & 1 && stock[0] <= 246) stock[0] += 9
+  if (flags & 1 && stock[0] <= 246 && s.ready[0] <= t) {
+    stock[0] += 9
+    s.ready[0] = t + regrow.wheat
+  }
   if (flags & 2 && stock[0] && stock[2] <= 252) {
     stock[0]--
     stock[2] += 3
@@ -163,7 +167,7 @@ function runJob(s, i, job, t) {
   if (op === 7) return deliver(s, i, arg)
   if (!slot) {
     s.stock[product] += amount
-    s.ready[0] = t + 4
+    s.ready[0] = t + (i === 7 ? regrow.apple : op === 6 ? regrow.carrot : regrow.wheat)
   } else if (s.jobs[slot - 1]) {
     s.stock[product] += amount
     s.jobs[slot - 1] = 0
@@ -256,7 +260,9 @@ export function localFarm(storage) {
           const now = Math.floor(Date.now() / 1000)
           if (!crew.ready[4]) crew.ready[4] = now + 8
           for (let n = 0; n < 8 && crewReady(crew, now); n++) {
-            production(crew, 8, { op: 9, arg: 0, at: crew.ready[4] * 1000 })
+            // Skip idle time while the farmer waits for the next harvest.
+            const shiftAt = crewReady(crew, crew.ready[4]) ? crew.ready[4] : crew.ready[0]
+            production(crew, 8, { op: 9, arg: 0, at: shiftAt * 1000 })
           }
           if (crew.ready[4] <= now) crew.ready[4] = now + 8
         }

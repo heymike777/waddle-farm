@@ -127,9 +127,10 @@ export async function connectFarm() {
     }
     return saving
   }
+  const frameTime = (frame) => Math.round(now + frame - start)
   function record(type, player, frame, plot, zone) {
     if (failed || !wallet) return
-    actions.push({ type, x: player.x, z: player.z, plot, zone, at: Math.round(now + frame - start) })
+    actions.push({ type, x: player.x, z: player.z, plot, zone, at: frameTime(frame) })
     clearTimeout(timer)
     if (local || actions.length >= 10) void flush()
     else timer = setTimeout(flush, 200)
@@ -330,6 +331,7 @@ export async function connectFarm() {
     },
     wallet,
     now,
+    frameTime,
     record,
     initialItems: wallet ? await owned().catch(() => []) : [],
     owned,

@@ -72,7 +72,7 @@ test('local Adventure plays through all ten islands, with saved hires, stock and
       }
       at += 3000
       for (let j = 0; j < n; j++) batch.push({ type: 'give', ...sale, at: (at += 200) })
-      at += 5000
+      at += 30000
       update(1, batch)
       if (!s.worker && s.coins >= 32) {
         const coins = s.coins
@@ -123,6 +123,7 @@ test('local Adventure plays through all ten islands, with saved hires, stock and
           : i === 8 && crewReady(s, now)
             ? { op: 9, arg: 0 }
             : jobsFor(i, s, now, i === 9 ? s.sales % 4 : 0).next
+      if (job.disabled) continue
       const [x, z] = stops[job.loc] ?? [0, 0]
       update(10, { op: job.op, arg: job.arg, x, z, at })
     }
@@ -218,6 +219,7 @@ test('a hired potato hand walks to ripe plants and finishes a shared order from 
     handAction(h, plot)
     if (plot !== 20) {
       picks++
+      assert.equal(s.fields[1].ready[plot] - at, 24000)
       assert.throws(() => act({ ...action, at: at + 300 }), /Unavailable crop/)
       assert.equal(localFarm(db).state.fields[1].hand.cargo, picks)
       if (picks === 2) s = game.update(s.rev, 7, 0)
@@ -231,4 +233,20 @@ test('a hired potato hand walks to ripe plants and finishes a shared order from 
   assert.equal(s.fields[1].hand.cargo, 0)
   assert.deepEqual(s.fields[1].position, player)
   assert.throws(() => act({ ...hand, plot: 20, ...sale, at: at + 2000 }), /Unavailable delivery/)
+})
+
+test('a saved carrot cannot be picked again before its own deadline', () => {
+  const db = storage()
+  const farm = localFarm(db)
+  const at = Date.now()
+  const pick = (time) => ({ type: 'pick', plot: 0, ...plotAt(0), at: time })
+  const s = farm.update(farm.state.rev, 1, [
+    { type: 'give', ...sale, at },
+    { type: 'give', ...sale, at: at + 200 },
+    pick(at + 3000),
+  ])
+  const restored = localFarm(db)
+  assert.equal(restored.state.ready[0], at + 28000)
+  assert.throws(() => restored.update(s.rev, 1, [pick(at + 27999)]), /Unavailable crop/)
+  assert.equal(restored.update(s.rev, 1, [pick(at + 28000)]).inventory, 4)
 })

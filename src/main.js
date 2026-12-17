@@ -16,7 +16,7 @@ import {
   saleRadius,
   harvestDelay,
   throwDelay,
-  regrow,
+  gardenDelayMs,
   speedLimit,
 } from './rules.js'
 import { sparkles, trails } from './sparkle.js'
@@ -181,7 +181,7 @@ function restorePlots() {
       p.model.position.set(p.x, 0.554, p.z)
       p.model.rotation.set(0.16 * Math.sin(i), i * 0.54, 0.21 * Math.cos(i))
     }
-    p.ready = saved && !chapter ? clock + (saved.ready[i] - Date.now()) / 1000 : 0
+    p.ready = saved && !chapter ? saved.ready[i] : 0
   }
 }
 function hide(o) {
@@ -433,8 +433,8 @@ function updateHands(dt) {
     const h = (hands[i] ??= farmhand(s))
     const here = stage === i
     const due = here ? line.remaining : orderSize(s.sales) - s.received
-    const now = Date.now()
-    const plot = stepHand(h, dt, due, (j) => (here ? plots[j].ready <= clock : s.ready[j] <= now))
+    const now = account.frameTime(previous)
+    const plot = stepHand(h, dt, due, (j) => (here ? plots[j].ready <= now : s.ready[j] <= now))
     if (plot === undefined) continue
     if (!here) {
       if (
@@ -448,7 +448,7 @@ function updateHands(dt) {
       trade(h)
     } else {
       const p = plots[plot]
-      p.ready = clock + (i ? 3 : regrow / 2)
+      p.ready = now + gardenDelayMs(i === 1, true)
       p.model.scale.setScalar(0.001)
       particles(p.x, 0.92, p.z, 4)
       account.record('hand', h, previous, plot, i)
@@ -535,7 +535,7 @@ function updateEstate(dt) {
         z.chapter.clearStack()
       } else
         for (const [j, p] of z.plots.entries())
-          p.model.scale.setScalar(s.ready[j] <= Date.now() ? 1.225 : 0.001)
+          p.model.scale.setScalar(plantScale(s.ready[j] - account.frameTime(previous)))
       for (const c of z.line.customers) z.shoppers[c.id].animate(clock, z.line.pose(c, clock))
     }
     if (z.helper) {
@@ -660,7 +660,7 @@ canvas.onpointerup = (e) => {
       z = sale.z
     } else if (!producing() && Math.hypot(x - bed.x, z - bed.z + 1) < 3.28) {
       const closest = plots
-        .filter((p, i) => p.ready <= clock)
+        .filter((p, i) => p.ready <= cropTime())
         .sort((a, b) => Math.hypot(a.x - x, a.z - z - 1) - Math.hypot(b.x - x, b.z - z - 1))[0]
       if (closest) {
         x = closest.x
@@ -923,13 +923,21 @@ const gameModes = modes({
     adventureState = null
   },
 })
+// Saved crops use the same timestamps as submitted actions, even after a pause.
+function cropTime() {
+  return saved && !gameModes.active ? account.frameTime(previous) : clock * 1000
+}
+function plantScale(remaining) {
+  // Show small shoots before the final pop. Full size always means harvestable.
+  return 1.225 * Math.max(0.001, 0.36 * squash(1 - remaining / 12000) + 0.64 * squash(1 - remaining / 850))
+}
 function harvest() {
+  const now = cropTime()
   for (const [i, p] of plots.entries()) {
-    const growth = squash((clock - p.ready + 0.85) * 1.25)
-    p.model.scale.setScalar(Math.max(0.001, 1.225 * growth))
+    p.model.scale.setScalar(plantScale(p.ready - now))
     p.model.rotation.z = 0.14 * Math.cos(i) + 0.053 * Math.sin(i + clock * 2)
     if (
-      p.ready > clock ||
+      p.ready > now ||
       clock < nextHarvest ||
       distance(p) > harvestRadius ||
       inventory + otherCrops() >= capacity ||
@@ -938,7 +946,7 @@ function harvest() {
       continue
     if (!gameModes.active) account.record('pick', player, previous, i)
     nextHarvest = clock + harvestDelay
-    p.ready = clock + (line.potatoes ? 6 : regrow) / (!gameModes.active && account.state?.worker ? 2 : 1)
+    p.ready = now + gardenDelayMs(line.potatoes, !gameModes.active && account.state?.worker)
     p.model.scale.setScalar(0.001)
     flights.set(inventory, { at: clock, from: p.model.position.clone() })
     inventory++
@@ -966,7 +974,7 @@ if (!saved || (account.local && saved.rev === 0)) {
   inventory = 2
   for (let i = 0; i < 2; i++) {
     const p = plots[plots.length - 5 - i]
-    p.ready = regrow
+    if (!saved) p.ready = gardenDelayMs(false, false)
     flights.set(inventory++, { at: 0.17 + i * 0.26, from: p.model.position.clone(), duration: 1.04 })
   }
 }

@@ -250,7 +250,7 @@ export function crewReady(s, t) {
   // the current order needs bread and only the player can bake it.
   if (!(f & 8) && !bread && flour >= 2 && s.sales % 4 !== 3) return false
   return !!(
-    (f & 1 && w <= 246) ||
+    (f & 1 && w <= 246 && s.ready[0] <= t) ||
     (f & 2 && w > 0 && egg <= 252) ||
     (f & 4 && w >= 6 && flour <= 253) ||
     (f & 8 && flour >= 2 && bread < 255) ||

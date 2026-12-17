@@ -118,6 +118,10 @@ test('crew respects the manual oven, shift cooldown, stock and enabled roles', (
   s.ready[4] = 11
   assert.equal(crewReady(s, 10), false)
   assert.equal(crewReady(s, 11), true)
+  s.ready[0] = 36
+  assert.equal(crewReady(s, 35), false)
+  assert.equal(crewReady(s, 36), true)
+  s.ready[0] = 0
   s.jobs[3] = 0x61
   assert.equal(crewReady(s, 11), false)
   s.jobs[3] = 0
@@ -163,7 +167,8 @@ test('walk through wheat, deposit it at the trough, pick up a single egg at its 
   assert.equal(s.site, 2)
   assert.throws(() => visit(12, nests[0], 19))
   assert.equal(s.stalls[0], wheat - 2)
-  assert.equal(contact(s, field, 19).op, 0)
+  assert.equal(contact(s, field, 34), undefined)
+  assert.equal(contact(s, field, 35).op, 0)
 })
 test('a full trough keeps producing into the basket while away, including a partial final cycle', () => {
   const s = empty()
@@ -239,8 +244,10 @@ test('walking cuts only the touched grass, leaving stubble until regrowth', () =
   assert.throws(() => mow(plotAt(0), 11))
   mow(plotAt(1), 11)
   assert.deepEqual([s.stock[0], s.extra], [2, 3])
-  assert.equal(penAt(s, 14, 3).cut, 0)
-  mow(plotAt(0), 14)
+  assert.equal(penAt(s, 29, 3).cut, 3)
+  assert.equal(penAt(s, 30, 3).cut, 2)
+  mow(plotAt(0), 30)
+  assert.equal(penAt(s, 31, 3).cut, 1)
   assert.equal(s.stock[0], 3)
 })
 test('sheep graze through stored grass and old paid jobs finish exactly once', () => {
@@ -262,4 +269,24 @@ test('sheep graze through stored grass and old paid jobs finish exactly once', (
   penVisit(s, { ...basket, op: 13, arg: 0, at: 999000 }, 3)
   assert.deepEqual([s.stock[3], s.stalls[1], s.stalls[0], s.jobs[0]], [255, 229, 0, 0])
   assert.equal(contact(s, basket, 1000, 3), undefined)
+})
+
+test('all twenty pen timers survive staggered cuts, a trough visit and a save', () => {
+  const s = empty()
+  for (let j = 19; j >= 0; j--) penVisit(s, { ...plotAt(j), op: 0, arg: 0, at: (29 - j) * 1000 }, 3)
+  penVisit(s, { ...feeder, op: 1, arg: 0, at: 29500 }, 3)
+  const restored = structuredClone(s)
+  assert.equal(restored.stalls[0], 20)
+  for (let j = 0; j <= 20; j++) assert.equal(penAt(restored, 29 + j, 3).cut, (1 << (20 - j)) - 1)
+})
+
+test('old shared pen deadlines survive a new cut without extending them', () => {
+  const s = empty()
+  s.flags = 1
+  s.ready[0] = 15
+  s.extra = 1
+  penVisit(s, { ...plotAt(19), op: 0, arg: 0, at: 14001 }, 3)
+  assert.equal(penAt(s, 15, 3).cut, 1 << 19)
+  assert.equal(penAt(s, 34, 3).cut, 1 << 19)
+  assert.equal(penAt(s, 35, 3).cut, 0)
 })

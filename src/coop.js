@@ -1,4 +1,4 @@
-import { plotAt, sale } from './rules.js'
+import { plotAt, regrow, sale } from './rules.js'
 
 export const feeder = { x: -2.32, z: -1.84 }
 export const nests = Array.from({ length: 6 }, (_, j) => ({
@@ -14,6 +14,35 @@ export const basketLimit = 600
 export const eggOrder = (s) => 2 + (s.sales % 3)
 const legacyCarrots = (s) => (!s.flags && s.sales % 3 === 2 ? s.delivered[0] : 0)
 export const eggsDue = (s) => eggOrder(s) - (legacyCarrots(s) ? 0 : s.delivered[0])
+
+// Keep the 88-byte save. In pen format 2, each plot expires 0–31 seconds
+// before ready[0]. Six 5-bit offsets fit per word, the last two in stalls[2].
+// Older saves have a single deadline for all cut plots.
+function plotEnd(s, j) {
+  if (s.flags !== 2) return s.ready[0]
+  const word = j < 18 ? s.ready[2 + Math.floor(j / 6)] : s.stalls[2]
+  return s.ready[0] - ((word >>> (5 * (j % 6))) & 31)
+}
+
+function cutPlots(s, now) {
+  if (s.ready[0] <= now) return 0
+  let cut = s.extra
+  for (let j = 0; j < plots.length; j++) if (cut & (1 << j) && plotEnd(s, j) <= now) cut &= ~(1 << j)
+  return cut
+}
+
+function saveCut(s, cut, end) {
+  const words = [0, 0, 0, 0]
+  for (let j = 0; j < plots.length; j++)
+    if (cut & (1 << j)) words[Math.floor(j / 6)] |= (end - plotEnd(s, j)) << (5 * (j % 6))
+  s.ready[0] = end
+  s.ready[2] = words[0]
+  s.ready[3] = words[1]
+  s.ready[4] = words[2]
+  s.stalls[2] = words[3]
+  s.flags = 2
+  s.extra = cut
+}
 
 // Project the last confirmed state to this second. No idle transactions.
 // Both pens use extra for cut plots and stalls for feed and stored output.
@@ -45,7 +74,7 @@ export function penAt(s, now, zone = 2) {
   // Reserve space even if no one visits the pen before the last cycle.
   // A portion feeds the whole flock. Reserve for up to eight sheep after upgrades.
   const room = Math.min(feedLimit, Math.floor((basketLimit - stored - pending) / (sheep ? 8 : 1))) - feed
-  return { feed, eggs, stored, room, next, delay, pending, cut: s.ready[0] > now ? s.extra : 0 }
+  return { feed, eggs, stored, room, next, delay, pending, cut: cutPlots(s, now) }
 }
 
 export function harvestMask(player, cut, zone = 2) {
@@ -83,7 +112,7 @@ export function penVisit(s, action, zone = 2) {
     s.position = { x, z, at }
   }
   if (zone === 2 && legacyCarrots(s)) s.delivered[0] = 0
-  s.flags = 1
+  s.flags ||= 1
   s.site = eggs
   s.stalls[0] = feed
   s.stalls[1] = stored
@@ -91,8 +120,7 @@ export function penVisit(s, action, zone = 2) {
   if (!pending) s.jobs[0] = 0
   if (op === 0) {
     const mask = harvestMask(action, cut, zone)
-    if (now >= s.ready[0]) s.ready[0] = now + (zone === 3 ? 4 : 6)
-    s.extra = cut
+    saveCut(s, cut, Math.ceil(at / 1000) + (zone === 3 ? regrow.grass : regrow.wheat))
     for (let j = 0; j < 20 && s.stock[0] < 255; j++) {
       if (!(mask & (1 << j))) continue
       s.extra |= 1 << j

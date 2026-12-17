@@ -35,8 +35,8 @@ fn wire_layout_and_sales() {
     farm.hire().unwrap();
     assert_eq!(farm.coins, 4);
     assert!(farm.hire().is_err());
-    farm.play(action(0, 7000), 7000, false, 0).unwrap();
-    assert_eq!(farm.grow_ms[0], 2200);
+    farm.play(action(0, 27_000), 27_000, false, 0).unwrap();
+    assert_eq!(farm.grow_ms[0], 20_000);
 }
 #[test]
 fn impossible_moves_and_capacity() {
@@ -137,7 +137,7 @@ fn hills_accepts_every_plot_but_respects_shared_capacity() {
         let t = 3000 + 200 * i as i64;
         f.play(action(k, t), t, true, 1).unwrap();
     }
-    assert_eq!(f.grow_ms[2], 5600);
+    assert_eq!(f.grow_ms[2], 29_600);
     assert!(f.play(action(6, 3600), 3600, true, 1).is_err());
     for t in [6000, 6200, 6400] {
         f.play(action(20, t), t, true, 1).unwrap();
@@ -147,7 +147,7 @@ fn hills_accepts_every_plot_but_respects_shared_capacity() {
     f.play(action(20, 12000), 12000, true, 1).unwrap();
     assert_eq!((f.coins, f.sales, f.inventory), (24, 1, 0));
     f.play(action(0, 15000), 15000, true, 1).unwrap();
-    assert_eq!(f.grow_ms[0], 6000);
+    assert_eq!(f.grow_ms[0], 30_000);
 }
 #[test]
 fn pooled_coins_move_without_duplication() {
@@ -247,6 +247,28 @@ fn helper_cargo_and_field_clock_survive_save() {
     let f = &restored.fields[0];
     assert_eq!(
         (f.hand_at, f.hand_position, f.cargo, f.grow_ms[0]),
-        (4000, PLOTS[0], 1, 2200)
+        (4000, PLOTS[0], 1, 20_000)
     );
+}
+
+#[test]
+fn garden_regrowth_is_per_plot_and_shared_with_the_farmhand() {
+    for (hills, worker, delay) in [
+        (false, false, 25_000),
+        (false, true, 20_000),
+        (true, false, 30_000),
+        (true, true, 24_000),
+    ] {
+        for early in [true, false] {
+            let mut f = initial();
+            f.worker = worker;
+            f.play(action(0, 3000), 3000, hills, 0).unwrap();
+            f.play(action(1, 3300), 3300, hills, 0).unwrap();
+            let at = 3000 + delay - i64::from(early);
+            assert_eq!(f.play(action(0, at), at, hills, 0).is_ok(), !early);
+            if !early {
+                assert_eq!(f.grow_ms[1], 300);
+            }
+        }
+    }
 }
