@@ -2,7 +2,9 @@
 
 A 3D farming game built with Three.js and Vite. Fill your backpack at the carrot patch and bring carrots to the rabbits at the stall. Each customer waits for their full order and pays four coins per carrot. Every third order upgrades the backpack until it holds ten carrots.
 
-Tap the shirt below your coins to open **Wardrobe**. Choose Duckling or BONK Dog and try on hats, backpacks, glasses and effects. Drag the model to rotate it. **Save & play** applies an owned outfit. Review any new items and confirm **Buy & play** to spend farm coins. Close the wardrobe to discard a preview.
+Tap the shirt below your coins to open **Wardrobe**. Choose Duckling, BONK Dog or Jupiter Cat and try on hats, backpacks, glasses and effects. Drag the model to rotate it. **Save & play** applies an owned outfit. Review any new items and confirm **Buy & play** to spend farm coins. Close the wardrobe to discard a preview.
+
+Jupiter Cat comes with a clear helmet and an Orbit Pack. Choose **None** under Hats to restore the helmet. All three characters can equip the Orbit Pack.
 
 Unlocks are shared by all characters. Outfits are saved separately. Cosmetics leave carrying capacity, movement and orders unchanged. Coins, unlocks and outfits persist in this browser when local storage is available. The farm and orders restart on reload.
 
@@ -24,7 +26,7 @@ Open [the game](http://127.0.0.1:5183/). Move with WASD, arrow keys, a click or 
 ## Build and test
 
 - `npm run build` creates the web build and a self-contained `dist/Pocket-Harvest.html` you can open offline.
-- `node --test animation.test.mjs market.test.mjs wardrobe.test.mjs` checks both characters' gaits, backpack motion, queue, payments and outfits.
+- `node --test animation.test.mjs market.test.mjs wardrobe.test.mjs` checks all three characters' gaits, backpack motion, queue, payments and outfits.
 - `npm test` runs the unit tests, builds the game and tests desktop and touch controls in Google Chrome. Install Chrome locally before running the browser tests.
 
 The `preview` directory contains the visual concept, comparison shots and an animation study. With the development server running, use `node record.mjs 4` or `node record.mjs 10` to capture a run with the specified number of carrots under `test-results/`.

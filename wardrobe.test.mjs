@@ -2,6 +2,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { wardrobe, catalog, slots } from './src/wardrobe.js'
 import { Group } from 'three'
+import { jupiter } from './src/jupiter.js'
 import { duck } from './src/duck.js'
 import { bonk } from './src/bonk.js'
 
@@ -36,7 +37,7 @@ test('unavailable or invalid storage still allows free items', () => {
     assert.equal(w.outfit().glasses, 'round')
   }
 })
-for (const make of [duck, bonk])
+for (const make of [duck, bonk, jupiter])
   test(make.name + ' can wear every item and keeps the same cargo anchor', () => {
     const defaults = wardrobe().outfit(make.name)
     const pose = (look) => {

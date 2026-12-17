@@ -1,6 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { Box3, Group, Matrix4, Sphere, Triangle, Vector3 } from 'three'
+import { jupiter } from './src/jupiter.js'
 import { duck } from './src/duck.js'
 import { bonk } from './src/bonk.js'
 import { carrotStack } from './src/cargo.js'
@@ -8,6 +9,7 @@ import { carrotStack } from './src/cargo.js'
 for (const [name, make, height] of [
   ['Duckling', duck, 0.103],
   ['BONK Dog', bonk, 0.15],
+  ['Jupiter Cat', jupiter, 0.127],
 ]) {
   test(name + ' keeps the supporting foot planted as weight shifts', () => {
     const hero = make(new Group())
@@ -25,59 +27,70 @@ for (const [name, make, height] of [
   })
 }
 
-for (const backpacks of ['crate', 'ladybug', 'jet', 'reef'])
-  test('BONK Dog clears both straps and ' + backpacks + ' throughout the stride', () => {
-    const hero = bonk(new Group(), { backpacks })
-    // Each arm segment is a scaled sphere. In its own coordinates we can
-    // check the backpack triangles against the original, unscaled sphere.
-    const segments = [],
-      pack = []
-    for (const { shoulder } of hero.arms)
-      shoulder.traverse((node) => {
-        if (node.shape) segments.push(node)
+for (const [name, make] of [
+  ['Jupiter Cat', jupiter],
+  ['BONK Dog', bonk],
+])
+  for (const backpacks of ['crate', 'ladybug', 'jet', 'reef', 'orbit'])
+    test(name + ' clears ' + backpacks + ' throughout the stride', () => {
+      const hero = make(new Group(), { hats: 'none', backpacks })
+      // Test in arm-local coordinates. Enclose cylindrical cuffs and rings in
+      // bounding spheres and use the exact radius for scaled spherical parts.
+      const segments = [],
+        pack = []
+      for (const { shoulder } of hero.arms)
+        shoulder.traverse((node) => {
+          if (node.shape) segments.push(node)
+        })
+      hero.harness.traverse((node) => {
+        if (!node.shape) return
+        node.shape.computeBoundingBox()
+        const mesh = node.shape.index ? node.shape.toNonIndexed() : node.shape
+        pack.push({ node, points: mesh.attributes.position })
       })
-    hero.harness.traverse((node) => {
-      if (!node.shape) return
-      node.shape.computeBoundingBox()
-      const mesh = node.shape.index ? node.shape.toNonIndexed() : node.shape
-      pack.push({ node, points: mesh.attributes.position })
-    })
-    const bounds = new Box3(),
-      triangle = new Triangle(),
-      nearest = new Vector3(),
-      sphere = new Sphere()
-    const inverse = new Matrix4(),
-      local = new Matrix4()
-    for (let frame = 0; frame < 48; frame++) {
-      const phase = (frame * Math.PI) / 24
-      for (const [speed, jump] of [
-        [0, 0],
-        [0.5, 0],
-        [1, 0],
-        [1, 0.15],
-        [1, 0.3],
-      ]) {
-        hero.animate(phase, phase, speed, jump, Math.cos(phase))
-        hero.base.updateMatrixWorld()
-        for (const segment of segments) {
-          inverse.copy(segment.matrixWorld).invert()
-          sphere.radius = segment.shape.parameters.radius
-          for (const { node, points } of pack) {
-            local.multiplyMatrices(inverse, node.matrixWorld)
-            if (!bounds.copy(node.shape.boundingBox).applyMatrix4(local).intersectsSphere(sphere)) continue
-            for (let i = 0; i < points.count; i += 3) {
-              triangle.setFromAttributeAndIndices(points, i, i + 1, i + 2)
-              triangle.a.applyMatrix4(local)
-              triangle.b.applyMatrix4(local)
-              triangle.c.applyMatrix4(local)
-              triangle.closestPointToPoint(sphere.center, nearest)
-              assert.ok(!sphere.containsPoint(nearest), 'Arm hit ' + node.shape.type + ' at frame ' + frame)
+      const bounds = new Box3(),
+        triangle = new Triangle(),
+        nearest = new Vector3(),
+        sphere = new Sphere()
+      const inverse = new Matrix4(),
+        local = new Matrix4()
+      for (let frame = 0; frame < 48; frame++) {
+        const phase = (frame * Math.PI) / 24
+        for (const [speed, jump] of [
+          [0, 0],
+          [0.5, 0],
+          [1, 0],
+          [1, 0.15],
+          [1, 0.3],
+        ]) {
+          hero.animate(phase, phase, speed, jump, Math.cos(phase))
+          hero.base.updateMatrixWorld()
+          for (const segment of segments) {
+            inverse.copy(segment.matrixWorld).invert()
+            const shape = segment.shape
+            if (shape.type === 'SphereGeometry') {
+              sphere.center.set(0, 0, 0)
+              sphere.radius = shape.parameters.radius
+            } else {
+              if (!shape.boundingSphere) shape.computeBoundingSphere()
+              sphere.copy(shape.boundingSphere)
+            }
+            for (const { node, points } of pack) {
+              local.multiplyMatrices(inverse, node.matrixWorld)
+              if (!bounds.copy(node.shape.boundingBox).applyMatrix4(local).intersectsSphere(sphere)) continue
+              for (let i = 0; i < points.count; i += 3) {
+                triangle.setFromAttributeAndIndices(points, i, i + 1, i + 2)
+                triangle.a.applyMatrix4(local)
+                triangle.b.applyMatrix4(local)
+                triangle.c.applyMatrix4(local)
+                triangle.closestPointToPoint(sphere.center, nearest)
+                assert.ok(!sphere.containsPoint(nearest), 'Arm hit ' + node.shape.type + ' at frame ' + frame)
+              }
             }
           }
         }
       }
-    }
-  })
+    })
 
 for (const fps of [20, 30, 60, 120]) {
   test('the load bends, overshoots, and settles at ' + fps + ' fps', () => {

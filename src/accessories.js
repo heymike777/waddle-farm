@@ -333,7 +333,33 @@ function effect(g, id) {
       }
     })
 }
+function orbit(pack) {
+  box(pack, 0x174782, 0, 0, 0.03, 0.95, 0.622, 0.377, 0.115)
+  box(pack, 0xecfcff, 0, 0, -0.078, 0.717, 0.589, 0.393, 0.092)
+  const badge = group(pack, 0, 0.019, -0.267)
+  ball(badge, navy, 0, 0, 0, 0.433, 0.433, 0.067)
+  for (let i = -2; i <= 2; i++) {
+    const r = Math.sqrt(0.166 ** 2 - (i * 0.063) ** 2)
+    line(
+      badge,
+      i > 0 ? 0x8cffa7 : 0x1ce8f8,
+      [
+        [r, i * 0.063 + 0.038, -0.045],
+        [0, i * 0.063 + 0.016, -0.05],
+        [-r, i * 0.063 - 0.056, -0.045],
+      ],
+      0.021,
+    )
+  }
+  for (const s of sides) {
+    const tank = group(pack, 0.461 * s, 0, 0)
+    gloss(ball(tank, 0x1684e2, 0, 0, 0, 0.293, 0.749, 0.293))
+    cyl(tank, 0xf5ffff, 0, 0, 0, 0.153, 0.416)
+    for (const k of sides) ring(tank, 0x13dfe9, 0, k * 0.207, 0, 0.144, 0.024)
+  }
+}
 const designs = {
+  orbit,
   straw: strawHat,
   sprout,
   beanie,
@@ -356,17 +382,21 @@ export function accessory(parent, id) {
 
 export function dress(root, head, look, character) {
   const duck = character === 'duck'
+  const cat = character === 'jupiter'
   const hat = group(head)
   const straw = look.hats === 'straw'
   const high = look.hats === 'crown'
-  const y = high ? (duck ? 0.49 : 0.71) : duck ? 0.316 : 0.389
+  const y = high ? (duck ? 0.49 : 0.71) : duck ? 0.316 : cat ? 0.339 : 0.389
   hat.rotation.y = straw ? -0.412 : 0
-  hat.scale.setScalar(duck ? 1.058 : 0.953)
+  hat.scale.setScalar(duck || cat ? 1.058 : 0.953)
   if (straw && duck) hat.scale.y = 1.134
   hat.position.z = straw ? -0.089 : -0.021
   const animateHat = accessory(group(hat), look.hats)
   const glasses = group(head, 0, duck ? 0.009 : 0.093, duck ? 0.622 : 0.61)
-  if (!duck) glasses.scale.set(0.86, 0.87, 1)
+  if (cat) {
+    glasses.position.set(0, 0.01, 0.677)
+    glasses.scale.set(1.055, 1.14, 1)
+  } else if (!duck) glasses.scale.set(0.86, 0.87, 1)
   accessory(glasses, look.glasses)
   const animateEffect = accessory(group(root), look.effects)
   return (t, phase, motion) => {

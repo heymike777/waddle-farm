@@ -4,7 +4,7 @@ function item(id, name, price = 0, rarity = 'Common') {
 }
 const none = item('none', 'None')
 export const catalog = {
-  characters: [item('duck', 'Duckling'), item('bonk', 'BONK Dog')],
+  characters: [item('duck', 'Duckling'), item('bonk', 'BONK Dog'), item('jupiter', 'Jupiter Cat')],
   hats: [
     none,
     item('straw', 'Straw Hat'),
@@ -16,6 +16,7 @@ export const catalog = {
   backpacks: [
     none,
     item('crate', 'Farm Crate'),
+    item('orbit', 'Orbit Pack'),
     item('ladybug', 'Ladybug', 12, 'Uncommon'),
     item('jet', 'Jetpack', 32, 'Epic'),
     item('reef', 'Mini Reef', 60, 'Legendary'),
@@ -48,7 +49,7 @@ export function wardrobe(storage) {
   for (const { id } of catalog.characters) {
     const defaults = {
       hats: id === 'duck' ? 'straw' : 'none',
-      backpacks: 'crate',
+      backpacks: id === 'jupiter' ? 'orbit' : 'crate',
       glasses: 'none',
       effects: 'none',
     }

@@ -2,6 +2,7 @@ import * as T from 'three'
 import { bake, disposeModel } from './toys.js'
 import { duck } from './duck.js'
 import { bonk } from './bonk.js'
+import { jupiter } from './jupiter.js'
 import { accessory } from './accessories.js'
 
 function model(build) {
@@ -12,7 +13,7 @@ function model(build) {
   return actor
 }
 export function makeHero(id, look) {
-  return model((tree) => ({ duck, bonk })[id](tree, look))
+  return model((tree) => ({ duck, bonk, jupiter })[id](tree, look))
 }
 
 // Reuse the game's WebGL context. Only the fitting room runs while the farm is paused.
@@ -31,16 +32,22 @@ export function studio(renderer, canvas) {
     last = 0,
     angle = 0.32,
     goal = angle
-  function draw(actor, output, size, span, center, tilt = 0.42) {
+  function draw(actor, output, size, span, center, tilt = 0.42, aspect = 1) {
+    const height = size * aspect
+    camera.top = aspect
+    camera.bottom = -aspect
     camera.zoom = 2 / span
     camera.position.set(0, center + tilt * 9, 9)
     camera.lookAt(0, center, 0)
     camera.updateProjectionMatrix()
-    if (size !== target.width) {
-      target.setSize(size, size)
-      pixels = new Uint8Array(size * size * 4)
+    if (size !== target.width || height !== target.height) {
+      target.setSize(size, height)
+      pixels = new Uint8Array(size * height * 4)
     }
-    if (output.width !== size) output.width = output.height = size
+    if (output.width !== size || output.height !== height) {
+      output.width = size
+      output.height = height
+    }
     actor.sync()
     scene.add(actor.graphics)
     const alpha = renderer.getClearAlpha()
@@ -49,10 +56,10 @@ export function studio(renderer, canvas) {
     renderer.render(scene, camera)
     renderer.setRenderTarget(null)
     renderer.setClearAlpha(alpha)
-    renderer.readRenderTargetPixels(target, 0, 0, size, size, pixels)
+    renderer.readRenderTargetPixels(target, 0, 0, size, height, pixels)
     output
       .getContext('2d')
-      .putImageData(new ImageData(new Uint8ClampedArray(pixels.buffer), size, size), 0, 0)
+      .putImageData(new ImageData(new Uint8ClampedArray(pixels.buffer), size, height), 0, 0)
     scene.remove(actor.graphics)
   }
 
@@ -63,8 +70,10 @@ export function studio(renderer, canvas) {
     if (slot === 'characters') {
       const hero = makeHero(id)
       hero.animate(0, 0, 0, 0, 0)
-      hero.root.rotation.y = id === 'duck' ? 0.32 : -0.4
-      draw(hero, output, 216, 2.8, 1.23)
+      // Center the full silhouette, including the tail on the left.
+      if (id === 'jupiter') hero.base.position.x = 0.192
+      hero.root.rotation.y = id === 'bonk' ? -0.4 : 0.32
+      draw(hero, output, 216, id === 'jupiter' ? 2.32 : 2.08, id === 'jupiter' ? 1.31 : 1.23, 0.42, 1.5)
       disposeModel(hero.graphics)
     } else {
       const item = model((tree) => {
@@ -108,7 +117,7 @@ export function studio(renderer, canvas) {
   function show(id, look) {
     if (preview) disposeModel(preview.graphics)
     preview = makeHero(id, look)
-    preview.tall = id === 'bonk' && ['crown', 'wizard', 'beanie', 'sprout'].includes(look.hats)
+    preview.tall = id !== 'duck' && ['crown', 'wizard', 'beanie', 'sprout'].includes(look.hats)
     if (!frame) frame = requestAnimationFrame(tick)
   }
   function stop() {

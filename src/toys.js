@@ -155,7 +155,7 @@ export function bake(root, scene, dynamic = false) {
     if (!materials.has(finish)) materials.set(finish, surface(finish))
     const shadow = list[0].alpha !== undefined
     const mesh = new T.InstancedMesh(g, shadow ? ao : materials.get(finish), list.length)
-    mesh.castShadow = mesh.receiveShadow = !shadow
+    mesh.castShadow = mesh.receiveShadow = !shadow && finish !== 'visor'
     mesh.frustumCulled = !dynamic
     if (dynamic) mesh.instanceMatrix.setUsage(T.DynamicDrawUsage)
     list.forEach((o, i) => mesh.setColorAt(i, shadow ? new T.Color(o.alpha, 0, 0) : o.tint))

@@ -2,6 +2,13 @@ import * as T from 'three'
 
 // All patterns use model space so the grain follows the moving pieces.
 const details = {
+  iris: `
+    float cyan=1.-smoothstep(-.154,.047,localPoint.y);
+    diffuseColor.rgb=mix(vec3(.002,.009,.038),vec3(.001,.81,.94),cyan*cyan);
+  `,
+  fur: `
+    diffuseColor.rgb*=mix(vec3(.50,.83,1.),vec3(1.),smoothstep(-.58,-.16,localPoint.y));
+  `,
   wood: `
     vec3 axis=abs(normalize(modelAxis));
     vec2 wood=axis.y>.78 ? localPoint.xz : (axis.x>.72 ? localPoint.zy : localPoint.xy);
@@ -31,7 +38,35 @@ const details = {
     diffuseColor.rgb*=.845+.31*stone;
   `,
 }
+// View-space rim and softbox reflections leave the face visible from any camera angle.
+function visor() {
+  return new T.ShaderMaterial({
+    transparent: true,
+    depthWrite: false,
+    vertexShader: `
+      varying vec3 viewNormal;
+      void main(){
+        viewNormal=normalMatrix*mat3(instanceMatrix)*normal;
+        gl_Position=projectionMatrix*modelViewMatrix*instanceMatrix*vec4(position,1.);
+      }
+    `,
+    fragmentShader: `
+      varying vec3 viewNormal;
+      void main(){
+        vec3 n=normalize(viewNormal);
+        float edge=pow(1.-max(0.,n.z),2.);
+        vec2 p=mat2(.8,-.6,.6,.8)*n.xy;
+        float shine=1.-smoothstep(.88,1.,length((p-vec2(-.04,.855))*vec2(4.4,22.)));
+        shine+=1.-smoothstep(.68,1.,length((p-vec2(.262,.841))*vec2(20.,27.)));
+        vec3 tint=mix(vec3(.011,.64,.96),vec3(.67,1.,1.),smoothstep(.53,.86,edge));
+        gl_FragColor=vec4(mix(tint,vec3(1.),shine),min(.96,.036+edge*1.08+shine*.87));
+        #include <colorspace_fragment>
+      }
+    `,
+  })
+}
 export function surface(finish) {
+  if (finish === 'visor') return visor()
   const gloss = finish === 'gloss' || finish === 'produce',
     plumage = finish === 'down'
   const material = new T.MeshPhongMaterial({

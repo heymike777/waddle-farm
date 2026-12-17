@@ -529,7 +529,6 @@ button:focus-visible {
   touch-action: pan-y;
 }
 .choices[data-category='characters'] {
-  grid-template-columns: repeat(2, minmax(0, 1fr));
   grid-auto-rows: 14.38em;
 }
 [data-rarity] {
@@ -541,6 +540,7 @@ button:focus-visible {
   --card: #b7eb8c;
   --ink: #37731c;
 }
+[data-item='jupiter'],
 [data-rarity='Rare'] {
   --card: #92d8ff;
   --ink: #16679e;
@@ -621,7 +621,7 @@ button:focus-visible {
   text-shadow: 0 0.1em #388211;
 }
 .choices[data-category='characters'] span {
-  font-size: 1.12em;
+  font-size: .908em;
   margin-bottom: 0.17em;
 }
 .choices[data-category='characters'] button {
