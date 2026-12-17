@@ -101,7 +101,13 @@ export function studio(renderer, canvas) {
         effects: [2.55, 0.91, 0.19],
       }
       const config =
-        id === 'rainbow' ? [2.55, 0.14, 0.63] : id === 'crown' ? [1.32, 0.19, 0.38] : framing[slot]
+        id === 'exchange'
+          ? [1.223, 0, 0.173]
+          : id === 'rainbow'
+            ? [2.55, 0.14, 0.63]
+            : id === 'crown'
+              ? [1.32, 0.19, 0.38]
+              : framing[slot]
       draw(item, output, 192, ...config)
       disposeModel(item.graphics)
     }

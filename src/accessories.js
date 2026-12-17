@@ -1,3 +1,4 @@
+import { exchange } from './exchange.js'
 import { group, ball, box, cyl, ring, lathe, line, TAU, PI } from './toys.js'
 const sides = [-1, 1]
 const red = 0xe91e2d
@@ -359,6 +360,7 @@ function orbit(pack) {
   }
 }
 const designs = {
+  exchange,
   orbit,
   straw: strawHat,
   sprout,

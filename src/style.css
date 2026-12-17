@@ -528,6 +528,23 @@ button:focus-visible {
 .choices * {
   touch-action: pan-y;
 }
+.choices[data-category='backpacks'] {
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+  column-gap: 0.36em;
+}
+.choices[data-category='backpacks'] button {
+  grid-column: span 3;
+}
+.choices[data-category='backpacks'] button[data-item='crate'] {
+  grid-column: span 4;
+}
+.choices[data-category='backpacks'] button[data-item='exchange'] {
+  grid-column: span 5;
+  --card: #ffaca3;
+}
+.choices[data-category='backpacks'] button span {
+  font-size: 0.756em;
+}
 .choices[data-category='characters'] {
   grid-template-columns: repeat(12, minmax(0, 1fr));
   grid-template-rows: 6.19em 1.33em 6.19em;

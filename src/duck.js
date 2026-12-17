@@ -38,20 +38,32 @@ function backpack(body, id) {
   const pack = group(body)
   const animate = accessory(pack, id)
   pack.position.set(0, 1.029, -0.587)
-  pack.scale.x = 1.102
+  const exchange = id === 'exchange'
+  pack.scale.x = exchange ? 1 : 1.102
   for (const s of sides) {
     line(
       body,
-      0x7d390f,
-      [
-        [s * 0.34, 1.14, -0.38],
-        [s * 0.414, 1.07, 0.062],
-        [s * 0.432, 0.92, 0.283],
-        [s * 0.451, 0.661, 0.26],
-        [s * 0.492, 0.638, -0.315],
-        [s * 0.53, 0.793, -0.43],
-      ],
-      0.054,
+      exchange ? 0x211c23 : 0x7d390f,
+      exchange
+        ? [
+            [s * 0.3, 1.14, -0.402],
+            [s * 0.317, 1.188, -0.132],
+            [s * 0.302, 1.125, 0.114],
+            [s * 0.258, 1.008, 0.316],
+            [s * 0.253, 0.859, 0.408],
+            [s * 0.36, 0.645, 0.29],
+            [s * 0.454, 0.618, -0.136],
+            [s * 0.314, 0.793, -0.43],
+          ]
+        : [
+            [s * 0.34, 1.14, -0.38],
+            [s * 0.414, 1.07, 0.062],
+            [s * 0.432, 0.92, 0.283],
+            [s * 0.451, 0.661, 0.26],
+            [s * 0.492, 0.638, -0.315],
+            [s * 0.53, 0.793, -0.43],
+          ],
+      exchange ? 0.039 : 0.054,
     )
   }
   return animate
@@ -130,7 +142,8 @@ export function duck(parent, look = { hats: 'straw', backpacks: 'crate' }) {
     root = group(base),
     body = group(root)
   shade(base, 0, 0, 1.941, 1.24, 0.015, 0.59)
-  const packMotion = backpack(body, look.backpacks)
+  const harness = group(body)
+  const packMotion = backpack(harness, look.backpacks)
   const feet = legs(root),
     wings = overalls(body)
   const rack = group(body, 0, 1.61, -0.84)
@@ -183,6 +196,8 @@ export function duck(parent, look = { hats: 'straw', backpacks: 'crate' }) {
     base,
     root,
     rack,
+    harness,
+    arms: wings.map((shoulder) => ({ shoulder })),
     feet,
     animate(t, phase, motion, jump, turn) {
       const step = Math.sin(phase)

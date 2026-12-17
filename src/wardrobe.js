@@ -26,6 +26,7 @@ export const catalog = {
   backpacks: [
     none,
     item('crate', 'Farm Crate'),
+    item('exchange', 'Backpack Exchange'),
     item('orbit', 'Orbit Pack'),
     item('ladybug', 'Ladybug', 12, 'Uncommon'),
     item('jet', 'Jetpack', 32, 'Epic'),

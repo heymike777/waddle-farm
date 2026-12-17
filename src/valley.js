@@ -438,7 +438,8 @@ export function valleyDuck(parent, id, look = { hats: 'none', backpacks: 'crate'
   const feet = sides.map((s) => leg(root, s, id))
   const harness = group(body, 0, 1.11, -0.581)
   harness.scale.set(0.847, 0.91, 0.93)
-  if (look.backpacks !== 'none') box(harness, 0x543322, 0, 0, 0.288, 0.548, 0.469, 0.223, 0.054)
+  if (look.backpacks !== 'none')
+    box(harness, look.backpacks === 'exchange' ? 0x211c23 : 0x543322, 0, 0, 0.288, 0.548, 0.469, 0.223, 0.054)
   const animatePack = accessory(harness, look.backpacks)
   const rack = group(body, 0, 1.668, -0.846)
   return {

@@ -5,6 +5,7 @@ import { valley, valleyDuck } from './src/valley.js'
 import { jupiter } from './src/jupiter.js'
 import { duck } from './src/duck.js'
 import { bonk } from './src/bonk.js'
+import { catalog } from './src/wardrobe.js'
 import { carrotStack } from './src/cargo.js'
 
 const ducks = Object.entries(valley).map(([id, { name }]) => [
@@ -34,8 +35,10 @@ for (const [name, make, height] of [
   })
 }
 
-for (const [name, make] of [...ducks, ['Jupiter Cat', jupiter], ['BONK Dog', bonk]])
-  for (const backpacks of ['crate', 'ladybug', 'jet', 'reef', 'orbit'])
+for (const [name, make] of [...ducks, ['Jupiter Cat', jupiter], ['BONK Dog', bonk], ['Duckling', duck]])
+  for (const { id: backpacks } of catalog.backpacks.filter((item) =>
+    make === duck ? item.id === 'exchange' : item.id !== 'none',
+  ))
     test(name + ' clears ' + backpacks + ' throughout the stride', () => {
       const hero = make(new Group(), { hats: 'none', backpacks })
       // Test in arm-local coordinates. Enclose cylindrical cuffs and rings in

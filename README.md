@@ -6,6 +6,10 @@ Tap the shirt below your coins to open **Wardrobe**. Choose a character and try 
 
 Jupiter Cat comes with a clear helmet and an Orbit Pack. Choose **None** under Hats to restore the helmet. All characters can equip the Orbit Pack.
 
+Choose **Backpacks → Backpack Exchange** to equip the free red backpack on any character.
+
+![Backpack Exchange on Duckling, BONK Dog and Jupiter Cat](preview/backpack-exchange.png)
+
 The **Danger Valley Ducks** collection includes Stitches, Oracle, Sol and Blaze. Each duck has a separate outfit. Selecting **None** under Hats restores the original cap or feathers.
 
 ![Stitches, Oracle, Sol and Blaze](preview/valley-ducks.png)

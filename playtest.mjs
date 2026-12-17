@@ -205,6 +205,30 @@ try {
   await wait('need', 2)
   assert.deepEqual(errors, [])
   console.log('Danger Valley Ducks selection, reload and touch sale OK')
+  await gear.tap()
+  await dog.tap()
+  await choose('backpacks', 'exchange')
+  await wait('item-name', 'Backpack Exchange')
+  assert.ok(
+    await page
+      .locator('#choices')
+      .evaluate(
+        (grid) => grid.scrollHeight <= grid.clientHeight + 1 && grid.scrollWidth <= grid.clientWidth + 1,
+      ),
+    'All backpack options must fit the narrow viewport',
+  )
+  await resume.tap()
+  await page.reload()
+  await frames(5)
+  await wait('total', 72)
+  await gear.tap()
+  await page.locator('[data-slot=backpacks]').tap()
+  assert.equal(await page.locator('[data-item=exchange]').getAttribute('aria-pressed'), 'true')
+  await resume.tap()
+  await page.locator('#order').tap({ force: true })
+  await wait('total', 88)
+  assert.deepEqual(errors, [])
+  console.log('Backpack Exchange fit, selection, restore and delivery OK')
 } finally {
   await browser.close()
 }

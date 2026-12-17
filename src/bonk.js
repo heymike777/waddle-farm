@@ -120,12 +120,14 @@ function backpack(body, id) {
   const rack = group(crate, 0, 0.581, -0.105)
   if (id === 'none') return { harness, rack }
   const packMotion = accessory(crate, id)
-  box(harness, 0x85411c, 0, 1.16, -0.382, 0.63, 0.52, 0.223, 0.08)
+  const exchange = id === 'exchange'
+  const strap = exchange ? 0x211c23 : 0x88451c
+  box(harness, exchange ? strap : 0x85411c, 0, 1.16, -0.382, 0.63, 0.52, 0.223, 0.08)
   // Follow BONK's tapered chest, passing over the shoulder and under the arm.
   for (const s of sides) {
     const path = new T.CatmullRomCurve3(
       [
-        [0.38, 1.367, -0.47],
+        exchange ? [0.245, 1.367, -0.57] : [0.38, 1.367, -0.47],
         [0.414, 1.491, -0.236],
         [0.501, 1.515, -0.076],
         [0.533, 1.526, 0.12],
@@ -137,14 +139,14 @@ function backpack(body, id) {
         [0.49, 0.857, 0.064],
         [0.48, 0.874, -0.114],
         [0.411, 0.917, -0.259],
-        [0.39, 0.943, -0.48],
+        exchange ? [0.26, 0.943, -0.554] : [0.39, 0.943, -0.48],
       ].map(([x, y, z]) => new T.Vector3(s * x, y, z)),
     )
-    part(harness, new T.TubeGeometry(path, 48, 0.043, 10, false), 0x88451c, 0, 0, 0)
+    part(harness, new T.TubeGeometry(path, 48, 0.043, 10, false), strap, 0, 0, 0)
     const buckle = group(harness, s * 0.311, 1.143, 0.459)
     buckle.rotation.set(-0.2, s * 0.57, -s * 0.25, 'YXZ')
     box(buckle, 0xffbb39, 0, 0, 0, 0.135, 0.126, 0.065, 0.02).finish = 'gloss'
-    box(buckle, 0x743410, 0, 0, 0.032, 0.072, 0.063, 0.016, 0.006)
+    box(buckle, exchange ? strap : 0x743410, 0, 0, 0.032, 0.072, 0.063, 0.016, 0.006)
   }
   return { harness, rack, packMotion }
 }
