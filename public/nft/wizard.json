@@ -1,0 +1,25 @@
+{
+  "name": "Stardust",
+  "description": "Pocket Harvest wardrobe on Solana Devnet.",
+  "image": "https://pocket-harvest-tau.vercel.app/nft/wizard.png",
+  "external_url": "https://pocket-harvest-tau.vercel.app/",
+  "attributes": [
+    {
+      "trait_type": "Slot",
+      "value": "hats"
+    },
+    {
+      "trait_type": "Rarity",
+      "value": "Epic"
+    }
+  ],
+  "properties": {
+    "category": "image",
+    "files": [
+      {
+        "uri": "https://pocket-harvest-tau.vercel.app/nft/wizard.png",
+        "type": "image/png"
+      }
+    ]
+  }
+}

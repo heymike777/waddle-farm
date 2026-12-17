@@ -1,0 +1,78 @@
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
+import { catalog, slots } from './src/catalog.js'
+import { decodeFarm, encodeActions, sessionSigner, storeFor } from './src/chain.js'
+import bs58 from 'bs58'
+
+test('Borsh farm snapshots validate owner, discriminator and size', () => {
+  const { wallet } = sessionSigner()
+  const row = Buffer.alloc(276)
+  row[0] = 1
+  row.set(bs58.decode(wallet), 1)
+  row.writeUInt32LE(1234, 77)
+  row[87] = 1
+  row.writeInt16LE(-1500, 88)
+  row.writeBigInt64LE(1234567890123n, 268)
+  const state = decodeFarm(row, wallet)
+  assert.equal(state.coins, 1234)
+  assert.ok(state.worker)
+  assert.equal(state.position.x, -1.5)
+  assert.equal(state.ready[19], 1234567890123)
+  assert.throws(() => decodeFarm(row, sessionSigner().wallet))
+  assert.throws(() => decodeFarm(row.subarray(0, 275), wallet))
+  row[0] = 2
+  assert.throws(() => decodeFarm(row, wallet))
+})
+test('harvest and market actions are fixed little endian records', () => {
+  const at = 1234567890123
+  const data = Buffer.from(
+    encodeActions([
+      { type: 'pick', plot: 19, x: -2.333, z: -4.41, at },
+      { type: 'give', x: 1.16, z: 4.74, at: at + 2100 },
+    ]),
+  )
+  assert.equal(data.length, 26)
+  assert.equal(data[0], 19)
+  assert.equal(data.readInt16LE(1), -2333)
+  assert.equal(data.readBigInt64LE(5), BigInt(at))
+  assert.equal(data[13], 20)
+  assert.equal(data.readInt16LE(16), 4740)
+})
+test('all paid items have metadata, matching on-chain prices and images', () => {
+  const program = readFileSync('program/src/lib.rs', 'utf8')
+  for (const entry of slots.flatMap((slot) => catalog[slot]).filter((item) => item.price)) {
+    const file = 'public/nft/' + entry.id
+    const json = JSON.parse(readFileSync(file + '.json'))
+    assert.equal(json.name, entry.name)
+    assert.ok(json.image.endsWith('/nft/' + entry.id + '.png'))
+    assert.equal(readFileSync(file + '.png').readUInt32BE(0), 0x89504e47)
+    assert.ok(program.includes('("' + entry.id + '", "' + entry.name + '", ' + entry.price / 1e6 + ')'))
+  }
+})
+test('Core ownership requires correct program, owner, collection and URI', async (t) => {
+  const { wallet } = sessionSigner()
+  const store = await storeFor(wallet)
+  const path = Buffer.from('https://pocket-harvest-tau.vercel.app/nft/crown.json')
+  const raw = Buffer.concat([
+    Buffer.of(1),
+    bs58.decode(wallet),
+    Buffer.of(2),
+    bs58.decode(store.collection),
+    Buffer.alloc(8),
+    path,
+  ])
+  raw.writeUInt32LE(path.length, 70)
+  let owner = 'CoREENxT6tW1HoK8ypY1SxRMZTcVPm7R94rH4PZNhX7d'
+  t.mock.method(globalThis, 'fetch', async () =>
+    Response.json({ result: [{ account: { owner, data: [raw.toString('base64'), 'base64'] } }] }),
+  )
+  assert.deepEqual(await store.owned(), ['crown'])
+  for (const offset of [0, 1, 33, 34, 75]) {
+    raw[offset] ^= 1
+    assert.deepEqual(await store.owned(), [])
+    raw[offset] ^= 1
+  }
+  owner = wallet
+  assert.deepEqual(await store.owned(), [])
+})

@@ -20,7 +20,7 @@ export function makeHero(id, look) {
 }
 
 // Reuse the game's WebGL context. Only the fitting room runs while the farm is paused.
-export function studio(renderer, canvas) {
+export function studio(renderer, canvas, cardSize = 192) {
   const scene = new T.Scene()
   const camera = new T.OrthographicCamera(-1, 1, 1, -1, 0.1, 20)
   const key = new T.DirectionalLight(0xfff3df, 2.52)
@@ -110,7 +110,7 @@ export function studio(renderer, canvas) {
             : id === 'crown'
               ? [1.32, 0.19, 0.38]
               : framing[slot]
-      draw(item, output, 192, ...config)
+      draw(item, output, cardSize, ...config)
       disposeModel(item.graphics)
     }
     output.setAttribute('aria-hidden', 'true')

@@ -1,0 +1,99 @@
+// Use only a disposable Devnet keypair. No browser extension or server needed.
+import { readFileSync } from 'node:fs'
+import assert from 'node:assert/strict'
+import { sessionSigner, storeFor, farmFor, base, rpc, program } from '../src/chain.js'
+import { plotAt, sale } from '../src/rules.js'
+import { catalog } from '../src/catalog.js'
+const owner = sessionSigner(
+  Uint8Array.from(JSON.parse(readFileSync('program/target/test-keypair.json'))).slice(0, 32),
+)
+let session = sessionSigner()
+const store = await storeFor(owner.wallet)
+const farm = await farmFor(owner.wallet)
+const balance = async () => (await rpc(base, 'getBalance', owner.wallet, { commitment: 'confirmed' })).value
+const before = await balance()
+console.log({ wallet: owner.wallet, lamports: before, collection: store.collection, farm: farm.farm })
+assert.ok(
+  (
+    await rpc(base, 'getAccountInfo', program, {
+      encoding: 'base64',
+      dataSlice: { offset: 0, length: 0 },
+      commitment: 'confirmed',
+    })
+  ).value?.executable,
+  'Program missing',
+)
+if (process.argv.includes('--shop')) {
+  console.log('collection', await store.bootstrap(owner))
+  const ids = await store.owned()
+  console.log('Owned', ids)
+  if (!ids.includes('sprout')) {
+    console.log('mint', await store.buy(owner, [catalog.hats[2]]))
+    assert.ok((await store.owned()).includes('sprout'))
+  }
+  console.log('shop cost', before - (await balance()))
+} else {
+  let state = await farm.open(session, owner, true)
+  console.log('delegated', state.rev, state.coins, 'lamports', before - (await balance()))
+  if (process.argv.includes('--rotate')) {
+    const prior = state
+    session = sessionSigner()
+    state = await farm.open(session, owner)
+    assert.equal(state.rev, prior.rev + 1)
+    assert.equal(state.coins, prior.coins)
+    assert.equal(state.session, session.wallet)
+    assert.deepEqual(await farm.open(session), state)
+    console.log('Reconnected with a fresh session')
+  }
+  async function update(op, actions) {
+    const start = performance.now()
+    state = await farm.update(session, state.rev, op, actions)
+    console.log(
+      'rev',
+      state.rev,
+      'coins',
+      state.coins,
+      'inventory',
+      state.inventory,
+      'worker',
+      state.worker,
+      'ms',
+      Math.round(performance.now() - start),
+    )
+  }
+  if (state.sales === 1 && !state.inventory) {
+    const wait = (ms) => new Promise((r) => setTimeout(r, ms))
+    await wait(2400)
+    await update(
+      1,
+      [0, 1, 2, 3].map((plot) => ({
+        type: 'pick',
+        plot,
+        ...plotAt(plot),
+        at: Date.now() - 450 + 150 * plot,
+      })),
+    )
+    assert.equal(state.inventory, 4)
+    await wait(2100)
+    await update(
+      1,
+      [0, 1].map((i) => ({ type: 'give', ...sale, at: Date.now() - 160 + 160 * i })),
+    )
+    assert.equal(state.coins, 24)
+    await wait(1550)
+    await update(
+      1,
+      [0, 1].map((i) => ({ type: 'give', ...sale, at: Date.now() - 160 + 160 * i })),
+    )
+    await wait(2300)
+    await update(1, [{ type: 'pick', plot: 3, ...plotAt(3), at: Date.now() }])
+    await wait(2100)
+    await update(1, [{ type: 'give', ...sale, at: Date.now() }])
+    assert.equal(state.coins, 36)
+    await update(2)
+    assert.equal(state.coins, 4)
+    assert.ok(state.worker)
+  }
+  await update(3)
+  console.log('Committed to Devnet, net cost', before - (await balance()))
+}

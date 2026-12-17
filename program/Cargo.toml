@@ -1,0 +1,24 @@
+[package]
+name = "harvest"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.89"
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+ephemeral-rollups-sdk = "=0.20.1"
+solana-program = "=3.0.0"
+solana-system-interface = { version = "2", features = ["bincode"] }
+mpl-core = "=0.12.1"
+borsh = { version = "1.5", features = ["derive"] }
+
+[profile.release]
+overflow-checks = true
+lto = "fat"
+codegen-units = 1
+opt-level = "s"
+strip = "symbols"
+[profile.dev]
+debug = 0

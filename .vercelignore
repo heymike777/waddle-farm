@@ -15,3 +15,6 @@ README.md
 *.key
 *.p8
 wallet-playtest.mjs
+
+program/
+scripts/

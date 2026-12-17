@@ -1,37 +1,41 @@
 import { catalog, slots } from './catalog.js'
 export { catalog, slots }
-const key = 'pocket-harvest.wardrobe.v1'
 export function wardrobe(storage, snapshot) {
-  let data = snapshot
-  if (storage && !data) {
-    try {
-      data = JSON.parse(storage.getItem(key)) || { character: storage.getItem('pocket-harvest.character') }
-    } catch {
-      /* Continue without storage. */
-    }
+  const key = 'pocket-harvest.wardrobe.v2.' + (snapshot?.wallet ?? (snapshot ? 'guest' : 'offline'))
+  let data
+  try {
+    data = JSON.parse(
+      storage?.getItem(key) ||
+        (snapshot?.wallet && storage?.getItem('pocket-harvest.wardrobe.v2.guest')) ||
+        'null',
+    ) || { character: storage?.getItem('pocket-harvest.character') }
+  } catch {
+    /* Storage is optional for cosmetic preferences. */
   }
+  const owned = new Set(snapshot?.owned || [])
   const owns = (entry) => !entry.price || owned.has(entry.id)
-  const owned = new Set(Array.isArray(data?.owned) ? data.owned : [])
   const looks = {}
-  for (const { id } of catalog.characters) {
-    const defaults = {
-      hats: id === 'duck' ? 'straw' : 'none',
-      backpacks: id === 'jupiter' ? 'orbit' : 'crate',
-      glasses: 'none',
-      effects: 'none',
+  function sanitize(source) {
+    for (const { id } of catalog.characters) {
+      const defaults = {
+        hats: id === 'duck' ? 'straw' : 'none',
+        backpacks: id === 'jupiter' ? 'orbit' : 'crate',
+        glasses: 'none',
+        effects: 'none',
+      }
+      for (const slot of slots) {
+        const match = catalog[slot].find((entry) => entry.id === source?.[id]?.[slot] && owns(entry))
+        if (match) defaults[slot] = match.id
+      }
+      looks[id] = defaults
     }
-    for (const slot of slots) {
-      const match = catalog[slot].find((entry) => entry.id === data?.looks?.[id]?.[slot] && owns(entry))
-      if (match) defaults[slot] = match.id
-    }
-    looks[id] = defaults
   }
+  sanitize(data?.looks)
   let character = catalog.characters.find((entry) => entry.id === data?.character)?.id ?? 'duck'
-  let coins = Number.isSafeInteger(data?.coins) && data.coins > 0 ? data.coins : 0
+  let coins = snapshot?.coins ?? (snapshot ? 0 : data?.coins || 0)
   function save() {
-    if (!storage) return
     try {
-      storage.setItem(key, JSON.stringify({ character, coins, owned: [...owned], looks }))
+      storage?.setItem(key, JSON.stringify({ character, looks, coins: snapshot ? undefined : coins }))
     } catch {
       /* The outfit still works in this session. */
     }
@@ -45,6 +49,11 @@ export function wardrobe(storage, snapshot) {
   return {
     owns,
     quote,
+    sync(ids) {
+      owned.clear()
+      for (const id of ids) owned.add(id)
+      sanitize(looks)
+    },
     get coins() {
       return coins
     },
@@ -54,18 +63,12 @@ export function wardrobe(storage, snapshot) {
     outfit(id = character) {
       return { ...looks[id] }
     },
-    snapshot() {
-      return { character, coins, owned: [...owned], looks }
-    },
     earn() {
       coins++
-      save()
+      if (!snapshot) save()
     },
-    apply(id, look, confirmedCost = 0) {
-      const { items, cost } = quote(look)
-      if (cost !== confirmedCost || cost > coins) return false
-      coins -= cost
-      for (const entry of items) owned.add(entry.id)
+    apply(id, look) {
+      if (quote(look).cost) return false
       character = id
       looks[id] = { ...look }
       save()

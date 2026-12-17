@@ -1,6 +1,7 @@
 export const valleyNames = { stitches: 'Stitches', oracle: 'Oracle', sol: 'Sol', blaze: 'Blaze' }
 
 // Item IDs are shared across characters. Only the equipped slots belong to a hero.
+// Devnet prices are integer lamports. Keep in sync with ITEMS in the program.
 function item(id, name, price = 0, rarity = 'Common') {
   return { id, name, price, rarity }
 }
@@ -18,31 +19,31 @@ export const catalog = {
   hats: [
     none,
     item('straw', 'Straw Hat'),
-    item('sprout', 'Sprout Cap', 8, 'Uncommon'),
-    item('beanie', 'Snow Puff', 16, 'Rare'),
-    item('wizard', 'Stardust', 32, 'Epic'),
-    item('crown', 'Royal Gold', 64, 'Legendary'),
+    item('sprout', 'Sprout Cap', 1_000_000, 'Uncommon'),
+    item('beanie', 'Snow Puff', 2_000_000, 'Rare'),
+    item('wizard', 'Stardust', 4_000_000, 'Epic'),
+    item('crown', 'Royal Gold', 8_000_000, 'Legendary'),
   ],
   backpacks: [
     none,
     item('crate', 'Farm Crate'),
     item('exchange', 'Backpack Exchange'),
     item('orbit', 'Orbit Pack'),
-    item('ladybug', 'Ladybug', 12, 'Uncommon'),
-    item('jet', 'Jetpack', 32, 'Epic'),
-    item('reef', 'Mini Reef', 60, 'Legendary'),
+    item('ladybug', 'Ladybug', 1_000_000, 'Uncommon'),
+    item('jet', 'Jetpack', 4_000_000, 'Epic'),
+    item('reef', 'Mini Reef', 8_000_000, 'Legendary'),
   ],
   glasses: [
     none,
     item('round', 'Bookworm'),
-    item('shades', 'Cool Blue', 12, 'Rare'),
-    item('hearts', 'Lovebug', 24, 'Epic'),
+    item('shades', 'Cool Blue', 2_000_000, 'Rare'),
+    item('hearts', 'Lovebug', 4_000_000, 'Epic'),
   ],
   effects: [
     none,
     item('spark', 'Starshine'),
-    item('wings', 'Butterflies', 20, 'Rare'),
-    item('rainbow', 'Rainbow', 80, 'Mythic'),
+    item('wings', 'Butterflies', 2_000_000, 'Rare'),
+    item('rainbow', 'Rainbow', 10_000_000, 'Mythic'),
   ],
 }
 export const slots = Object.keys(catalog).filter((key) => key !== 'characters')

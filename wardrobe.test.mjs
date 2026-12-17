@@ -5,28 +5,27 @@ import { wardrobe, catalog, slots } from './src/wardrobe.js'
 import { makeHero } from './src/studio.js'
 import { disposeModel } from './src/toys.js'
 
-test('old character choice, independent outfits and shared purchases survive a reload', () => {
+test('Core ownership grants shared access, never spends coins and follows transfers', () => {
   const values = new Map([['pocket-harvest.character', 'bonk']])
-  const storage = { getItem: (k) => values.get(k) ?? null, setItem: (k, v) => values.set(k, v) }
-  const w = wardrobe(storage)
-  assert.equal(w.character, 'bonk')
-  const draft = w.outfit()
-  draft.hats = 'sprout'
-  draft.glasses = 'shades'
-  assert.equal(w.outfit().hats, 'none')
-  assert.equal(w.quote(draft).cost, 20)
-  assert.equal(w.apply('bonk', draft, 20), false)
-  for (let i = 0; i < 24; i++) w.earn()
+  const storage = { getItem: (k) => values.get(k), setItem: (k, v) => values.set(k, v) }
+  const farm = { coins: 24, wallet: 'test' }
+  const w = wardrobe(storage, farm)
+  const draft = { ...w.outfit(), hats: 'sprout', glasses: 'shades' }
+  assert.equal(w.quote(draft).cost, 3000000)
   assert.equal(w.apply('bonk', draft), false)
+  const owned = ['sprout', 'shades']
+  w.sync(owned)
+  assert.ok(w.apply('bonk', draft))
   assert.equal(w.coins, 24)
-  assert.ok(w.apply('bonk', draft, 20))
-  const next = wardrobe(storage)
-  assert.equal(next.coins, 4)
+  const next = wardrobe(storage, { ...farm, owned })
   assert.deepEqual(next.outfit(), draft)
-  assert.equal(next.outfit('duck').hats, 'straw')
   assert.ok(next.apply('duck', { ...next.outfit('duck'), hats: 'sprout' }))
-  assert.equal(next.coins, 4)
+  next.sync(['shades'])
+  assert.equal(next.outfit().hats, 'straw')
+  assert.equal(next.outfit('bonk').hats, 'none')
   assert.equal(next.outfit('bonk').glasses, 'shades')
+  assert.equal(wardrobe(storage, farm).outfit('bonk').glasses, 'none')
+  assert.ok(!values.get('pocket-harvest.wardrobe.v2.test').includes('coins'))
 })
 test('unavailable or invalid storage still allows free items', () => {
   for (const storage of [undefined, { getItem: () => '{' }]) {

@@ -1,0 +1,25 @@
+{
+  "name": "Snow Puff",
+  "description": "Pocket Harvest wardrobe on Solana Devnet.",
+  "image": "https://pocket-harvest-tau.vercel.app/nft/beanie.png",
+  "external_url": "https://pocket-harvest-tau.vercel.app/",
+  "attributes": [
+    {
+      "trait_type": "Slot",
+      "value": "hats"
+    },
+    {
+      "trait_type": "Rarity",
+      "value": "Rare"
+    }
+  ],
+  "properties": {
+    "category": "image",
+    "files": [
+      {
+        "uri": "https://pocket-harvest-tau.vercel.app/nft/beanie.png",
+        "type": "image/png"
+      }
+    ]
+  }
+}

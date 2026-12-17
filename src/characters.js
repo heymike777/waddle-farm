@@ -6,11 +6,16 @@ const $ = (id) => document.getElementById(id)
 export function characters(scene, renderer, stopMovement, account) {
   let storage
   try {
-    if (account.offline) storage = window.localStorage
+    storage = window.localStorage
   } catch {
     /* Browser storage disabled. */
   }
-  const profile = wardrobe(storage, account.state?.profile)
+  const profile = wardrobe(
+    storage,
+    account.offline
+      ? undefined
+      : { wallet: account.wallet, coins: account.state?.coins, owned: account.initialItems },
+  )
   const dialog = $('settings'),
     gear = $('gear'),
     choices = $('choices'),
@@ -18,9 +23,14 @@ export function characters(scene, renderer, stopMovement, account) {
   const view = studio(renderer, $('portrait'))
   const tabs = dialog.querySelectorAll('[data-slot]')
   const review = $('review')
-  let current, character, look, slot, confirmedCost
+  let current,
+    character,
+    look,
+    slot,
+    checking = false
+  const sol = (price) => price / 1e9 + ' SOL'
   function updateCoins() {
-    $('total').textContent = $('balance').textContent = profile.coins
+    $('total').textContent = profile.coins
   }
   function equip() {
     if (current) disposeModel(current.graphics)
@@ -43,13 +53,17 @@ export function characters(scene, renderer, stopMovement, account) {
           ? entry.collection || 'Character'
           : entry.rarity
     $('rarity').dataset.rarity = entry.rarity
-    const { items, cost } = profile.quote(look)
-    action.disabled = cost > profile.coins
-    action.textContent = action.disabled
-      ? 'Need ' + (cost - profile.coins) + (cost - profile.coins === 1 ? ' more coin' : ' more coins')
-      : cost
-        ? 'Buy ' + items.length + (items.length === 1 ? ' item' : ' items') + ' · ' + cost + ' coins'
-        : 'Save & play'
+    const { cost } = profile.quote(look)
+    action.disabled = !!cost && (!account.wallet || checking)
+    action.textContent = !cost
+      ? 'Save & play'
+      : account.offline
+        ? 'Online only'
+        : !account.wallet
+          ? 'Wallet required'
+          : checking
+            ? 'Checking wallet…'
+            : 'Mint · ' + sol(cost)
     $('reset').hidden = !cost
     if (changed) view.show(character, look)
   }
@@ -78,9 +92,9 @@ export function characters(scene, renderer, stopMovement, account) {
       if (profile.owns(entry)) {
         status.textContent = entry.id === 'none' ? '' : 'Owned'
       } else {
-        status.innerHTML = '<i class="coin"><i class="star"></i></i>' + entry.price
+        status.textContent = sol(entry.price)
         status.className = 'price'
-        button.setAttribute('aria-label', entry.name + ', ' + entry.price + ' coins')
+        button.setAttribute('aria-label', entry.name + ', ' + sol(entry.price))
       }
       if (entry.id === 'none') {
         const empty = document.createElement('i')
@@ -103,36 +117,64 @@ export function characters(scene, renderer, stopMovement, account) {
     view.face(slot === 'backpacks')
     refresh(changed)
   }
-  async function finish(cost) {
-    const chosen = character,
-      outfit = { ...look }
-    dialog.querySelector('section').inert = true
-    dialog.oncancel = (e) => e.preventDefault()
-    const saved = await account.save(chosen, outfit, cost)
-    dialog.querySelector('section').inert = false
-    dialog.oncancel = null
-    if (!saved) return
-    if (!profile.apply(chosen, outfit, cost)) return
+  function finish() {
+    if (!profile.apply(character, look)) return
     equip()
     dialog.close()
   }
+  async function syncItems() {
+    if (!account.wallet || checking) return
+    checking = true
+    try {
+      const before = profile.outfit()
+      profile.sync(await account.owned())
+      if (Object.keys(before).some((slot) => before[slot] !== profile.outfit()[slot])) equip()
+    } catch {
+      /* Recheck before any purchase. */
+    } finally {
+      checking = false
+      if (dialog.open && !review.open) category(slot)
+    }
+  }
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden && !review.open) void syncItems()
+  })
+  const confirm = $('confirm'),
+    notice = $('mint-status')
   action.onclick = () => {
     const { cost, items } = profile.quote(look)
-    if (!cost) return finish(0)
-    confirmedCost = cost
+    if (!cost) return finish()
     $('shopping-list').replaceChildren(
       ...items.map((entry) => {
         const row = document.createElement('li')
-        row.textContent = entry.name + ' · ' + entry.price + ' coins'
+        row.textContent = entry.name + ' · ' + sol(entry.price)
         return row
       }),
     )
-    $('confirm').textContent = 'Buy & play · ' + cost + ' coins'
+    notice.textContent = 'Devnet only. Your wallet also pays account rent and minting fees.'
+    confirm.textContent = 'Mint · ' + sol(cost)
+    confirm.disabled = false
+    confirm.onclick = async () => {
+      confirm.disabled = $('back').disabled = true
+      review.oncancel = (e) => e.preventDefault()
+      notice.textContent = 'Check the transaction in your wallet.'
+      try {
+        const ids = await account.buy(items)
+        if (!items.every((item) => ids.includes(item.id))) throw Error()
+        profile.sync(ids)
+        review.close()
+        finish()
+      } catch {
+        notice.textContent = 'Mint not confirmed. Check your Devnet wallet before trying again.'
+      } finally {
+        review.oncancel = null
+        $('back').disabled = false
+      }
+    }
     review.showModal()
   }
-  $('confirm').onclick = () => {
-    review.close()
-    finish(confirmedCost)
+  review.onclose = () => {
+    if (dialog.open) void syncItems()
   }
   $('back').onclick = () => review.close()
   $('reset').onclick = () => {
@@ -148,6 +190,7 @@ export function characters(scene, renderer, stopMovement, account) {
     look = profile.outfit()
     category('characters', true)
     dialog.showModal()
+    void syncItems()
     choices.querySelector('[aria-pressed=true]').focus({ preventScroll: true })
   }
   dialog.onclick = (e) => {
@@ -159,9 +202,6 @@ export function characters(scene, renderer, stopMovement, account) {
   return {
     get coins() {
       return profile.coins
-    },
-    freeLook() {
-      return { character: profile.character, look: profile.outfit() }
     },
     get current() {
       return current

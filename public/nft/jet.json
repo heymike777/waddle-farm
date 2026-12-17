@@ -1,0 +1,25 @@
+{
+  "name": "Jetpack",
+  "description": "Pocket Harvest wardrobe on Solana Devnet.",
+  "image": "https://pocket-harvest-tau.vercel.app/nft/jet.png",
+  "external_url": "https://pocket-harvest-tau.vercel.app/",
+  "attributes": [
+    {
+      "trait_type": "Slot",
+      "value": "backpacks"
+    },
+    {
+      "trait_type": "Rarity",
+      "value": "Epic"
+    }
+  ],
+  "properties": {
+    "category": "image",
+    "files": [
+      {
+        "uri": "https://pocket-harvest-tau.vercel.app/nft/jet.png",
+        "type": "image/png"
+      }
+    ]
+  }
+}

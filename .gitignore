@@ -9,3 +9,6 @@ test-results/
 *.pem
 *.p8
 *.key
+
+program/target/
+*-keypair.json

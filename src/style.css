@@ -419,8 +419,17 @@ button:focus-visible {
   left: 2.7em;
   font-size: 0.29em;
   color: white;
-  padding: 0 1.7em 0 6em;
+  padding: 0 1.8em;
+  gap: 1.2em;
+  background: linear-gradient(#38294b, #21182e);
+  border-color: #21182e;
   z-index: 1;
+}
+.wallet svg {
+  width: 3em;
+}
+.wallet b {
+  font-size: 2.45em;
 }
 #portrait,
 .choices canvas {
@@ -644,10 +653,13 @@ button[data-item='blaze'] {
   color: #763513;
   font-size: 0.76em;
 }
-.price .coin {
-  position: relative;
-  font-size: 0.18em;
-  left: 0;
+#mint-status {
+  max-width: 17em;
+  font-size: 0.86em;
+  margin: 0 auto 1em;
+}
+#confirm:disabled {
+  opacity: 0.58;
 }
 .choices [aria-pressed='true'] {
   border-color: #368118;

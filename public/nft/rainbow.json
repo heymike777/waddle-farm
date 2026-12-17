@@ -1,0 +1,25 @@
+{
+  "name": "Rainbow",
+  "description": "Pocket Harvest wardrobe on Solana Devnet.",
+  "image": "https://pocket-harvest-tau.vercel.app/nft/rainbow.png",
+  "external_url": "https://pocket-harvest-tau.vercel.app/",
+  "attributes": [
+    {
+      "trait_type": "Slot",
+      "value": "effects"
+    },
+    {
+      "trait_type": "Rarity",
+      "value": "Mythic"
+    }
+  ],
+  "properties": {
+    "category": "image",
+    "files": [
+      {
+        "uri": "https://pocket-harvest-tau.vercel.app/nft/rainbow.png",
+        "type": "image/png"
+      }
+    ]
+  }
+}

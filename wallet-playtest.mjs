@@ -1,3 +1,9 @@
+import {
+  getTransactionDecoder,
+  getTransactionEncoder,
+  getCompiledTransactionMessageDecoder,
+} from '@solana/kit'
+import { farmFor, storeFor, program } from './src/chain.js'
 import { chromium } from 'playwright'
 import { createServer } from 'vite'
 import { ed25519 } from '@noble/curves/ed25519.js'
@@ -18,37 +24,102 @@ try {
     errors.push(e.message)
     console.log(e.message)
   })
-  page.on('response', (r) => {
-    if (r.url().includes('/api/farm')) console.log(JSON.parse(r.request().postData()).op, r.status())
-  })
   const { secretKey, publicKey } = ed25519.keygen()
   const address = bs58.encode(publicKey)
-  let approvals = 0
+  let approvals = 0,
+    farm,
+    owned = false,
+    delegated = false
+  const { collection } = await storeFor(address)
+  const { farm: pda } = await farmFor(address)
+  const signature = bs58.encode(new Uint8Array(64).fill(1))
+  const account = (owner, data) => ({ owner, data: [data.toString('base64'), 'base64'] })
+  await page.route(/https:\/\/(api.devnet.solana.com|devnet-eu.magicblock.app)\//, async (route) => {
+    const { id, method, params } = route.request().postDataJSON()
+    const er = route.request().url().includes('magicblock')
+    let result
+    if (method === 'getBalance') result = { value: 1e9 }
+    else if (method === 'getLatestBlockhash')
+      result = { value: { blockhash: bs58.encode(publicKey), lastValidBlockHeight: 4000 } }
+    else if (method === 'getSignatureStatuses')
+      result = { value: [{ confirmationStatus: 'confirmed', err: null }] }
+    else if (method === 'getAccountInfo') {
+      assert.equal(params[0], pda)
+      result = {
+        value: farm
+          ? account(!er && delegated ? 'DELeGGvXpWV2fqJUhqcF5ZSYMS4JTLjteaAMARRSaeSh' : program, farm)
+          : null,
+      }
+    } else if (method === 'getProgramAccounts') {
+      const uri = Buffer.from('https://pocket-harvest-tau.vercel.app/nft/sprout.json')
+      const data = Buffer.concat([
+        Buffer.of(1),
+        publicKey,
+        Buffer.of(2),
+        bs58.decode(collection),
+        Buffer.alloc(8),
+        uri,
+      ])
+      data.writeUInt32LE(uri.length, 70)
+      result = owned ? [{ account: account(params[0], data) }] : []
+    } else if (method === 'sendTransaction') {
+      const tx = getTransactionDecoder().decode(Buffer.from(params[0], 'base64'))
+      const msg = getCompiledTransactionMessageDecoder().decode(tx.messageBytes)
+      const [ix] = msg.instructions
+      assert.equal(msg.staticAccounts[ix.programAddressIndex], program)
+      const payer = msg.staticAccounts[0]
+      assert.ok(ed25519.verify(tx.signatures[payer], tx.messageBytes, bs58.decode(payer)))
+      if (ix.data[0] === 0) {
+        assert.equal(payer, address)
+        farm = Buffer.alloc(276)
+        farm[0] = 1
+        farm.set(publicKey, 1)
+        farm.set(ix.data.slice(1), 33)
+        farm.writeBigInt64LE(BigInt(Date.now() + 3600000), 65)
+        farm.writeUInt32LE(1, 73)
+        farm.writeUInt32LE(16, 77)
+        farm.writeUInt32LE(1, 81)
+        delegated = true
+      } else if (ix.data[0] === 5) {
+        assert.equal(payer, address)
+        assert.equal(ix.data[1], 0)
+        owned = true
+      } else {
+        assert.ok(er)
+        assert.equal(payer, bs58.encode(farm.subarray(33, 65)))
+        assert.equal(ix.data[0], 3)
+        delegated = false
+        farm.writeUInt32LE(2, 73)
+      }
+      result = signature
+    } else throw Error(method)
+    await route.fulfill({ json: { jsonrpc: '2.0', id, result } })
+  })
   await page.exposeFunction('approve', (data) => {
-    const msg = Buffer.from(data)
-    assert.ok(
-      msg
-        .toString()
-        .startsWith(new URL(url).host + ' wants you to sign in with your Solana account:\n' + address + '\n'),
-    )
+    const tx = getTransactionDecoder().decode(Uint8Array.from(data))
     if (!approvals++) return null
-    return Array.from(ed25519.sign(msg, secretKey))
+    return Array.from(
+      getTransactionEncoder().encode({
+        ...tx,
+        signatures: { [address]: ed25519.sign(tx.messageBytes, secretKey) },
+      }),
+    )
   })
   await page.addInitScript((address) => {
     localStorage.setItem('pocket-harvest.wardrobe.v1', JSON.stringify({ coins: 999999, owned: ['crown'] }))
     if (!sessionStorage.getItem('wallet-available')) return
     window.addEventListener('wallet-standard:app-ready', ({ detail }) => {
-      const account = { address, chains: ['solana:mainnet'], features: ['solana:signMessage'] }
+      const account = { address, chains: ['solana:devnet'], features: ['solana:signTransaction'] }
       detail.register({
         name: 'Test wallet',
         chains: account.chains,
         features: {
           'standard:connect': { connect: async () => ({ accounts: [account] }) },
-          'solana:signMessage': {
-            signMessage: async ({ message }) => {
-              const signed = await window.approve(Array.from(message))
+          'solana:signTransaction': {
+            signTransaction: async ({ transaction }) => {
+              const signed = await window.approve(Array.from(transaction))
               if (!signed) throw Error('Cancelled')
-              return [{ signature: Uint8Array.from(signed) }]
+              return [{ signedTransaction: Uint8Array.from(signed) }]
             },
           },
         },
@@ -77,7 +148,7 @@ try {
   assert.equal(link.origin, 'https://phantom.com')
   const target = new URL(decodeURIComponent(link.pathname.slice('/ul/browse/'.length)))
   assert.equal(target.origin, new URL(url).origin)
-  assert.match(target.hash, /^#trial=[0-9a-f]{64}$/)
+  assert.equal(target.hash, '#delivery')
   await page.context().clearCookies()
   await page.evaluate(() => sessionStorage.setItem('wallet-available', 'yes'))
   await page.goto(target.href)
@@ -95,37 +166,28 @@ try {
   await tap('[data-item=sol]')
   await tap('[data-slot=hats]')
   await tap('[data-item=sprout]')
-  await tap('#resume')
+  await page.locator('#resume').tap()
+  await page.screenshot({ path: 'test-results/nft-confirm.png' })
   await tap('#confirm')
-  await wait('total', 8)
+  await page.locator('#settings').waitFor({ state: 'hidden' })
+  assert.equal(owned, true)
+  await wait('total', 16)
   await page.reload()
   await page.locator('#wallet.linked').waitFor({ state: 'visible' })
   assert.equal(await page.locator('#gear').getAttribute('data-current'), 'sol')
-  await wait('total', 8)
-  await page.keyboard.down('KeyW')
-  await page.keyboard.down('KeyA')
-  await page.waitForTimeout(430)
-  await page.keyboard.up('KeyA')
-  await page.waitForTimeout(1900)
-  await page.keyboard.up('KeyW')
-  await page.screenshot({ path: 'test-results/signed-harvest.png' })
-  await tap('#order')
   await wait('total', 16)
-  await wait('need', 3)
-  await page.reload()
-  await page.locator('#wallet.linked').waitFor({ state: 'visible' })
-  await wait('total', 16)
-  await wait('need', 3)
+  await tap('#gear')
+  await tap('[data-slot=hats]')
+  assert.equal(await page.locator('[data-item=sprout]').getAttribute('aria-pressed'), 'true')
+  await tap('#resume')
   await tap('#wallet')
+  await page.screenshot({ path: 'test-results/manage.png' })
   await tap('#connect')
   await page.locator('#wallet:not(.linked)').waitFor({ state: 'visible' })
-  await tap('#wallet')
-  await tap('#connect')
-  await page.locator('#wallet.linked').waitFor({ state: 'visible' })
-  await wait('total', 16)
-  await wait('need', 3)
+  assert.equal(delegated, false)
+  assert.equal(approvals, 3)
   assert.deepEqual(errors, [])
-  console.log('Wallet onboarding, account purchase, sale, reload and returning login OK')
+  console.log('Wallet onboarding, mint, reload and session-signed exit OK')
 } finally {
   await browser.close()
   await vite?.close()

@@ -2,7 +2,7 @@
 
 A 3D farming game built with Three.js and Vite. Fill your backpack at the carrot patch and bring carrots to the rabbits at the stall. Each customer waits for their full order and pays four coins per carrot. Every third order upgrades the backpack until it holds ten carrots.
 
-Tap the shirt below your coins to open **Wardrobe**. Choose a character and try on hats, backpacks, glasses and effects. Drag the model to rotate it. **Save & play** applies an owned outfit. Review any new items and confirm **Buy & play** to spend farm coins. Close the wardrobe to discard a preview.
+Tap the shirt below your coins to open **Wardrobe**. Choose a character and try on hats, backpacks, glasses and effects. Drag the model to rotate it. **Save & play** applies an owned outfit. Review any new items and confirm **Mint** in your wallet to buy them with Devnet SOL. Close the wardrobe to discard a preview.
 
 Jupiter Cat comes with a clear helmet and an Orbit Pack. Choose **None** under Hats to restore the helmet. All characters can equip the Orbit Pack.
 
@@ -16,23 +16,27 @@ The **Danger Valley Ducks** collection includes Stitches, Oracle, Sol and Blaze.
 
 Unlocks are shared by all characters. Outfits are saved separately. Cosmetics leave carrying capacity, movement and orders unchanged.
 
-## Wallet accounts
+## Solana Devnet
 
-Start without a wallet. Deliver four carrots to the first rabbit, then choose **Connect Wallet**. Sign the Pocket Harvest message in a Solana wallet that supports message signing. On mobile, **Open in Phantom** carries the completed tutorial into the wallet browser. Continue playing there. The wallet button in the upper left restores an existing farm or signs you out.
+Open [Pocket Harvest](https://pocket-harvest-tau.vercel.app/). Use a test wallet that supports Wallet Standard transaction signing on Devnet. Get test SOL from the [Solana faucet](https://faucet.solana.com/). Allow about 0.005 Devnet SOL for your first session, plus funds for any purchases. No mainnet transactions, payouts, USDC or token redemptions are enabled.
+
+1. Deliver four carrots to the first rabbit. Choose **Connect Wallet** and approve the transaction. **Open in Phantom** passes the demo completion flag to the wallet browser. Returning players can use the wallet icon immediately.
+2. Collect and sell carrots. The wallet menu lets you hire one farmhand for 32 game coins. Newly harvested plots then regrow in 2.2 seconds instead of 4.4.
+3. Choose **Save to Solana & sign out** to commit the farm to Solana and end delegation. Closing the tab leaves the farm delegated. Reconnect with the same wallet to resume from the last confirmed state. Wait for in-flight sales to settle before leaving.
 
 ![First delivery and wallet sign-in](preview/signin.png)
 
-The first verified delivery grants 16 game coins once per wallet. Web progress includes the order queue, plot timers, inventory, coins, unlocks and outfits. Browser saves from the offline prototype stay separate. Coins have no redemption value. Signing in requires no transaction, SOL, token approval, RPC or on-chain account.
+## State and authority
 
-## Server and trust boundaries
+Vercel serves static files. The browser uses [Solana Kit and RPC](src/chain.js) directly. No application server, database, or custodial wallet is required.
 
-- Vercel runs [the same-origin API](api/farm.js) with a dedicated Turso database. Set `TURSO_DATABASE_URL` and `TURSO_AUTH_TOKEN` only on the server. The first request initializes the tables. Deploy the project root so Vercel includes the function.
-- [Authentication](server/game.js) binds an Ed25519 signature to the site, wallet and a single-use five-minute challenge. The server stores hashes of random session tokens and revokes them on logout. Sessions expire after seven days. The mobile handoff ticket only proves tutorial completion and expires 24 hours after the demo starts.
-- [Game rules](server/economy.js) validate batched actions against the saved state. The API checks reach, minimum travel time, regrowth, cooldowns, backpack capacity, orders, prices and ownership. Each accepted batch updates the wallet's revision atomically. Conflicting writes pause play and require a reload. Only the server can confirm a payout.
-- The client still predicts movement. Valid timing and coordinates cannot prove that a human played. Before enabling transferable rewards, add rate and abuse limits, bot detection, an auditable reward ledger, issuance budgets and a separate replay-safe claim path. Never convert the current prototype balance directly into tokens.
-- A future [MagicBlock experiment](https://docs.magicblock.gg/pages/get-started/use-cases/games) could delegate a player's farm account on devnet. Use short-lived session keys restricted to gameplay. Check the same rules in the program, commit state to Solana and test disconnect recovery, costs and claim finality. Keep camera, animation and particles local.
+- The [Rust program](program/src/lib.rs) runs on [Devnet](https://explorer.solana.com/address/2s5yq8Yt8ow1G9Wy7wtmH6NeVJoNA1HcJLZDHjTxVnvW?cluster=devnet) and [MagicBlock](https://docs.magicblock.gg/pages/get-started/use-cases/games). A wallet signs to initialize or resume its farm PDA (seeds `farm`, wallet public key). Delegation targets the EU validator. The wallet may replace a lost session key. A four-hour gameplay key stays in sessionStorage in the tab and can harvest, deliver, hire and close the session. It has no authority over the player's assets.
+- Each farm stores owner, session and expiry, revision, coin balance, sales, partial order, backpack count, worker, interaction coordinates and timers for all 20 plots. Level, capacity and order size follow from sales. The program validates revision, distance, time, harvest and sale rules before updating the state. Movement and effects are predicted locally. Each batch is confirmed on the rollup. Explicit exit requests one final [commit and undelegation](https://docs.magicblock.gg/pages/ephemeral-rollups-ers/introduction/fees-and-commit-economics) and waits for the revision on Solana.
+- The guest tutorial is local and can be skipped outside the UI. Each wallet starts with a fixed 16 non-redeemable coins once. The program never imports client balances. Valid input sequences cannot prove human play. Real rewards would require abuse controls, issuance limits, a separate replay-safe claim mechanism, and an independent security review.
+- Paid cosmetics are [Metaplex Core](https://www.metaplex.com/docs/smart-contracts/core/create-asset) assets in the [Devnet collection](https://explorer.solana.com/address/GYMkSfEC34ZMigYyxpFENhHvjgpP12KATNqjBCGTNw7j?cluster=devnet). The wallet signs one atomic checkout. Each instruction charges the program's fixed test price and mints directly to the buyer. Devnet proceeds go to the deployment wallet. Network fees, account rent and minting fees are extra. The UI reads the Core owner, collection and metadata URI on login, opening Wardrobe, refocus and purchase. Ownership travels with the asset. Only equipped preferences stay in localStorage. The static metadata and artwork are served from this project's Vercel domain.
+- This is a prototype. Public endpoints can rate-limit requests. Devnet data and mutable metadata are unsuitable for permanent purchases. Wallet support for signing rollup transactions can vary.
 
-![Trying on a hat in the Wardrobe](preview/wardrobe.png)
+![Minting an accessory](preview/wardrobe.png)
 
 ![A rabbit takes a full basket home as the next customer hops up to the stall](preview/queue.png)
 
@@ -45,12 +49,16 @@ npm ci
 npm run dev
 ```
 
-Vite dev and preview use an in-memory database that resets when the server restarts. Open [the game](http://127.0.0.1:5183/). Move with WASD, arrow keys, a click or a touch drag.
+Vite dev and preview connect to the same Devnet deployment. Open [the game](http://127.0.0.1:5183/). Move with WASD, arrow keys, a click or a touch drag.
 
 ## Build and test
 
 - `npm run build` creates the web build and a self-contained `dist/Pocket-Harvest.html` for isolated offline playtests. File mode has no wallet or server rewards.
 - `node --test *.test.mjs` checks all characters' gaits, backpack motion, queue, payments and outfits.
-- `npm test` runs the unit tests, builds the game and tests desktop and touch controls in Google Chrome. The wallet test uses a throwaway key and a simulated Wallet Standard provider against the local API. Install Chrome locally before running the browser tests.
+- `npm test` runs the unit tests, builds the game and tests desktop and touch controls in Google Chrome. The wallet test uses a throwaway key and a simulated Wallet Standard provider with mocked RPC responses. Install Chrome locally before running the browser tests.
+
+- Run `cargo test --locked` in `program` for the economy tests. Build with `cargo build-sbf --arch v3 --tools-version v1.57`. Use a v3-capable Solana CLI for deployment. Keep the program keypair and deployment authority outside source control. The Devnet ID and shop address are pinned in Rust and JS.
+- For optional live tests, create a disposable test-only Solana CLI keypair at `program/target/test-keypair.json` and fund it with Devnet SOL. From the project root, `node scripts/devnet.mjs --shop` creates the collection if absent and mints a Sprout Cap if needed. On a fresh wallet, `node scripts/devnet.mjs --rotate` tests delegation, session replacement, harvest, two orders, hiring and exit. On an existing farm it checks reconnection and exit. These tests spend test SOL.
+- Regenerate static NFT artwork and metadata with `node scripts/metadata.mjs` using Chrome. Keep the SKU order and integer lamport prices aligned with the program when editing the catalog.
 
 The `preview` directory contains the visual concept, comparison shots and an animation study. With the development server running, use `node record.mjs 4` or `node record.mjs 10` to capture a run with the specified number of carrots under `test-results/`.

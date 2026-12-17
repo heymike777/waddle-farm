@@ -1,0 +1,232 @@
+import {
+  address,
+  getProgramDerivedAddress,
+  createTransactionMessage,
+  setTransactionMessageFeePayer,
+  setTransactionMessageLifetimeUsingBlockhash,
+  appendTransactionMessageInstructions,
+  compileTransaction,
+  getTransactionEncoder,
+  getTransactionDecoder,
+} from '@solana/kit'
+import { ed25519 } from '@noble/curves/ed25519.js'
+import bs58 from 'bs58'
+import { catalog, slots } from './catalog.js'
+
+export const base = 'https://api.devnet.solana.com'
+export const rollup = 'https://devnet-eu.magicblock.app'
+export const program = '2s5yq8Yt8ow1G9Wy7wtmH6NeVJoNA1HcJLZDHjTxVnvW'
+const delegation = 'DELeGGvXpWV2fqJUhqcF5ZSYMS4JTLjteaAMARRSaeSh'
+const system = '11111111111111111111111111111111'
+const core = 'CoREENxT6tW1HoK8ypY1SxRMZTcVPm7R94rH4PZNhX7d'
+const treasury = '8NZMiChYeGFhrZPSrVMacVXkgvMhK5RvAgQLBcZJUSLp'
+const context = 'MagicContext1111111111111111111111111111111'
+const magic = 'Magic11111111111111111111111111111111111111'
+const delay = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
+const bytes = (data) => Uint8Array.from(atob(data), (c) => c.charCodeAt(0))
+const key = bs58.decode
+const pda = async (tag, seeds = [], programAddress = program) =>
+  (await getProgramDerivedAddress({ programAddress: address(programAddress), seeds: [tag, ...seeds] }))[0]
+const config = { commitment: 'confirmed', encoding: 'base64' }
+let id = 0
+export async function rpc(url, method, ...params) {
+  const res = await fetch(url, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ jsonrpc: '2.0', id: ++id, method, params }),
+    signal: AbortSignal.timeout(12000),
+  })
+  if (!res.ok) throw Error('RPC ' + res.status)
+  const { result, error } = await res.json()
+  if (error) throw Error(error.message + ' ' + (error.data?.logs?.join(' ') || ''))
+  return result
+}
+const info = async (url, k) => (await rpc(url, 'getAccountInfo', k, config)).value
+const writable = (k) => ({ address: address(k), role: 1 })
+const read = (k) => ({ address: address(k), role: 0 })
+const ix = (payer, accounts, data) => ({
+  programAddress: address(program),
+  accounts: [{ address: address(payer), role: 3 }, ...accounts],
+  data: Uint8Array.from(data),
+})
+export function sessionSigner(seed = ed25519.utils.randomSecretKey()) {
+  const wallet = bs58.encode(ed25519.getPublicKey(seed))
+  return {
+    wallet,
+    sign: async (wire) => {
+      const tx = getTransactionDecoder().decode(wire)
+      const signature = ed25519.sign(tx.messageBytes, seed)
+      return getTransactionEncoder().encode({ ...tx, signatures: { [wallet]: signature } })
+    },
+  }
+}
+async function send(url, signer, instructions) {
+  const { value } = await rpc(url, 'getLatestBlockhash', { commitment: 'confirmed' })
+  let msg = setTransactionMessageFeePayer(
+    address(signer.wallet),
+    createTransactionMessage({ version: 'legacy' }),
+  )
+  msg = setTransactionMessageLifetimeUsingBlockhash(
+    { ...value, lastValidBlockHeight: BigInt(value.lastValidBlockHeight) },
+    msg,
+  )
+  const tx = compileTransaction(appendTransactionMessageInstructions(instructions, msg))
+  const wire = await signer.sign(getTransactionEncoder().encode(tx))
+  const signed = getTransactionDecoder().decode(wire)
+  if (!ed25519.verify(signed.signatures[signer.wallet], tx.messageBytes, key(signer.wallet)))
+    throw Error('Signature mismatch')
+  const signature = await rpc(url, 'sendTransaction', btoa(String.fromCharCode(...wire)), {
+    encoding: 'base64',
+    preflightCommitment: 'confirmed',
+  })
+  for (let n = 0; n < 45; n++) {
+    await delay(url === base ? 650 : 120)
+    const [status] = (await rpc(url, 'getSignatureStatuses', [signature])).value
+    if (status?.err) throw Error('Transaction failed ' + JSON.stringify(status.err))
+    if (status && status.confirmationStatus !== 'processed') return signature
+  }
+  throw Error('Confirmation timed out')
+}
+
+export function decodeFarm(data, wallet) {
+  const view = new DataView(data.buffer, data.byteOffset, data.length)
+  if (data.length !== 276 || data[0] !== 1 || bs58.encode(data.slice(1, 33)) !== wallet)
+    throw Error('Invalid farm')
+  const time = (i) => Number(view.getBigInt64(i, true))
+  return {
+    session: bs58.encode(data.slice(33, 65)),
+    expires: time(65),
+    rev: view.getUint32(73, true),
+    coins: view.getUint32(77, true),
+    sales: view.getUint32(81, true),
+    received: data[85],
+    inventory: data[86],
+    worker: !!data[87],
+    position: { x: view.getInt16(88, true) / 1000, z: view.getInt16(90, true) / 1000, at: time(92) },
+    pickAt: time(100),
+    throwAt: time(108),
+    ready: Array.from({ length: 20 }, (_, i) => time(116 + i * 8)),
+  }
+}
+export function encodeActions(actions) {
+  const data = new Uint8Array(actions.length * 13)
+  const view = new DataView(data.buffer)
+  actions.forEach(({ type, plot, x, z, at }, n) => {
+    const i = n * 13
+    data[i] = type === 'give' ? 20 : plot
+    view.setInt16(i + 1, Math.round(x * 1000), true)
+    view.setInt16(i + 3, Math.round(z * 1000), true)
+    view.setBigInt64(i + 5, BigInt(at), true)
+  })
+  return data
+}
+export async function farmFor(wallet) {
+  const farm = await pda('farm', [key(wallet)])
+  const account = async (url) => {
+    const row = await info(url, farm)
+    if (row?.owner !== program) return null
+    return decodeFarm(bytes(row.data[0]), wallet)
+  }
+  async function waitFor(url, valid) {
+    for (let i = 0; i < 45; i++) {
+      const state = await account(url)
+      if (state && valid(state)) return state
+      await delay(550)
+    }
+    throw Error('Farm synchronization timed out')
+  }
+  async function open(session, owner, trial = false) {
+    const row = await info(base, farm)
+    if (row && row.owner !== delegation && row.owner !== program && !(row.owner === system && !row.data[0]))
+      throw Error('Invalid farm account')
+    if ((!row || row.owner === system) && !trial) throw Error('First delivery required')
+    const delegated = row?.owner === delegation
+    if (delegated) {
+      const state = await waitFor(rollup, () => true)
+      if (state.session === session.wallet && state.expires > Date.now() + 5000) return state
+    }
+    if (!owner) return null
+    if (owner.wallet !== wallet) throw Error('Wrong wallet')
+    const extra = delegated
+      ? []
+      : [
+          read(system),
+          read(program),
+          read(delegation),
+          writable(await pda('buffer', [key(farm)])),
+          writable(await pda('delegation', [key(farm)], delegation)),
+          writable(await pda('delegation-metadata', [key(farm)], delegation)),
+        ]
+    await send(delegated ? rollup : base, owner, [
+      ix(wallet, [writable(farm), ...extra], [delegated ? 6 : 0, ...key(session.wallet)]),
+    ])
+    return waitFor(rollup, (s) => s.session === session.wallet)
+  }
+  async function update(session, rev, op, actions = []) {
+    const seq = new Uint8Array(4)
+    new DataView(seq.buffer).setUint32(0, rev, true)
+    const accounts = [writable(farm)]
+    if (op === 3) accounts.push(writable(context), read(magic))
+    await send(rollup, session, [ix(session.wallet, accounts, [op, ...seq, ...encodeActions(actions)])])
+    return waitFor(op === 3 ? base : rollup, (s) => s.rev === rev + 1)
+  }
+  return { farm, open, update }
+}
+
+const skus = [
+  'sprout',
+  'beanie',
+  'wizard',
+  'crown',
+  'ladybug',
+  'jet',
+  'reef',
+  'shades',
+  'hearts',
+  'wings',
+  'rainbow',
+]
+const items = slots.flatMap((slot) => catalog[slot]).filter((item) => item.price)
+export async function storeFor(wallet) {
+  const collection = await pda('collection')
+  const authority = await pda('authority')
+  const common = [writable(collection), read(authority), read(core), read(system)]
+  async function bootstrap(signer) {
+    if (!(await info(base, collection))) return send(base, signer, [ix(wallet, common, [4])])
+  }
+  async function owned() {
+    // Core AssetV1 prefix, wallet owner, Collection update authority and its PDA.
+    const prefix = Uint8Array.of(1, ...key(wallet), 2, ...key(collection))
+    const rows = await rpc(base, 'getProgramAccounts', core, {
+      ...config,
+      filters: [{ memcmp: { offset: 0, bytes: bs58.encode(prefix) } }],
+    })
+    const ids = new Set()
+    for (const { account } of rows) {
+      const data = bytes(account.data[0])
+      if (account.owner !== core || data.length < 74 || !prefix.every((v, i) => data[i] === v)) continue
+      const view = new DataView(data.buffer)
+      const offset = 70 + view.getUint32(66, true)
+      if (offset + 4 > data.length) continue
+      const uri = new TextDecoder().decode(data.slice(offset + 4, offset + 4 + view.getUint32(offset, true)))
+      const match = items.find(
+        (item) => uri === 'https://pocket-harvest-tau.vercel.app/nft/' + item.id + '.json',
+      )
+      if (match) ids.add(match.id)
+    }
+    return [...ids]
+  }
+  async function buy(signer, entries) {
+    if (signer.wallet !== wallet || !entries.length || entries.length > 4) throw Error('Invalid checkout')
+    const instructions = []
+    for (const entry of entries) {
+      const sku = skus.indexOf(entry.id)
+      if (sku < 0) throw Error('Unknown item')
+      const args = Uint8Array.of(sku, ...crypto.getRandomValues(new Uint8Array(8)))
+      const asset = await pda('item', [key(wallet), args])
+      instructions.push(ix(wallet, [...common, writable(treasury), writable(asset)], [5, ...args]))
+    }
+    return send(base, signer, instructions)
+  }
+  return { collection, bootstrap, owned, buy }
+}

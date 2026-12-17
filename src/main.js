@@ -22,7 +22,7 @@ import { market, customerSpot as rabbit, largestOrder, price } from './market.js
 
 const $ = (id) => document.getElementById(id)
 const account = await connectFarm()
-if (!account) throw new Error('Farm server unavailable')
+if (!account) throw new Error('Farm unavailable')
 const saved = account.state
 const paused = () => roster.paused || $('account').open
 const canvas = $('game'),
@@ -398,7 +398,7 @@ function harvest() {
       continue
     account.record('pick', player, previous, i)
     nextHarvest = clock + harvestDelay
-    p.ready = clock + regrow
+    p.ready = clock + (saved?.worker ? regrow / 2 : regrow)
     p.model.scale.setScalar(0.001)
     flights.set(inventory, { at: clock, from: p.model.position.clone() })
     inventory++
