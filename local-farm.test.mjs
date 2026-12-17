@@ -1,0 +1,115 @@
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { localFarm } from './src/local-farm.js'
+import { useTestWallet, gameLink } from './src/wallets.js'
+import { jobsFor, upgrades, crewReady, stops } from './src/chapter.js'
+import { orderSize } from './src/market.js'
+import { plotAt, sale } from './src/rules.js'
+
+test('test wallets are limited to loopback and Devnet remains available on the same origin', () => {
+  for (const host of ['localhost', '127.0.0.1', '[::1]']) {
+    const url = new URL('http://' + host + ':5183/#delivery')
+    assert.ok(useTestWallet(url))
+    url.search = '?private=xyz&wallet=devnet'
+    assert.ok(!useTestWallet(url))
+    assert.equal(gameLink(url, true), url.origin + '/?wallet=devnet#delivery')
+  }
+  for (const host of [
+    'pocket-harvest-tau.vercel.app',
+    'localhost.example.com',
+    '127.0.0.1.example.org',
+    '192.168.1.1',
+  ]) {
+    const url = new URL('https://' + host + '/?wallet=local')
+    assert.ok(!useTestWallet(url))
+    assert.equal(gameLink(url, false), url.origin + '/')
+  }
+})
+
+function storage() {
+  const data = new Map()
+  return { getItem: (key) => data.get(key) ?? null, setItem: (key, value) => data.set(key, value) }
+}
+test('local wallet keeps partial orders across refresh and detects stale tabs', () => {
+  const db = storage()
+  const a = localFarm(db)
+  const b = localFarm(db)
+  assert.equal(b.wallet, a.wallet)
+  assert.notEqual(a.wallet, localFarm(storage()).wallet)
+  const give = { type: 'give', ...sale, at: Date.now() }
+  a.update(0, 1, [give])
+  assert.throws(() => b.update(0, 1, [give]), /changed/)
+  const c = localFarm(db)
+  assert.equal(c.state.received, 1)
+  assert.equal(c.state.inventory, 3)
+  assert.equal(c.state.coins, 0)
+  const settled = c.update(1, 1, [give, give, give])
+  assert.equal(settled.coins, 16)
+  assert.equal(settled.xp, 14)
+  assert.throws(() => c.update(2, 2))
+  assert.throws(() => c.update(2, 7, 1))
+  assert.deepEqual(localFarm(db).state, settled)
+})
+
+test('local Adventure plays through all ten islands, with saved hires, stock and XP', () => {
+  const db = storage()
+  const farm = localFarm(db)
+  let s = farm.state,
+    at = Date.now()
+  const update = (op, data) => {
+    s = farm.update(s.rev, op, data)
+  }
+  for (let i = 0; i < 2; i++) {
+    for (let count = 0; count < 30 && !(s.stars[i] & 1); count++) {
+      const n = orderSize(s.sales)
+      const batch = []
+      for (let j = s.inventory; j < n; j++) {
+        const plot = i === 0 ? j : Math.floor(j / 2) * 4 + (j % 2) + (s.sales % 2) * 2
+        batch.push({ type: 'pick', plot, ...plotAt(plot), at: (at += 200) })
+      }
+      at += 3000
+      for (let j = 0; j < n; j++) batch.push({ type: 'give', ...sale, at: (at += 200) })
+      at += 5000
+      update(1, batch)
+      if (!s.worker && s.coins >= 32) {
+        const coins = s.coins
+        update(2)
+        assert.equal(s.coins, coins - 32)
+        assert.ok(s.worker)
+        assert.throws(() => update(2))
+      }
+    }
+    assert.ok(s.stars[i] & 1)
+    update(7, i + 1)
+  }
+  const valley = s.fields[0]
+  for (let i = 2; i < 10; i++) {
+    assert.equal(s.active, i)
+    assert.equal(s.coins, 0)
+    for (let n = 0; s.mask !== 7 && n < 1500; n++) {
+      at += 10000
+      const now = Math.floor(at / 1000)
+      const buy = upgrades[i].findIndex(([, max, cost], arg) => s.upgrades[arg] < max && s.coins >= cost)
+      const job =
+        buy >= 0
+          ? { op: 8, arg: buy }
+          : i === 8 && crewReady(s, now)
+            ? { op: 9, arg: 0 }
+            : jobsFor(i, s, now, i === 9 ? s.sales % 4 : 0).next
+      const [x, z] = stops[job.loc] ?? [0, 0]
+      update(10, { op: job.op, arg: job.arg, x, z, at })
+      if (i === 2 && n === 1) {
+        assert.equal(s.jobs[0], 34)
+        assert.deepEqual(localFarm(db).state, s)
+        assert.throws(() => update(10, { op: 1, arg: 0, x, z, at }))
+      }
+    }
+    assert.equal(s.mask, 7, 'island ' + i)
+    if (i < 9) update(7, i + 1)
+  }
+  const xp = s.xp
+  update(7, 0)
+  assert.equal(s.xp, xp)
+  assert.deepEqual(s.fields[0], valley)
+  assert.deepEqual(localFarm(db).state, s)
+})

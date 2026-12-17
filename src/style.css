@@ -1685,7 +1685,7 @@ button[data-item='blaze'] {
 #farm-balance,
 .growth,
 .hire-cost,
-.managing #connect,
+.managing #connect:not([hidden]),
 .managing #sign-status {
   display: flex;
   align-items: center;

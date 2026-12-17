@@ -1,0 +1,216 @@
+// Browser-only test wallet. Its identifier, inventory and saves are never sent
+// to Solana. Reuse the game's order and production previews for local play.
+import { readStage, stageSize } from './chain.js'
+import { farms, jobsFor, orderFor, stageProgress, upgrades, crewReady, prime } from './chapter.js'
+import { adventure } from './progression.js'
+import { price, potatoPrice, orderSize, queueDelay } from './market.js'
+import { regrow, harvestDelay, throwDelay } from './rules.js'
+
+const saveKey = 'pocket-harvest.local.v1'
+const prices = [2, 4, 8, 9, 10, 12, 24, 36, 40, 74, 6, 14]
+
+function freshField(i) {
+  if (i >= 2) return readStage(new Uint8Array(stageSize))
+  const ready = Array(20).fill(0)
+  if (i === 0) ready[14] = ready[15] = Date.now() + regrow * 1000
+  return {
+    coins: 0,
+    sales: 0,
+    received: 0,
+    inventory: i === 0 ? 4 : 0,
+    worker: false,
+    position: { x: 0, z: 0.81 },
+    ready,
+    pickAt: 0,
+    throwAt: 0,
+  }
+}
+
+function snapshot(profile) {
+  const { fields, active, rev } = profile
+  let xp = 0
+  const stars = fields.map((s, i) => {
+    if (i < 2) {
+      const field = adventure(s.sales, s.worker, false, i)
+      xp += field.xp
+      return field.goals.reduce((mask, goal, j) => (goal.value >= goal.target ? mask | (1 << j) : mask), 0)
+    }
+    const progress = stageProgress(i, s)
+    xp += s.stageXp + progress.stars * 250
+    return s.mask
+  })
+  return { version: 3, rev, active, fields, stars, xp, ...fields[active] }
+}
+
+function play(s, i, { type, x, z, plot, at }) {
+  const potatoes = i === 1 && s.sales % 2 === 0
+  s.position = { x, z, at }
+  if (type === 'pick') {
+    s.inventory++
+    s.ready[plot] = at + (potatoes ? 6000 : regrow * 1000) / (s.worker ? 2 : 1)
+    s.pickAt = at + harvestDelay * 1000
+  } else {
+    s.inventory--
+    s.throwAt = at + throwDelay * 1000
+    if (++s.received === orderSize(s.sales)) {
+      s.coins += s.received * (potatoes ? potatoPrice : price)
+      s.sales++
+      s.received = 0
+      s.throwAt = at + queueDelay * 1000
+    }
+  }
+}
+
+function deliver(s, i, stall) {
+  // Compute the whole basket before subtracting any partial deliveries.
+  const order = orderFor(i, { ...s, delivered: [0, 0, 0] }, stall)
+  let value = 0
+  for (const [j, [id, n]] of order.entries()) {
+    const moved = Math.min(s.stock[id], n - s.delivered[j])
+    s.stock[id] -= moved
+    s.delivered[j] += moved
+    value += n * prices[id]
+  }
+  if (orderFor(i, s, stall).length) return
+  s.delivered.fill(0)
+  s.sales++
+  if (order[0][0] !== 1) s.units += order[0][1]
+  if (i === 9) {
+    if (++s.stalls[stall] % 10 === 0) {
+      s.extra++
+      value *= 2
+    }
+    value += Math.floor((value * s.upgrades[stall]) / 4)
+  }
+  s.coins += value
+  s.stageXp += 10 + Math.floor(value / 2)
+}
+
+function shift(s, t) {
+  if (!crewReady(s, t)) return
+  const stock = s.stock,
+    flags = s.flags
+  if (flags & 1 && stock[0] <= 246) stock[0] += 9
+  if (flags & 2 && stock[0] && stock[2] <= 252) {
+    stock[0]--
+    stock[2] += 3
+  }
+  if (flags & 4 && stock[0] >= 6 && stock[4] <= 253) {
+    stock[0] -= 6
+    stock[4] += 2
+  }
+  if (flags & 8 && stock[4] >= 2 && stock[6] < 255) {
+    stock[4] -= 2
+    stock[6]++
+  }
+  const [[item, amount]] = orderFor(8, s)
+  if (flags & 16 && stock[item] >= amount) {
+    deliver(s, 8, 0)
+    if (item === 6 && (flags & 13) === 13) s.extra = 1
+  }
+  s.ready[4] = t + 8
+}
+
+function duration(i, s, { op, arg }) {
+  const u = s.upgrades
+  if (op === 1 && i === 3) return 8 - u[1] - u[2]
+  if (op === 1 && i === 2) return 6 - u[1]
+  if (op === 3 && i === 5) return 7 - u[1]
+  if (op === 4) return 5 + arg - (i === 6 ? u[0] : 0)
+  if (op === 5) return i === 7 ? 9 - 2 * prime.filter((k) => u[k]).length : 7
+  return 5
+}
+
+function runJob(s, i, job, t) {
+  const { slot, product, amount, op, arg } = job
+  if (op === 7) return deliver(s, i, arg)
+  if (!slot) {
+    s.stock[product] += amount
+    s.ready[0] = t + 4
+  } else if (s.jobs[slot - 1]) {
+    s.stock[product] += amount
+    s.jobs[slot - 1] = 0
+    if (i === 4) s.extra += amount * 3
+    if (i === 6 && op === 4) {
+      s.flags |= 1 << (product - 6)
+      if (product === 9) s.extra++
+    }
+  } else {
+    for (const [id, n] of job.inputs) s.stock[id] -= n
+    s.jobs[slot - 1] = (product << 4) | amount
+    s.ready[slot] = t + duration(i, s, job)
+  }
+}
+
+function production(s, i, { op, arg, at, x, z }) {
+  const t = Math.floor(at / 1000)
+  const u = s.upgrades
+  if (op === 8) {
+    const [, limit, cost] = upgrades[i][arg]
+    if (u[arg] >= limit || s.coins < cost) throw Error('Upgrade unavailable')
+    s.coins -= cost
+    u[arg]++
+    if (i === 7) s.site |= 1 << arg
+    if (i === 8) s.flags |= 1 << arg
+  } else if (op === 9 && i === 8) shift(s, t)
+  else if (op === 10 && i === 8 && u[arg]) s.flags ^= 1 << arg
+  else if (op === 11 && i === 7 && u[arg] && u.includes(0)) {
+    const free = u.indexOf(0)
+    u[free] = 1
+    u[arg] = 0
+    s.site ^= (1 << arg) | (1 << free)
+  } else {
+    const job = jobsFor(i, s, t, op === 7 ? arg : 0).list.find((j) => j.op === op && j.arg === arg)
+    if (!job || job.disabled) throw Error('Task unavailable')
+    s.position = { x, z, at }
+    runJob(s, i, job, t)
+  }
+  stageProgress(i, s).goals.forEach(({ value, target }, j) => {
+    if (value >= target) s.mask |= 1 << j
+  })
+}
+
+export function localFarm(storage) {
+  const load = () => JSON.parse(storage.getItem(saveKey))
+  const save = (profile) => storage.setItem(saveKey, JSON.stringify(profile))
+  let profile = load()
+  if (!profile) {
+    profile = {
+      wallet: 'test-' + crypto.randomUUID(),
+      rev: 0,
+      active: 0,
+      fields: farms.map((_, i) => freshField(i)),
+    }
+    save(profile)
+  }
+  const { wallet } = profile
+  return {
+    wallet,
+    state: snapshot(profile),
+    update(rev, op, payload) {
+      // Read a fresh copy so a stale tab cannot overwrite a newer save.
+      const current = load()
+      if (current.wallet !== wallet || current.rev !== rev) throw Error('Local save changed')
+      const i = current.active,
+        s = current.fields[i]
+      if (op === 1 && i < 2) {
+        for (const action of payload) play(s, i, action)
+      } else if (op === 2 && i < 2 && !s.worker && s.coins >= 32) {
+        s.coins -= 32
+        s.worker = true
+      } else if (
+        op === 7 &&
+        Number.isInteger(payload) &&
+        payload !== i &&
+        current.fields[payload] &&
+        (!payload || snapshot(current).stars[payload - 1] & 1)
+      ) {
+        current.active = payload
+      } else if (op === 10 && i >= 2) production(s, i, payload)
+      else throw Error('Invalid local action')
+      current.rev++
+      save(current)
+      return snapshot(current)
+    },
+  }
+}

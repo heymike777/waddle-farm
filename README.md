@@ -70,7 +70,11 @@ npm ci
 npm run dev
 ```
 
-Vite dev and preview connect to the same Devnet deployment. Open [the game](http://127.0.0.1:5183/). Move with WASD, arrow keys, a click or a touch drag.
+Open [the local game](http://127.0.0.1:5183/). Move with WASD, arrow keys, a click or a touch drag.
+
+On `localhost`, `127.0.0.1` and `[::1]`, the game automatically creates a simulated test wallet. It needs no extension, SOL or private key. Adventure progress, hires and outfits persist in this browser for the current origin. Different hostnames and ports have separate saves. All wardrobe items are available to test. No transactions, mints or MagicBlock requests are made. Local progress stays separate from Devnet.
+
+For the regular wallet flow, open [Devnet mode](http://127.0.0.1:5183/?wallet=devnet). Public deployments always use the regular flow.
 
 ## Build and test
 

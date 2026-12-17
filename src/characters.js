@@ -20,6 +20,7 @@ export function characters(scene, renderer, stopMovement, account) {
     gear = $('gear'),
     choices = $('choices'),
     action = $('resume')
+  if (account.local) dialog.querySelector('.wallet b').textContent = 'Local'
   const view = studio(renderer, $('portrait'))
   const tabs = dialog.querySelectorAll('[data-slot]')
   const review = $('review')
@@ -91,7 +92,7 @@ export function characters(scene, renderer, stopMovement, account) {
       label.textContent = entry.name
       const status = document.createElement('small')
       if (profile.owns(entry)) {
-        status.textContent = entry.id === 'none' ? '' : 'Owned'
+        status.textContent = entry.id === 'none' ? '' : account.local && entry.price ? 'Test' : 'Owned'
       } else {
         status.textContent = sol(entry.price)
         status.className = 'price'
@@ -124,7 +125,7 @@ export function characters(scene, renderer, stopMovement, account) {
     dialog.close()
   }
   async function syncItems() {
-    if (!account.wallet || checking) return
+    if (account.local || !account.wallet || checking) return
     checking = true
     try {
       const before = profile.outfit()

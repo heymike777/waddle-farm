@@ -46,8 +46,15 @@ export function walletChoices(registered) {
   return choices.sort((a, b) => Number(!!b.provider) - Number(!!a.provider))
 }
 
-export function gameLink({ origin, pathname }, complete) {
-  return origin + pathname + (complete ? '#delivery' : '')
+const loopback = (hostname) => ['localhost', '127.0.0.1', '[::1]'].includes(hostname)
+export function useTestWallet({ hostname, search }) {
+  return loopback(hostname) && new URLSearchParams(search).get('wallet') !== 'devnet'
+}
+
+export function gameLink(location, complete) {
+  const { origin, pathname, hostname } = location
+  const mode = loopback(hostname) && !useTestWallet(location) ? '?wallet=devnet' : ''
+  return origin + pathname + mode + (complete ? '#delivery' : '')
 }
 
 export function browseLink(brand, game) {

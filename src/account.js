@@ -1,5 +1,7 @@
 import { getWallets } from '@wallet-standard/app'
-import { walletChoices, gameLink, browseLink } from './wallets.js'
+import { walletChoices, gameLink, browseLink, useTestWallet } from './wallets.js'
+import { localFarm } from './local-farm.js'
+import { catalog, slots } from './catalog.js'
 import bs58 from 'bs58'
 import { farmFor, storeFor, sessionSigner, base, rpc } from './chain.js'
 import { farmPanelArt } from './farm-panel.js'
@@ -12,7 +14,8 @@ const dialog = $('account'),
   button = $('connect'),
   hud = $('wallet'),
   back = $('wallet-back')
-const registry = getWallets()
+const local = useTestWallet(location)
+const registry = local ? null : getWallets()
 const storageKey = 'pocket-harvest.devnet.session'
 const tutorial = 'pocket-harvest.delivery'
 const wallets = () => walletChoices(registry.get())
@@ -33,9 +36,15 @@ function lock(title, detail) {
   }
 }
 function recover() {
-  lock('Farm paused', 'Could not confirm your last action. Reload the latest MagicBlock save.')
+  lock(
+    'Farm paused',
+    local
+      ? 'Could not update your test farm. Check browser storage and reload the latest local save.'
+      : 'Could not confirm your last action. Reload the latest MagicBlock save.',
+  )
   $('connect-label').textContent = 'Reload farm'
   button.onclick = () => location.reload()
+  if (local) return
   const reset = document.createElement('button')
   reset.textContent = 'Reconnect wallet'
   reset.onclick = () => {
@@ -46,18 +55,28 @@ function recover() {
 }
 export async function connectFarm() {
   if (location.protocol === 'file:') return { offline: true, record() {} }
-  if (location.hash === '#delivery') {
-    history.replaceState(null, '', location.pathname)
+  if (!local && location.hash === '#delivery') {
+    history.replaceState(null, '', gameLink(location, false))
     sessionStorage.setItem(tutorial, 'done')
   }
-  let complete = sessionStorage.getItem(tutorial) === 'done'
-  let saved
-  try {
-    saved = JSON.parse(sessionStorage.getItem(storageKey) || 'null')
-  } catch {
-    sessionStorage.removeItem(storageKey)
+  let complete = !local && sessionStorage.getItem(tutorial) === 'done'
+  let saved, wallet, session, farm, state, shop
+  if (local) {
+    try {
+      farm = localFarm(localStorage)
+      wallet = farm.wallet
+      state = farm.state
+    } catch {
+      recover()
+      return null
+    }
+  } else {
+    try {
+      saved = JSON.parse(sessionStorage.getItem(storageKey) || 'null')
+    } catch {
+      sessionStorage.removeItem(storageKey)
+    }
   }
-  let wallet, session, farm, state, shop
   if (saved) {
     try {
       session = sessionSigner(bs58.decode(saved.seed))
@@ -94,7 +113,8 @@ export async function connectFarm() {
       saving = saving
         .then(async () => {
           if (failed) return
-          const update = await farm.update(session, rev, op, op === 7 || op === 10 ? destination : batch)
+          const payload = op === 7 || op === 10 ? destination : batch
+          const update = local ? farm.update(rev, op, payload) : await farm.update(session, rev, op, payload)
           state = update
           rev = update.rev
           return update.coins
@@ -110,7 +130,7 @@ export async function connectFarm() {
     if (failed || !wallet) return
     actions.push({ type, x: player.x, z: player.z, plot, at: Math.round(now + frame - start) })
     clearTimeout(timer)
-    if (actions.length >= 10) void flush()
+    if (local || actions.length >= 10) void flush()
     else timer = setTimeout(flush, 200)
   }
   document.addEventListener('visibilitychange', () => {
@@ -222,8 +242,8 @@ export async function connectFarm() {
   function refreshWallets() {
     if (dialog.open && pickWallet) choose()
   }
-  registry.on('register', refreshWallets)
-  registry.on('unregister', refreshWallets)
+  registry?.on('register', refreshWallets)
+  registry?.on('unregister', refreshWallets)
   async function manage(op) {
     if (busy) return
     pending(true)
@@ -253,13 +273,16 @@ export async function connectFarm() {
         $('farm-view').append(panorama)
         if (portrait) $('helper-art').append(portrait)
       }
-      $('farm-address').textContent = wallet.slice(0, 5) + '…' + wallet.slice(-5)
+      $('farm-address').textContent = local ? 'Test wallet' : wallet.slice(0, 5) + '…' + wallet.slice(-5)
       $('farm-coins').textContent = coins.toLocaleString('en-US') + (coins === 1 ? ' coin' : ' coins')
       back.hidden = false
       back.setAttribute('aria-label', 'Back to farm')
       back.textContent = '×'
-      $('connect-label').textContent = 'Save to Solana & sign out'
-      button.onclick = () => manage(3)
+      button.hidden = local
+      if (!local) {
+        $('connect-label').textContent = 'Save to Solana & sign out'
+        button.onclick = () => manage(3)
+      }
       if (active < 2) {
         hire.hidden = false
         hire.disabled = worker || coins < price
@@ -269,7 +292,7 @@ export async function connectFarm() {
         $('hire-shortfall').textContent = !worker && coins < price ? 'Earn ' + (price - coins) + ' more' : ''
         hire.onclick = () => manage(2)
       }
-      message.textContent = 'Autosave on · MagicBlock Devnet'
+      message.textContent = local ? 'Local save · This browser only' : 'Autosave on · MagicBlock Devnet'
     } else {
       lock(
         complete ? 'First delivery complete!' : 'Welcome back!',
@@ -281,7 +304,11 @@ export async function connectFarm() {
       choose()
     }
   }
+  const owned = local
+    ? async () => slots.flatMap((slot) => catalog[slot].map((item) => item.id))
+    : async () => shop.owned()
   const account = {
+    local,
     get state() {
       return state
     },
@@ -300,9 +327,10 @@ export async function connectFarm() {
     wallet,
     now,
     record,
-    initialItems: shop ? await shop.owned().catch(() => []) : [],
-    owned: async () => shop.owned(),
+    initialItems: wallet ? await owned().catch(() => []) : [],
+    owned,
     async buy(items) {
+      if (local) throw Error('Local test wallets cannot mint')
       const provider = wallets().find((w) => w.provider?.name === saved.provider)?.provider
       if (!provider) throw Error('Wallet unavailable')
       const owner = await provider.connect()

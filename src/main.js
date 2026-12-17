@@ -525,12 +525,14 @@ function updateLevel() {
 }
 updateLevel()
 // The last two starter carrots fly to the backpack on first arrival.
-if (!saved)
+if (!saved || (account.local && saved.rev === 0)) {
+  inventory = 2
   for (let i = 0; i < 2; i++) {
     const p = plots[plots.length - 5 - i]
     p.ready = regrow
     flights.set(inventory++, { at: 0.17 + i * 0.26, from: p.model.position.clone(), duration: 1.04 })
   }
+}
 const pos = new T.Vector3()
 function stack(dt) {
   const links = updateStack(

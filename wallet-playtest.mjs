@@ -5,6 +5,7 @@ import {
 } from '@solana/kit'
 import { chapterSize, stageSize, farmFor, storeFor, program } from './src/chain.js'
 import { farms, hints, upgrades } from './src/chapter.js'
+import { useTestWallet } from './src/wallets.js'
 import { chromium } from 'playwright'
 import { createServer } from 'vite'
 import { ed25519 } from '@noble/curves/ed25519.js'
@@ -16,7 +17,10 @@ mkdirSync('test-results', { recursive: true })
 const local = process.env.FARM_TEST_URL
 const vite = local ? null : await createServer({ server: { host: '127.0.0.1', port: 5191 } })
 await vite?.listen()
-const url = local || vite.resolvedUrls.local[0]
+const targetURL = new URL(local || vite.resolvedUrls.local[0])
+const loopback = useTestWallet(targetURL)
+if (loopback) targetURL.searchParams.set('wallet', 'devnet')
+const url = targetURL.href
 const browser = await chromium.launch({ channel: 'chrome', args: ['--enable-unsafe-swiftshader'] })
 try {
   const page = await browser.newPage({ viewport: { width: 390, height: 844 }, hasTouch: true })
@@ -196,6 +200,40 @@ try {
       [id, value],
     )
   const tap = (selector) => page.locator(selector).tap({ force: true })
+  if (loopback) {
+    const calls = []
+    const track = (req) => {
+      if (req.url().includes('magicblock.app') || req.url().includes('solana.com')) calls.push(req.url())
+    }
+    page.on('request', track)
+    await page.goto(targetURL.origin)
+    await page.locator('#wallet.linked').waitFor()
+    await tap('#order')
+    await wait('total', 16)
+    await wait('need', 2)
+    assert.ok(await page.locator('#account').isHidden())
+    await tap('#wallet')
+    await wait('farm-address', 'Test wallet')
+    assert.ok(await page.locator('#connect').isHidden())
+    await tap('#wallet-back')
+    await tap('#gear')
+    await tap('[data-slot=hats]')
+    await tap('[data-item=sprout]')
+    await wait('resume', 'Save & play')
+    await tap('#resume')
+    await page.reload()
+    await page.locator('#wallet.linked').waitFor()
+    await wait('total', 16)
+    await wait('mode-progress', '4 / 50')
+    await tap('#gear')
+    await tap('[data-slot=hats]')
+    assert.equal(await page.locator('[data-item=sprout]').getAttribute('aria-pressed'), 'true')
+    await tap('#resume')
+    assert.equal(approvals, 0)
+    assert.deepEqual(calls, [])
+    page.off('request', track)
+    console.log('Local test wallet, first delivery, wardrobe and restore without RPC OK')
+  }
   await page.goto(url)
   await page.locator('#wallet').waitFor({ state: 'visible' })
   await wait('total', 0)
