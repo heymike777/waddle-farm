@@ -6,7 +6,8 @@ import { softLight } from './light.js'
 import { farm, bed, counter, sale, shore } from './farm.js'
 import { duck } from './duck.js'
 import { carrotStack } from './cargo.js'
-import { bunny, carrot } from './animals.js'
+import { bunny, carrot, customers } from './animals.js'
+import { market, customerSpot as rabbit, largestOrder, price } from './market.js'
 
 const $ = (id) => document.getElementById(id)
 const canvas = $('game'),
@@ -60,25 +61,28 @@ const hero = duck(actors),
 player.set(0, 0, 0.81)
 hero.root.rotation.y = 0.56
 hero.base.scale.setScalar(0.998)
-const rabbit = { x: 2.403, z: 6.12 }
-const animateBunny = bunny(actors, rabbit.x, rabbit.z)
+const line = market(customers.length)
+const rabbits = line.customers.map(({ id }) => bunny(actors, id))
 const focus = new T.Vector3(0.22, 0, -1.49)
 const orderUI = $('order')
 function updateCamera(dt) {
   const k = 1 - Math.exp(-dt * 5.2)
   const inset = Math.max(1.3, viewW * 0.5 - 0.95)
-  const follow = T.MathUtils.clamp(player.x * 0.5 + 0.22 * portrait, player.x - inset, player.x + inset)
+  const follow = T.MathUtils.clamp(
+    player.x * 0.5 + 0.4 * portrait + 0.62 * squash((player.z - 1) / 3),
+    player.x - inset,
+    player.x + inset,
+  )
   focus.x += (follow - focus.x) * k
   focus.z +=
     ((player.z - 0.81) * 0.63 - 0.42 - 0.83 * portrait - Math.max(0, inventory - 5) * 0.81 - focus.z) * k
   camera.position.set(focus.x, Math.sin(pitch) * 25, focus.z + Math.cos(pitch) * 25)
   camera.updateMatrixWorld()
+  const buyer = rabbits[line.bubble(clock).id].base.position
   const close = 1 - squash((distance(rabbit) - 1.75) / 1.1)
-  const bubble = new T.Vector3(
-    rabbit.x - 0.129 + close * 0.63,
-    2.51 + 0.23 * close,
-    rabbit.z - 0.394,
-  ).project(camera)
+  const bubble = new T.Vector3(buyer.x - 0.129 + close * 0.63, 2.51 + 0.23 * close, buyer.z - 0.394).project(
+    camera,
+  )
   const x = ((1 + bubble.x) * width) / 2
   const maxX = width - orderUI.offsetWidth / 2 - 9
   orderUI.style.left = Math.min(x, maxX) + 'px'
@@ -102,7 +106,7 @@ const delivery = Array.from({ length: 6 }, () => {
   hide(model)
   return { model, age: 1, from: new T.Vector3(), rotation: new T.Euler() }
 })
-const coinFx = Array.from({ length: 16 }, () => {
+const coinFx = Array.from({ length: largestOrder * price }, () => {
   const model = group(actors)
   cyl(model, 0xffaf00, 0, 0, 0, 0.171, 0.071)
   ring(model, 0xffe151, 0, 0.04, 0, 0.137, 0.018)
@@ -208,12 +212,12 @@ canvas.onpointerup = (e) => {
     if (
       hitOrder ||
       Math.hypot(x - counter.x, z - counter.z + 1.62) < 2.06 ||
-      Math.hypot(x - rabbit.x, z - rabbit.z + 1.87) < 1.49 ||
+      rabbits.some(({ base }) => Math.hypot(x - base.position.x, z - base.position.z + 1.47) < 1.29) ||
       Math.hypot(x - sale.x, z - sale.z) < 1.12
     ) {
       x = sale.x
       z = sale.z
-    } else if (Math.hypot(x - bed.x, z - bed.z + 1) < 2.91) {
+    } else if (Math.hypot(x - bed.x, z - bed.z + 1) < 3.28) {
       const closest = plots
         .filter((p) => p.ready <= clock)
         .sort((a, b) => Math.hypot(a.x - x, a.z - z - 1) - Math.hypot(b.x - x, b.z - z - 1))[0]
@@ -258,13 +262,12 @@ let clock = 0,
   turn = 0
 let inventory = 2,
   capacity = 4,
-  remaining = 4,
+  payout = 0,
   level = 1,
-  sales = 0,
+  shownOrder = -1,
   gold = 0,
   nextSale = 0,
   nextHarvest = 0,
-  lastOrder = -2,
   toastEnd = 0
 const flights = new Map(),
   velocity = new T.Vector2(),
@@ -327,7 +330,8 @@ function walk(dt) {
   player.z = Math.max(player.z, -8.41 - player.x * 0.43, player.x * 1.04 - 8.42)
   player.z = Math.min(player.z, 0.89 * player.x + 9.52)
   player.x = Math.max(player.x, -2.87 - Math.max(0, -player.z - 0.21) * 1.13)
-  if (player.x > 3.32 && player.z > 6.04) player.z = 6.04
+  // Leave the customer lane clear.
+  player.z = Math.min(player.z, 6.1 - 0.23 * (player.x - 0.35))
   // Keep the walkable route in front of the projecting roof and trees.
   const clearance = Math.max(0, -player.z - 1.42) + Math.max(0, player.z - 3.1)
   player.x = Math.min(player.x, 1.31 + clearance * 0.72)
@@ -357,7 +361,7 @@ function walk(dt) {
   const previousStep = Math.floor(phase / PI + 0.5)
   phase += speed * 14.6 * dt
   hero.root.rotation.y = face
-  const rewardJump = Math.sin(PI * squash((clock - lastOrder - 0.28) * 2.65))
+  const rewardJump = Math.sin(PI * squash((clock - line.completedAt) * 2.65))
   hero.animate(clock, phase, speed, rewardJump * 0.3, turn)
   if (speed > 0.33 && Math.floor(phase / PI + 0.5) !== previousStep && rewardJump < 0.1) {
     const planted = hero.feet[1 - (previousStep % 2)]
@@ -425,44 +429,53 @@ function stack(dt) {
     o.scale.setScalar(1.384)
   }
 }
-function updateOrder() {
+function updateCustomers() {
+  for (const customer of line.customers) {
+    const pose = line.pose(customer, clock)
+    rabbits[customer.id].animate(clock, pose)
+  }
+  const remaining = line.bubble(clock) === line.front() ? line.remaining : 0
+  if (remaining === shownOrder) return
+  shownOrder = remaining
   $('need').textContent = remaining || '✓'
   orderUI.setAttribute('aria-label', copy.order(remaining))
+  pop(orderUI)
 }
-updateOrder()
 function trade() {
   if (distance(sale) > 1.34 || !inventory || clock < nextSale || flights.size) return
   const item = delivery.find((v) => v.age >= 1)
-  if (!item) return
+  if (!item || !line.send(clock)) return
   nextSale = clock + 0.146
   item.age = 0
   item.from.copy(load[--inventory].position)
   item.rotation.copy(load[inventory].rotation)
   hide(load[inventory])
-  remaining--
-  updateOrder()
-  pop($('order'))
-  note(600 + (4 - remaining) * 80)
-  if (remaining > 0) return
-  nextSale = clock + 1.21
-  lastOrder = clock
-  sales++
-  for (const [i, fx] of coinFx.entries()) fx.age = -0.33 - i * 0.024
-  note(987, 0.31)
-  note(1318, 0.4, 0.31)
+}
+function receive() {
+  note(600 + (line.front().received + 1) * 80)
+  const reward = line.land(clock)
+  if (!reward) return
+  payout = reward
+  for (let i = 0; i < payout; i++) coinFx[i].age = -0.08 - i * 0.024
+  note(987, 0.11)
+  note(1318, 0.2, 0.31)
   particles(rabbit.x, 1.18, rabbit.z, 11)
 }
 function effects(dt) {
   for (const f of delivery) {
     if (f.age >= 1) continue
-    f.age += dt * 2.35
+    f.age = Math.min(1, f.age + dt * 2.35)
     const o = f.model
-    o.position.copy(f.from).lerp(pos.set(rabbit.x - 0.49, 0.699, rabbit.z - 0.231), f.age)
+    const target = rabbits[line.front().id].landing.getWorldPosition(pos)
+    o.position.copy(f.from).lerp(target, f.age)
     o.position.y += 1.22 * Math.sin(PI * f.age)
     o.rotation.copy(f.rotation)
     o.rotation.z += f.age * 2
     o.scale.setScalar(1.384 - 0.744 * f.age)
-    if (f.age >= 1) hide(o)
+    if (f.age >= 1) {
+      hide(o)
+      receive()
+    }
   }
   for (const [i, f] of coinFx.entries()) {
     if (f.age >= 1) continue
@@ -483,17 +496,15 @@ function effects(dt) {
       hide(o)
       $('total').textContent = ++gold
       if (i % 5 === 0) pop($('cash'))
-      if (i === 15) {
-        remaining = 4
-        updateOrder()
-        const progress = sales % 3
+      if (i === payout - 1) {
+        const progress = line.sales % 3
         $('progress').style.width = (progress ? progress * 33.33 : 12) + '%'
         if (!progress) {
           $('level').textContent = ++level
           pop($('level').parentElement)
           capacity = Math.min(load.length, capacity + 2)
           toast(level <= 4 ? copy.capacity(capacity) : copy.level(level))
-        } else toast(sales === 1 ? copy.harvest : copy.coins(coinFx.length))
+        } else toast(line.sales === 1 ? copy.harvest(line.remaining) : copy.coins(payout))
       }
     }
   }
@@ -530,11 +541,7 @@ function frame(now) {
   stack(dt)
   trade()
   effects(dt)
-  animateBunny(
-    clock,
-    -1.024 + 0.091 * Math.sin(clock * 1.4),
-    Math.sin(PI * squash((clock - lastOrder - 0.18) * 2.14)),
-  )
+  updateCustomers()
   sync()
   updateCamera(dt)
   render(scene)

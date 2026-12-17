@@ -6,7 +6,7 @@
     "dev": "vite --host 127.0.0.1 --port 5183",
     "build": "vite build && node standalone.mjs",
     "preview": "vite preview",
-    "test": "node --test animation.test.mjs && npm run build && node playtest.mjs"
+    "test": "node --test animation.test.mjs market.test.mjs && npm run build && node playtest.mjs"
   },
   "license": "ISC",
   "type": "module",

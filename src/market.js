@@ -1,0 +1,85 @@
+// The first three orders fit the starter backpack. Larger ones follow the first upgrade.
+const orders = [4, 2, 3, 5, 3, 6, 2, 4, 6, 3, 5, 2]
+export const customerSpot = { x: 2.403, z: 6.12 }
+export const price = 4
+export const largestOrder = Math.max(...orders)
+const clamp = (x) => Math.min(1, Math.max(0, x))
+const smooth = (x) => x * x * (3 - 2 * x)
+const leaveAt = 0.39
+const approachAt = 0.62
+const walkTime = 0.84
+const exitTime = 3.25
+
+export function market(count) {
+  const customers = Array.from({ length: count }, (_, id) => ({
+    id,
+    received: 0,
+    servedAt: -Infinity,
+  }))
+  let served = 0,
+    sent = 0,
+    completedAt = -Infinity
+  const front = () => customers[served % count]
+  const order = () => orders[served % orders.length]
+  return {
+    customers,
+    front,
+    order,
+    get sales() {
+      return served
+    },
+    get remaining() {
+      return order() - front().received
+    },
+    get completedAt() {
+      return completedAt
+    },
+    // Reserve in-flight carrots so the last throw can't overfill a basket.
+    send(now) {
+      if (now - completedAt < approachAt + walkTime || sent >= order()) return false
+      sent++
+      return true
+    },
+    land(now) {
+      const current = front()
+      if (current.received >= sent) throw Error('Unexpected carrot delivery')
+      if (++current.received < order()) return 0
+      current.servedAt = completedAt = now
+      const reward = price * order()
+      served++
+      front().received = 0
+      sent = 0
+      return reward
+    },
+    bubble(now) {
+      return now - completedAt < approachAt ? customers[(served - 1) % count] : front()
+    },
+    pose(customer, now) {
+      const age = now - customer.servedAt
+      if (age < leaveAt + exitTime) {
+        // Leave along the opposite side of the road, clear of the incoming line.
+        const u = clamp((age - leaveAt) / exitTime)
+        const bend = clamp(u * 5)
+        return {
+          received: customer.received,
+          x: customerSpot.x - 1.65 * Math.sin((bend * Math.PI) / 2) + 7.95 * u,
+          z: customerSpot.z + 11.6 * u,
+          angle: -1.02 + 0.58 * smooth(clamp(age / leaveAt)) + 1.05 * smooth(bend),
+          hop: Math.abs(Math.sin(u * Math.PI * 11)),
+          happy: Math.sin(Math.PI * clamp(age / leaveAt)),
+        }
+      }
+      const rank = (customer.id - (served % count) + count) % count
+      const u = clamp((now - completedAt - approachAt - rank * 0.055) / walkTime)
+      const place = rank + 1 - smooth(u)
+      return {
+        received: rank === 0 ? customer.received : 0,
+        x: customerSpot.x + place * 1.07,
+        z: customerSpot.z + place * 1.63,
+        angle: -1.02 - 0.48 * clamp(place) - 0.93 * Math.sin(Math.PI * u),
+        hop: Math.abs(Math.sin(u * Math.PI * 3)),
+        happy: 0,
+      }
+    },
+  }
+}

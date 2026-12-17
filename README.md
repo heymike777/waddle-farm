@@ -1,8 +1,8 @@
 # Pocket Harvest
 
-A 3D farming game built with Three.js and Vite. Guide the duckling to the carrot patch, fill the backpack and deliver carrots to the rabbit's stall.
+A 3D farming game built with Three.js and Vite. Guide the duckling to the carrot patch, fill the backpack and bring carrots to the rabbits at the stall. Each customer waits for their full order and pays four coins per carrot. Every third order upgrades the backpack until it holds ten carrots.
 
-![Pocket Harvest gameplay](preview/farm.png)
+![A rabbit takes a full basket home as the next customer hops up to the stall](preview/queue.png)
 
 ## Run locally
 
@@ -18,7 +18,7 @@ Open [the game](http://127.0.0.1:5183/). Move with WASD, arrow keys, a click or 
 ## Build and test
 
 - `npm run build` creates the web build and a self-contained `dist/Pocket-Harvest.html` you can open offline.
-- `node --test animation.test.mjs` checks the duckling's gait and backpack motion.
-- `npm test` runs the animation checks, builds the game and tests desktop and touch controls in Google Chrome. Install Chrome locally before running the browser tests.
+- `node --test animation.test.mjs market.test.mjs` checks the duckling's gait, backpack motion, queue and payments.
+- `npm test` runs the unit tests, builds the game and tests desktop and touch controls in Google Chrome. Install Chrome locally before running the browser tests.
 
 The `preview` directory contains the visual concept, comparison shots and an animation study. With the development server running, use `node record.mjs 4` or `node record.mjs 10` to capture a run with the specified number of carrots under `test-results/`.

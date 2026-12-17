@@ -210,7 +210,7 @@ b {
   background: linear-gradient(#fffc, #fff9);
 }
 #toast {
-  bottom: 12%;
+  top: max(calc(var(--u) * 11), calc(env(safe-area-inset-top) + var(--u) * 8));
   left: 50%;
   transform: translate(-50%, 0);
   opacity: 0;
@@ -241,9 +241,4 @@ b {
   left: 98%;
   border: 1.16em solid transparent;
   border-left: 1.08em solid #fffdf4;
-}
-@media (max-aspect-ratio: 3/4) {
-  #toast {
-    bottom: 19%;
-  }
 }
