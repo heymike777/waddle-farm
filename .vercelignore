@@ -1,0 +1,16 @@
+preview/
+test-results/
+dist/
+node_modules/
+*.test.mjs
+check.mjs
+motion.mjs
+playtest.mjs
+preview.mjs
+record.mjs
+AGENTS.md
+README.md
+.env*
+*.pem
+*.key
+*.p8
