@@ -1,5 +1,5 @@
 import * as T from 'three'
-import { box, geometry, group, shade } from './toys.js'
+import { box, geometry, group, line, shade } from './toys.js'
 import { accessory, dress } from './accessories.js'
 import stitches from './ducks/stitches.js'
 import oracle from './ducks/oracle.js'
@@ -129,10 +129,35 @@ export function valleyDuck(parent, id, look = { hats: 'none', backpacks: 'crate'
   base.updateMatrixWorld(true)
   skin.bindMode = T.DetachedBindMode
   skin.bind(new T.Skeleton(joints))
-  const harness = group(body, 0, 1.11, -0.581)
-  harness.scale.set(0.847, 0.91, 0.93)
-  if (look.backpacks !== 'none')
-    box(harness, look.backpacks === 'exchange' ? 0x211c23 : 0x543322, 0, 0, 0.288, 0.548, 0.469, 0.223, 0.054)
+  const exchange = look.backpacks === 'exchange'
+  const harness = group(body)
+  if (exchange) {
+    // Match the rounded bag to the shoulder line and clear the tail feathers.
+    harness.position.set(0, 1.345, -0.49)
+    harness.scale.set(0.72, 0.65, 0.8)
+    harness.rotation.x = 0.35
+    for (const side of sides) {
+      const x = side * 0.2
+      const top = id === 'sol' ? 0.36 : 0.425
+      line(
+        harness,
+        0x211c23,
+        [
+          [x, 0.23, 0.19],
+          [x, top - 0.08, 0.32],
+          [x, top - 0.01, 0.435],
+          [x, top, 0.53],
+          [x, top - 0.085, 0.59],
+        ],
+        0.047,
+      )
+    }
+  } else {
+    harness.position.set(0, 1.11, -0.581)
+    harness.scale.set(0.847, 0.91, 0.93)
+    if (look.backpacks !== 'none') box(harness, 0x543322, 0, 0, 0.288, 0.548, 0.469, 0.223, 0.054)
+  }
+  const backwardCap = exchange && id === 'blaze' && (!look.hats || look.hats === 'none')
   const animatePack = accessory(harness, look.backpacks)
   const rack = group(body, 0, 1.668, -0.846)
   return {
@@ -154,7 +179,7 @@ export function valleyDuck(parent, id, look = { hats: 'none', backpacks: 'crate'
       body.rotation.set(pitch, -motion * 0.069 * step, roll, 'YXZ')
       body.position.set(0.66 * roll, rise, -pitch * 0.66)
       head.rotation.set(
-        -0.443 - 0.058 * motion + 0.016 * breath,
+        (backwardCap ? -0.247 : -0.443) - 0.058 * motion + 0.016 * breath,
         0.091 * Math.sin(t * 1.36) + 0.18 * turn,
         0.012 - 0.46 * roll,
         'YXZ',

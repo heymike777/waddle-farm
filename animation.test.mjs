@@ -56,17 +56,19 @@ for (const [name, make] of [...ducks, ['Jupiter Cat', jupiter], ['BONK Dog', bon
         pack.push({ node, points: mesh.attributes.position })
       })
       // On a continuous skin the second joint carries the dominant weight.
-      // Test actual arm vertices against each pack part in its local frame.
-      const armVertices = []
+      // Test actual skin vertices against each pack part in its local frame.
+      const skinVertices = []
       const point = new Vector3()
       if (hero.skin) {
         const { skeleton, geometry } = hero.skin
-        const shoulders = hero.arms.map(({ shoulder }) => skeleton.bones.indexOf(shoulder))
+        const checkedJoints = hero.arms.map(({ shoulder }) => skeleton.bones.indexOf(shoulder))
+        // Include the head to catch the backward brim of Blaze's cap on the carry loop.
+        if (backpacks === 'exchange') checkedJoints.push(1)
         const joints = geometry.attributes.skinIndex
         for (let i = 0; i < joints.count; i++) {
-          if (shoulders.includes(joints.getY(i))) armVertices.push(i)
+          if (checkedJoints.includes(joints.getY(i))) skinVertices.push(i)
         }
-        assert.ok(armVertices.length > 0)
+        assert.ok(skinVertices.length > 0)
       } else assert.ok(segments.length > 0)
       const bounds = new Box3(),
         triangle = new Triangle(),
@@ -92,12 +94,12 @@ for (const [name, make] of [...ducks, ['Jupiter Cat', jupiter], ['BONK Dog', bon
               part.inverse.copy(part.node.matrixWorld).invert()
               bounds.union(part.node.shape.boundingBox.clone().applyMatrix4(part.node.matrixWorld))
             }
-            for (const i of armVertices) {
+            for (const i of skinVertices) {
               hero.skin.getVertexPosition(i, point)
               if (!bounds.containsPoint(point)) continue
               for (const { node, inverse } of pack) {
                 nearest.copy(point).applyMatrix4(inverse)
-                assert.ok(!node.shape.boundingBox.containsPoint(nearest), 'Arm hit pack at frame ' + frame)
+                assert.ok(!node.shape.boundingBox.containsPoint(nearest), 'Skin hit pack at frame ' + frame)
               }
             }
           }
@@ -127,6 +129,20 @@ for (const [name, make] of [...ducks, ['Jupiter Cat', jupiter], ['BONK Dog', bon
         }
       }
     })
+
+test('Backpack Exchange rides at shoulder height on every Danger Valley duck', () => {
+  for (const [name, make] of ducks) {
+    const hero = make(new Group(), { hats: 'none', backpacks: 'exchange' })
+    const { harness, arms, feet } = hero
+    const shell = harness.children.find((part) => part.finish === 'denim')
+    shell.shape.computeBoundingBox()
+    hero.base.updateMatrixWorld()
+    const bounds = shell.shape.boundingBox.clone().applyMatrix4(shell.matrix).applyMatrix4(harness.matrix)
+    const shoulder = arms[0].shoulder.position.y
+    assert.ok(bounds.min.y > feet[0].hip.position.y, name + ' hangs below the hips')
+    assert.ok(Math.abs(bounds.getCenter(new Vector3()).y - shoulder) < 0.13, name + ' misses the shoulders')
+  }
+})
 
 for (const fps of [20, 30, 60, 120]) {
   test('the load bends, overshoots, and settles at ' + fps + ' fps', () => {
