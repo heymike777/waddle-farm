@@ -1,5 +1,6 @@
 import { shopper } from './shoppers.js'
 import { farmhand, handAction, stepHand } from './farmhand.js'
+import { penHand, stepPenHand } from './pen-hands.js'
 import { penFences, penRoute, resolveFences } from './pen-fences.js'
 import { feeder, basket, eggsDue, eggOrder } from './coop.js'
 import { district } from './district.js'
@@ -493,6 +494,65 @@ async function tendNeighbour(i, h, plot, complete) {
   }
 }
 
+const staff = []
+let penSaving = false
+
+function updatePenHands(dt) {
+  if (gameModes.active || movingZone || purchasing) return
+  for (const zone of [2, 3]) {
+    const field = account.state.fields[zone]
+    if (!field) continue
+    for (const role of [0, 1]) {
+      if (!field.upgrades[zone + role]) continue
+      const pair = (staff[zone] ??= [])
+      const h = (pair[role] ??= penHand(role))
+      const action = stepPenHand(h, field, zone, dt, Date.now())
+      if (!action || penSaving || settlingHand || work?.busy || payout || delivery.some((f) => f.age < 1))
+        continue
+      if (stage === zone && !work.canTend(action)) continue
+      void tendPen(h, action, field)
+    }
+  }
+}
+
+async function tendPen(h, action, old) {
+  const { zone, op } = action
+  penSaving = h.busy = true
+  if (stage === zone) await work.tend(action)
+  else {
+    const sale = op === 17
+    if (sale) {
+      settlingHand = true
+      enableControls(false)
+    }
+    const before = account.state.coins
+    const state = await account.work(action)
+    if (sale) {
+      settlingHand = false
+      enableControls(true)
+    }
+    if (state) {
+      const field = state.fields[zone]
+      const queue = zones.get(zone)?.line
+      const earned = field.sales > old.sales
+      if (queue && sale) {
+        queue.front().received = earned ? eggOrder(old) + Number(zone === 3) : field.delivered[0]
+        if (earned) queue.advance(clock)
+      }
+      if (earned) {
+        roster.syncCoins()
+        work?.syncBalance()
+        updateLevel()
+        pop($('cash'))
+        toast((zone === 2 ? 'Eggs' : 'Wool') + ' +' + (state.coins - before) + ' coins')
+      }
+    }
+  }
+  penSaving = h.busy = false
+  h.wait = 0.52
+  h.op = op
+}
+
 function drawHand(zone, h) {
   const { helper, pickup } = zone
   helper.base.scale.setScalar(h ? 0.94 : 0.001)
@@ -544,6 +604,7 @@ function updateEstate(dt) {
           p.model.scale.setScalar(plantScale(s.ready[j] - account.frameTime(previous)))
       for (const c of z.line.customers) z.shoppers[c.id].animate(clock, z.line.pose(c, clock))
     }
+    if (staff[i]) z.chapter.drawStaff(staff[i], s, clock, bedHeight)
     if (z.helper) {
       drawHand(z, hands[i])
       z.platforms.forEach(({ g, item }, j) => {
@@ -1243,7 +1304,10 @@ function frame(now) {
   } else harvest()
   stack(dt)
   if (!producing()) trade()
-  if (saved) updateHands(dt)
+  if (saved) {
+    updateHands(dt)
+    updatePenHands(dt)
+  }
   effects(dt)
   updateCustomers()
   if (saved) updateEstate(dt)
@@ -1291,13 +1355,22 @@ function mountWork() {
         pop($('cash'))
       }
       $('total').textContent = state.coins
-      particles(player.x, 1, player.z, 12)
-      note(reward > 0 ? 987 : 650)
+      if (job.zone === undefined || reward > 0) {
+        particles(job.x ?? player.x, 1, job.z ?? player.z, 12)
+        note(reward > 0 ? 987 : 650)
+      }
       const milestone = gameModes.updated()
       if (milestone) toast(milestone)
       else if (reward > 0)
         toast((state.active === 9 && state.extra > old.extra ? 'Special! ' : '') + copy.coins(reward))
-      else if (job.op === 8) toast('Upgrade complete!')
+      else if (job.op === 8)
+        toast(
+          inPen() && job.arg >= stage
+            ? job.arg === stage
+              ? 'Feed keeper hired!'
+              : 'Seller hired!'
+            : 'Upgrade complete!',
+        )
       else if (job.op === 7)
         toast(stage === 2 ? 'Eggs delivered' : stage === 3 ? 'Wool delivered' : 'Basket updated')
       if (state.active === 9 && old.sales < 100 && state.sales === 100) {

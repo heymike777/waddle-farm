@@ -55,7 +55,8 @@ export function harvestBasket(body, trim, product = 'carrot') {
     const a = i * 2.4
     const piece = group(basket, Math.cos(a) * 0.154, 0.23 + (i % 2) * 0.05, Math.sin(a) * 0.154)
     piece.rotation.set(Math.sin(a) * 0.33, 0, -Math.cos(a) * 0.33)
-    if (product === 'wool') yarn(piece, 0, 0.04, 0, 0.52)
+    if (typeof product === 'function') product(piece)
+    else if (product === 'wool') yarn(piece, 0, 0.04, 0, 0.52)
     else if (product === 'egg') ball(piece, 0xfff9e4, 0, 0.04, 0, 0.24, 0.31, 0.24)
     else if (product === 'potato') ball(piece, 0xffc262, 0, 0.04, 0, 0.25, 0.255, 0.23)
     else {

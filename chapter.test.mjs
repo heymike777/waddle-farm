@@ -290,3 +290,13 @@ test('old shared pen deadlines survive a new cut without extending them', () => 
   assert.equal(penAt(s, 34, 3).cut, 1 << 19)
   assert.equal(penAt(s, 35, 3).cut, 0)
 })
+
+test('the two pen worker clocks are never displayed as products or used in production zones', () => {
+  const bytes = Buffer.alloc(88)
+  bytes.writeUInt32LE(1803456123, 24)
+  bytes.writeUInt32LE(1803456100, 28)
+  const pen = readStage(bytes, 0, 2)
+  assert.deepEqual(pen.handTimes, [1803456123, 1803456100])
+  assert.ok(pen.stock.every((n) => n === 0))
+  assert.ok(readStage(bytes, 0, 4).stock.some((n) => n > 0))
+})

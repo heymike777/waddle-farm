@@ -573,11 +573,23 @@ fn process(program: &Pubkey, accounts: &[AccountInfo], data: &[u8]) -> ProgramRe
             }
             state.visit_island(farm, payload[0])?
         }
-        10 if state.version == 3 && state.active >= 2 => {
-            let range = chapter::range(state.active);
+        10 | 11 if state.version == 3 => {
+            // Hired hands can tend either pen while the player is in another zone.
+            let (zone, action) = if op == 11 {
+                check(
+                    payload.len() == 15
+                        && matches!(payload[0], 2 | 3)
+                        && matches!(payload[1], 14..=17),
+                )?;
+                (payload[0], &payload[1..])
+            } else {
+                check(state.active >= 2 && payload.first().is_some_and(|kind| *kind < 14))?;
+                (state.active, payload)
+            };
+            let range = chapter::range(zone);
             let mut bytes = farm.try_borrow_mut_data()?;
             let mut stage = Stage::try_from_slice(&bytes[range.clone()])?;
-            stage.visit(state.active, payload, now)?;
+            stage.visit(zone, action, now)?;
             stage.serialize(&mut &mut bytes[range])?;
         }
         3 if payload.is_empty() => {

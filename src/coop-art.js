@@ -1,4 +1,5 @@
 import { group, ball, box, cyl, ring, line, shade, PI } from './toys.js'
+import { beaver } from './beaver.js'
 import { yarn } from './animals.js'
 import { counter } from './farm.js'
 import { penAt, basket, feeder, nests } from './coop.js'
@@ -137,6 +138,11 @@ export function penScene(root, plots, grain, critter, zone) {
     crop.rotation.y = 0.45 * Math.sin(j)
     return crop
   })
+  const keepers = [
+    beaver(g, 4, false, (piece) => grain(piece, sheep).scale.setScalar(0.52)),
+    beaver(g, 1, false, sheep ? 'wool' : 'egg'),
+  ]
+  for (const worker of keepers) worker.base.position.y = -60
   const trough = group(g, feeder.x, 0, feeder.z)
   shade(trough, 0, 0, 2.34, 1.12)
   box(trough, 0x814121, 0, 0.19, 0, 1.64, 0.27, 0.69)
@@ -240,14 +246,33 @@ export function penScene(root, plots, grain, critter, zone) {
   }
   return {
     g,
+    drawStaff(pair, s, clock, bedHeight) {
+      for (const [role, worker] of keepers.entries()) {
+        const h = pair[role]
+        if (!h) continue
+        const reach = Math.sin((PI * h.wait) / 0.52)
+        const picking = h.op === 14 || h.op === 16
+        worker.animate(clock, {
+          ...h,
+          pickup: picking ? reach : 0,
+          throwing: picking ? 0 : reach,
+          received: picking && h.wait > 0.18 ? 0 : s.jobs[role + 1],
+        })
+        worker.base.scale.setScalar(0.82)
+        worker.base.position.y = bedHeight(h)
+      }
+    },
     changed(old, s, job) {
       if (!bag) return
-      if (job.op === 0) {
-        const mask = s.extra & ~penAt(old, Math.floor(s.position.at / 1000), zone).cut
+      const worker = job.zone !== undefined
+      const op = worker ? [0, 1, job.arg === 6 ? 13 : 12, 7][job.op - 14] : job.op
+      const landing = worker ? { x: job.x, z: job.z, y: op === 0 ? 1.16 : 0.66 } : null
+      if (op === 0) {
+        const mask = s.extra & ~penAt(old, Math.floor((job.at ?? s.position.at) / 1000), zone).cut
         let n = 0
         for (const [j, p] of plots.entries()) {
           if (!(mask & (1 << j))) continue
-          fly('grain', { x: p.x, y: 0.9, z: p.z }, null, 0.04 * n++)
+          fly('grain', { x: p.x, y: 0.9, z: p.z }, landing, 0.04 * n++)
           if (sheep)
             for (let k = 0; k < 5; k++) {
               const f = clippings[clipped++ % clippings.length]
@@ -257,22 +282,36 @@ export function penScene(root, plots, grain, critter, zone) {
             }
         }
       }
-      if (job.op === 1) {
-        const amount = old.stock[0] + old.stock[1] - s.stock[0] - s.stock[1]
+      if (op === 1) {
+        const amount = worker
+          ? old.jobs[1] - s.jobs[1]
+          : old.stock[0] + old.stock[1] - s.stock[0] - s.stock[1]
         const flights = Math.min(9, amount)
         unloading = { start: time, amount, flights }
         for (let j = 0; j < flights; j++) {
           const slot = bundles[(s.stalls[0] - amount + j) % bundles.length].position
-          fly('feed', topSheaf || bag, { x: feeder.x + slot.x, y: slot.y, z: feeder.z + slot.z }, j * 0.09)
+          fly(
+            'feed',
+            landing || topSheaf || bag,
+            { x: feeder.x + slot.x, y: slot.y, z: feeder.z + slot.z },
+            j * 0.09,
+          )
         }
       }
-      if (job.op === 13) {
-        const count = s.stock[zone] - old.stock[zone]
+      if (op === 13) {
+        const count = worker ? s.jobs[2] - old.jobs[2] : s.stock[zone] - old.stock[zone]
         for (let j = 0; j < Math.min(5, Math.ceil(count / perLayer)); j++)
-          fly('tray', { ...basket, y: 1.04 }, null, 0.09 * j, Math.min(perLayer, count - perLayer * j))
+          fly('tray', { ...basket, y: 1.04 }, landing, 0.09 * j, Math.min(perLayer, count - perLayer * j))
       }
-      if (job.op === 12) fly('egg', { ...nests[job.arg], y: 0.4 }, null)
-      if (job.op === 7) fly('tray', bag, { x: 2.64, y: 1.55, z: 3.27 }, 0, old.stock[zone] - s.stock[zone])
+      if (op === 12) fly('egg', { ...nests[job.arg], y: 0.4 }, landing)
+      if (op === 7)
+        fly(
+          'tray',
+          landing || bag,
+          { x: 2.64, y: 1.55, z: 3.27 },
+          0,
+          worker ? old.jobs[2] - s.jobs[2] : old.stock[zone] - s.stock[zone],
+        )
     },
     update(s, t, now) {
       stock = s.stock

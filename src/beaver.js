@@ -50,7 +50,7 @@ function paddle(body) {
 }
 
 const denim = [0x1bb3a1, 0x3e91e5, 0x996dda, 0xdf5942, 0x54a84a]
-export function beaver(parent, id = 0, potatoes = false) {
+export function beaver(parent, id = 0, potatoes = false, product = potatoes ? 'potato' : 'carrot') {
   const base = group(parent)
   shade(base, 0, -0.04, 1.66, 1.55, 0.014, 0.54)
   const body = group(base)
@@ -88,7 +88,11 @@ export function beaver(parent, id = 0, potatoes = false) {
   const hat = workCap(head)
   hat.position.set(0, 0.376, 0.075)
   hat.rotation.z = -0.09
-  const { basket, landing, fill } = harvestBasket(body, 0xffce68, potatoes ? 'potato' : 'carrot')
+  const { basket, landing, fill } = harvestBasket(
+    body,
+    ['carrot', 'potato'].includes(product) ? 0xffce68 : cloth,
+    product,
+  )
   basket.position.z = 0.733
   return {
     base,

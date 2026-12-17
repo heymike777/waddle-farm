@@ -183,15 +183,51 @@ function runJob(s, i, job, t) {
   }
 }
 
+// Use a separate basket while applying the same contact and payment rules.
+function tendPen(s, zone, { op, arg, x, z, at }) {
+  const role = Number(op >= 16)
+  const t = Math.floor(at / 1000)
+  const cargo = s.jobs[role + 1]
+  if (
+    !s.upgrades[zone + role] ||
+    t - s.handTimes[role] < 2 ||
+    t < Math.max(...s.handTimes) ||
+    at < s.position.at ||
+    (op === 14 && cargo) ||
+    (op === 16 && cargo >= 6) ||
+    ((op === 15 || op === 17) && !cargo)
+  )
+    throw Error('Invalid pen worker')
+  const item = role ? zone : 0
+  const task = [0, 1, arg === 6 ? 13 : 12, 7][op - 14]
+  const stock = s.stock
+  s.stock = Array(12).fill(0)
+  s.stock[item] = cargo
+  penVisit(s, { op: task, arg: task === 13 ? 0 : arg, x, z, at }, zone, true)
+  if (task === 7) deliver(s, zone, 0)
+  s.jobs[role + 1] = s.stock[item]
+  s.stock = stock
+  s.handTimes[role] = t
+}
+
 function production(s, i, { op, arg, at, x, z }) {
   const t = Math.floor(at / 1000)
   const u = s.upgrades
-  if (i === 2 || i === 3) penVisit(s, { op, arg, at, x, z }, i)
+  const pen = i === 2 || i === 3
+  if (pen) {
+    if (op >= 14) tendPen(s, i, { op, arg, at, x, z })
+    else penVisit(s, { op, arg, at, x, z }, i)
+  }
   if (op === 8) {
     const [, limit, cost] = upgrades[i][arg]
     if (u[arg] >= limit || s.coins < cost) throw Error('Upgrade unavailable')
     s.coins -= cost
     u[arg]++
+    if (pen && arg >= i) {
+      s.handTimes ??= [0, 0]
+      s.handTimes[arg - i] = t
+      s.jobs[arg - i + 1] = 0
+    }
     if (i === 7) s.site |= 1 << arg
     if (i === 8) s.flags |= 1 << arg
   } else if (i === 2 || i === 3) {
@@ -267,7 +303,9 @@ export function localFarm(storage) {
           if (crew.ready[4] <= now) crew.ready[4] = now + 8
         }
         current.active = payload
-      } else if (op === 10 && i >= 2) production(s, i, payload)
+      } else if (op === 10 && i >= 2 && payload.op < 14) production(s, i, payload)
+      else if (op === 11 && [2, 3].includes(payload.zone) && [14, 15, 16, 17].includes(payload.op))
+        production(current.fields[payload.zone], payload.zone, payload)
       else throw Error('Invalid local action')
       joinEstate(current.fields, current.active)
       current.rev++

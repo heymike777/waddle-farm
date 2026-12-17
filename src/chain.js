@@ -92,18 +92,23 @@ async function send(url, signer, instructions) {
 export const stageSize = 88
 export const chapterSize = 486 + 8 * stageSize
 
-export function readStage(data, offset = 0) {
+export function readStage(data, offset = 0, zone) {
   const view = new DataView(data.buffer, data.byteOffset + offset, stageSize)
   const u32 = (n) => view.getUint32(n, true)
   const items = (offset, n) => Array.from(data.subarray(offset, offset + n))
   data = data.subarray(offset, offset + stageSize)
+  const stock = items(20, 12)
+  // The pens use the eight unused product bytes for worker clocks.
+  const pen = zone === 2 || zone === 3
+  if (pen) stock.fill(0, 4)
   return {
     coins: u32(0),
     sales: u32(4),
     units: u32(8),
     extra: u32(12),
     stageXp: u32(16),
-    stock: items(20, 12),
+    stock,
+    ...(pen ? { handTimes: [u32(24), u32(28)] } : {}),
     upgrades: items(32, 6),
     ready: Array.from({ length: 5 }, (_, i) => u32(38 + 4 * i)),
     jobs: items(58, 4),
@@ -170,7 +175,7 @@ export function decodeFarm(data, wallet) {
     }
   }
   const fields = version >= 2 ? [field(0), field(1)] : [field(0)]
-  if (version === 3) for (let i = 0; i < 8; i++) fields.push(readStage(data, 486 + i * stageSize))
+  if (version === 3) for (let i = 0; i < 8; i++) fields.push(readStage(data, 486 + i * stageSize, i + 2))
   joinEstate(fields, active)
   return {
     version,
@@ -249,8 +254,12 @@ export async function farmFor(wallet, endpoint = base) {
     const payload =
       op === 7
         ? [actions]
-        : op === 10
-          ? [...encodeActions([{ ...actions, plot: actions.op }]), actions.arg]
+        : op === 10 || op === 11
+          ? [
+              ...(op === 11 ? [actions.zone] : []),
+              ...encodeActions([{ ...actions, plot: actions.op }]),
+              actions.arg,
+            ]
           : encodeActions(actions)
     await send(rollup, session, [ix(session.wallet, accounts, [op, ...seq, ...payload])])
     return waitFor(op === 3 ? endpoint : rollup, (s) => s.rev === rev + 1)

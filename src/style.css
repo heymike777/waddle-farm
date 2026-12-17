@@ -2144,3 +2144,33 @@ body > .pad-price.ready {
 body > #bag-count.full:not([hidden]) {
   border-color: #ffce32;
 }
+
+#work-items .pen-hire {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  gap: 0.55em;
+  padding: 0.65em 0.55em;
+  background: linear-gradient(#fffef2, #fff1bc);
+}
+.pen-hire i {
+  font-style: normal;
+  font-size: 1.55em;
+  background: #ffe193;
+  padding: 0.2em;
+  border-radius: 50%;
+}
+.pen-hire small {
+  display: block;
+  font-size: 0.79em;
+  line-height: 1.2;
+  margin-top: 0.16em;
+  color: #88542f;
+}
+#work-items .pen-hire.hired {
+  background: #e6f4bd;
+  color: #447722;
+  border-color: #86ac41;
+}
+#work-items .pen-hire.hired span {
+  color: #427411;
+}

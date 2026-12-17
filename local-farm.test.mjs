@@ -1,3 +1,5 @@
+import { penHand, stepPenHand } from './src/pen-hands.js'
+import { resolveFences, penFences } from './src/pen-fences.js'
 import { farmhand, handAction, stepHand } from './src/farmhand.js'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
@@ -249,4 +251,88 @@ test('a saved carrot cannot be picked again before its own deadline', () => {
   assert.equal(restored.state.ready[0], at + 28000)
   assert.throws(() => restored.update(s.rev, 1, [pick(at + 27999)]), /Unavailable crop/)
   assert.equal(restored.update(s.rev, 1, [pick(at + 28000)]).inventory, 4)
+})
+
+test('pen staff use their own baskets across reloads and pay the active zone for real orders', () => {
+  for (const zone of [2, 3]) {
+    const db = storage()
+    const key = 'pocket-harvest.local.v1'
+    localFarm(db)
+    const p = JSON.parse(db.getItem(key))
+    p.active = zone
+    p.fields[zone].coins = 80
+    p.fields[zone].stock[0] = 14
+    p.fields[zone].stock[zone] = 3
+    db.setItem(key, JSON.stringify(p))
+    let game = localFarm(db)
+    let s = game.state
+    const hire = (arg) => {
+      s = game.update(s.rev, 10, { op: 8, arg, at: 10000, x: 0, z: 0 })
+    }
+    const crew = (op, arg, point, t) => {
+      s = game.update(s.rev, 11, { zone, op, arg, ...point, at: t * 1000 })
+    }
+    assert.throws(() => crew(14, 0, plotAt(0), 11))
+    hire(zone + 1)
+    assert.equal(s.coins, 32)
+    assert.throws(() => hire(zone + 1))
+    hire(zone)
+    assert.equal(s.coins, 0)
+    assert.throws(() => crew(14, 0, plotAt(0), 11))
+    crew(14, 0, plotAt(0), 12)
+    assert.ok(s.jobs[1] > 0)
+    game = localFarm(db)
+    s = game.update(s.rev, 7, 0)
+    crew(15, 0, feeder, 14)
+    assert.throws(() => crew(15, 0, feeder, 16))
+    assert.throws(() => crew(16, 6, basket, 17))
+    if (zone === 2) {
+      crew(16, 0, nests[0], 20)
+      crew(16, 1, nests[1], 22)
+    } else crew(16, 6, basket, 22)
+    crew(17, 0, sale, 24)
+    assert.throws(() => crew(17, 0, sale, 24))
+    assert.equal(s.coins, zone === 2 ? 16 : 27)
+    assert.equal(s.active, 0)
+    const pen = s.fields[zone]
+    assert.equal(pen.sales, 1)
+    assert.equal(pen.units, zone)
+    assert.equal(pen.stock[0], 14)
+    assert.equal(pen.stock[zone], 3)
+    assert.equal(pen.position.at, 0)
+    assert.deepEqual(localFarm(db).state, s)
+  }
+})
+
+test('both beavers keep earning for 15 minutes without crossing fences or using the player bag', () => {
+  for (const zone of [2, 3]) {
+    const db = storage()
+    const game = localFarm(db)
+    const key = 'pocket-harvest.local.v1'
+    const p = JSON.parse(db.getItem(key))
+    p.active = zone
+    p.fields[zone].coins = 80
+    p.fields[zone].stock[0] = 42
+    p.fields[zone].stock[zone] = 13
+    db.setItem(key, JSON.stringify(p))
+    let s = game.state
+    const hands = [penHand(0), penHand(1)]
+    for (const arg of [zone, zone + 1]) s = game.update(s.rev, 10, { op: 8, arg, at: 1e6, x: 0, z: 0 })
+    for (let i = 1; i <= 18000; i++) {
+      for (const h of hands) {
+        const action = stepPenHand(h, s, zone, 0.05, 1e6 + i * 50)
+        const checked = { x: h.x, z: h.z }
+        resolveFences(checked, penFences(zone))
+        assert.ok(Math.hypot(checked.x - h.x, checked.z - h.z) < 0.001)
+        if (!action) continue
+        s = game.update(s.rev, 11, action)
+        h.wait = 0.52
+      }
+    }
+    assert.equal(s.stock[0], 42)
+    assert.equal(s.stock[zone], 13)
+    assert.ok(s.sales > 30)
+    assert.equal(s.coins, s.units * (zone === 2 ? 8 : 9))
+    assert.ok(s.mask & 1)
+  }
 })

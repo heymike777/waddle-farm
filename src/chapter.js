@@ -79,11 +79,15 @@ export const upgrades = [
   [
     ['Add a hen', 3, 24],
     ['Faster feeding', 2, 40],
+    ['Feed keeper', 1, 32],
+    ['Egg seller', 1, 48],
   ],
   [
     ['Add a sheep', 5, 24],
     ['Expand pasture', 2, 40],
     ['Sharper shears', 2, 32],
+    ['Feed keeper', 1, 32],
+    ['Wool seller', 1, 48],
   ],
   [['Build second mill', 1, 60]],
   [

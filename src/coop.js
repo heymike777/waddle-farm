@@ -32,6 +32,7 @@ function cutPlots(s, now) {
 }
 
 function saveCut(s, cut, end) {
+  end = Math.max(end, s.ready[0])
   const words = [0, 0, 0, 0]
   for (let j = 0; j < plots.length; j++)
     if (cut & (1 << j)) words[Math.floor(j / 6)] |= (end - plotEnd(s, j)) << (5 * (j % 6))
@@ -102,14 +103,14 @@ export function contact(s, player, now, zone = 2) {
 }
 
 // Local test wallet only. The Devnet program independently checks each contact.
-export function penVisit(s, action, zone = 2) {
+export function penVisit(s, action, zone = 2, hand = false) {
   const { op, arg, x, z, at } = action
   const now = Math.floor(at / 1000)
   const { feed, eggs, stored, room, next, delay, pending, cut } = penAt(s, now, zone)
   if (op !== 8) {
     const expected = contact(s, action, now, zone)
     if (expected?.op !== op || expected.arg !== arg) throw Error('Invalid pen contact')
-    s.position = { x, z, at }
+    if (!hand) s.position = { x, z, at }
   }
   if (zone === 2 && legacyCarrots(s)) s.delivered[0] = 0
   s.flags ||= 1
@@ -136,7 +137,7 @@ export function penVisit(s, action, zone = 2) {
     s.site &= ~(1 << arg)
     s.stock[zone]++
   } else if (op === 13) {
-    const n = Math.min(255 - s.stock[zone], stored)
+    const n = Math.min((hand ? 6 : 255) - s.stock[zone], stored)
     s.stock[zone] += n
     s.stalls[1] -= n
   }

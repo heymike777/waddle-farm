@@ -36,8 +36,8 @@ export function production({ account, player, walk, stop, changed }) {
   document.body.classList.add('producing')
   if (pen) {
     document.body.classList.add('pen', sheep ? 'pasture' : 'coop')
-    $('work-shop').textContent = sheep ? 'Pasture ↑' : 'Coop ↑'
-    $('work-shop').setAttribute('aria-label', sheep ? 'Pasture upgrades' : 'Coop upgrades')
+    $('work-shop').textContent = 'Staff & upgrades'
+    $('work-shop').setAttribute('aria-label', 'Staff & upgrades')
     $('work-close').setAttribute('aria-label', 'Close upgrades')
     $('trough-label').hidden = $('basket-label').hidden = false
   }
@@ -93,6 +93,7 @@ export function production({ account, player, walk, stop, changed }) {
     b.disabled = disabled
     b.onclick = fn
     panel.append(b)
+    return b
   }
   function fill() {
     const top = panel.scrollTop
@@ -105,7 +106,35 @@ export function production({ account, player, walk, stop, changed }) {
       $(id).setAttribute('aria-pressed', String(upgrading === !!j))
     if (upgrading) {
       $('work-bag').textContent = s.coins + ' coins' + (i === 7 ? ' · ✿ speeds up honey' : '')
+      if (pen) {
+        $('work-hint').textContent =
+          'Hire once per zone. Each helper keeps working while you explore the farm.'
+        for (const [role, icon] of [sheep ? '🌿' : '🌾', icons[i]].entries()) {
+          const arg = i + role
+          const [name, , price] = upgrades[i][arg]
+          const hired = s.upgrades[arg]
+          const b = row('', hired ? '✓ Hired' : price + ' coins', hired || s.coins < price, () =>
+            start({ op: 8, arg }),
+          )
+          b.className = 'pen-hire' + (hired ? ' hired' : '')
+          const badge = document.createElement('i')
+          badge.textContent = icon
+          const title = document.createElement('strong')
+          title.textContent = hired ? name : (role && !sheep ? 'Hire an ' : 'Hire a ') + name.toLowerCase()
+          const detail = document.createElement('small')
+          detail.textContent = role
+            ? sheep
+              ? 'Collects and sells wool'
+              : 'Collects and sells eggs'
+            : sheep
+              ? 'Cuts grass and feeds sheep'
+              : 'Picks wheat and feeds hens'
+          title.append(detail)
+          b.prepend(badge, title)
+        }
+      }
       upgrades[i].forEach(([label, max, price], arg) => {
+        if (pen && arg >= i) return
         const level = s.upgrades[arg]
         if (i === 8 && level) {
           row(label, s.flags & (1 << arg) ? 'Working · Pause' : 'Paused · Resume', false, () =>
@@ -187,7 +216,7 @@ export function production({ account, player, walk, stop, changed }) {
     for (const id of ['mode-button', 'gear', 'wallet', 'work-shop', 'work-list', 'work-order'])
       $(id).disabled = true
     draw()
-    const state = await account.work({ op: job.op, arg: job.arg, x: point.x, z: point.z, at })
+    const state = await account.work({ op: job.op, arg: job.arg, zone: job.zone, x: point.x, z: point.z, at })
     if (!state) return
     const prior = s
     s = state
@@ -238,6 +267,12 @@ export function production({ account, player, walk, stop, changed }) {
   }
   draw()
   return {
+    canTend(action) {
+      return !busy && (action.op !== 17 || action.at >= saleAt)
+    },
+    tend(action) {
+      return submit(action, action, action.at)
+    },
     get busy() {
       return busy
     },
