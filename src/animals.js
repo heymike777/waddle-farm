@@ -60,7 +60,7 @@ export function bunny(p, id) {
   shade(base, 0, 0, 1.56, 1.1, 0.014, 0.53)
   const body = group(base)
   ball(body, fur, 0, 0.51, 0, 0.73, 0.89, 0.67)
-  ball(body, 0xfffdf1, 0, 0.348, -0.349, 0.31)
+  const tail = ball(body, 0xfffdf1, 0, 0.348, -0.349, 0.31)
   const head = group(body, 0, 1.087, 0.026)
   head.rotation.order = 'YXZ'
   head.rotation.x = -0.56
@@ -115,6 +115,9 @@ export function bunny(p, id) {
       base.rotation.y = angle + 0.085 * Math.sin(t * 1.4)
       body.position.y = 0.018 * Math.sin(t * 3) + 0.305 * happy + hop * 0.21
       body.rotation.x = 0.105 * hop
+      const twitch = Math.max(0, Math.sin(2.1 * t)) ** 4
+      tail.position.x = (0.052 * twitch + 0.104 * happy + 0.04 * hop) * Math.sin(18 * t)
+      tail.position.y = 0.348 + 0.055 * hop + 0.074 * happy + 0.019 * twitch
       basket.rotation.x = -0.08 * hop
       head.rotation.y = Math.min(0.52, Math.max(0, -angle - 1.02)) * (1 - 0.75 * hop)
       head.rotation.z = 0.09 * Math.sin(t * 1.6) + 0.16 * happy

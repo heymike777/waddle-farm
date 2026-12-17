@@ -221,34 +221,92 @@ function leg(root, s) {
   return { hip, shin, foot }
 }
 
+// Sweep a tapered tube along a chain of fixed-length links. Each ring follows
+// the previous frame of the curve, so even a vertical curl has no twist seam.
 function plume(body) {
-  const tail = group(body, 0, 0.579, -0.296)
-  const curve = new T.CatmullRomCurve3(
-    [
-      [0, 0, 0],
-      [-0.364, -0.145, -0.232],
-      [-0.754, -0.097, -0.31],
-      [-0.91, 0.158, -0.287],
-      [-1.02, 0.424, -0.19],
-      [-1.159, 0.477, -0.149],
-    ].map((p) => new T.Vector3(...p)),
-  )
-  const shape = new T.TubeGeometry(curve, 28, 1, 14, false)
-  const vertices = shape.attributes.position
-  const v = new T.Vector3()
-  for (let j = 0; j <= 28; j++) {
-    const t = j / 28,
-      center = curve.getPointAt(t)
-    const radius = (0.09 + 0.064 * Math.sin(t * 2.83)) * Math.min(1, (1 - t) * 4.5)
-    for (let i = 0; i <= 14; i++) {
-      const index = j * 15 + i
-      v.fromBufferAttribute(vertices, index).lerp(center, 1 - radius)
-      vertices.setXYZ(index, v.x, v.y, v.z)
+  const links = 32,
+    sides = 14,
+    length = 1.74
+  const mesh = new T.CylinderGeometry(1, 1, 1, sides, links, true)
+  const { position, normal } = mesh.attributes
+  position.setUsage(T.DynamicDrawUsage)
+  normal.setUsage(T.DynamicDrawUsage)
+  const tail = part(body, mesh, white, 0, 0.547, -0.29)
+  tail.finish = 'fur'
+  const center = new T.Vector3(),
+    tangent = new T.Vector3()
+  const across = new T.Vector3(),
+    perpendicular = new T.Vector3(),
+    radial = new T.Vector3()
+  const circle = Array.from({ length: sides + 1 }, (_, i) => {
+    const a = (2 * Math.PI * i) / sides
+    return [Math.sin(a), Math.cos(a)]
+  })
+  const smooth = T.MathUtils.smoothstep
+  const radius = (u) => (0.085 + 0.062 * Math.sin(2.94 * u)) * (1 - smooth(u, 0.76, 1))
+  const rings = Array.from({ length: links + 1 }, (_, j) => {
+    const u = j / links
+    return {
+      u,
+      index: j * (sides + 1),
+      width: radius(u),
+      slope: (radius(u + 0.001) - radius(u - 0.001)) / (0.002 * length),
+      yaw: 0,
+      pitch: 0,
     }
+  })
+  let last
+  return (t, phase, motion, jump, turn) => {
+    const dt = t - last
+    last = t
+    center.set(0, 0, 0)
+    across.set(1, 0, 0)
+    for (const ring of rings) {
+      const { u, width, slope } = ring
+      // The base dips below the backpack. At rest the tip curls up and
+      // flicks, then streams out behind the cat as it picks up speed.
+      const wave = 1.69 * t + 0.29 * Math.sin(t * 0.91) - 0.89 * u
+      const idle = 1.27 * Math.tanh(1.7 * Math.cos(wave)) + 0.24 * u * Math.sin(3.9 * t - 4 * u)
+      const stride = 0.46 * Math.sin(phase - 2.65 * u) + 0.2 * Math.sin(3.7 * t - 1.6 * u)
+      // Keep the first links between the boots during a sprint.
+      const sweep = T.MathUtils.lerp(0.42, 0.08, motion)
+      const yaw =
+        (T.MathUtils.lerp(idle, stride, motion) - 0.8 * turn) *
+        T.MathUtils.lerp(sweep, 1, smooth(u, 0.02 + 0.12 * motion, 0.37))
+      const lift =
+        (1.35 + 0.48 * Math.cos(2.67 * t - 2.8 * u)) * (1 - motion) +
+        (0.46 + 0.28 * Math.cos(phase - 3 * u)) * motion
+      const flick = 1.04 * Math.sin(3.45 * t - 4.1 * u) + 0.22 * Math.sin(5.3 * t - 2 * u)
+      const pitch =
+        (-0.59 + 0.06 * motion) * (1 - smooth(u, 0.05, 0.38)) +
+        (lift + 0.95 * jump) * smooth(u, 0.54, 0.81) +
+        flick * (1 - 0.46 * motion) * smooth(u, 0.67, 1)
+      // Let the end catch up on turns and stops, independent of frame rate.
+      const follow = dt >= 0 && dt < 0.5 ? 1 - Math.exp(-dt / (0.022 + 0.104 * u * u)) : 1
+      ring.yaw += (yaw - ring.yaw) * follow
+      // Allow a tighter hook only once the tail is beside the pack.
+      const limit = 1.76 + 0.56 * smooth(Math.abs(center.x), 0.82, 1.08)
+      ring.pitch += (Math.min(limit, pitch) - ring.pitch) * follow
+      const horizontal = Math.cos(ring.pitch)
+      tangent.set(-Math.sin(ring.yaw) * horizontal, Math.sin(ring.pitch), -Math.cos(ring.yaw) * horizontal)
+      if (u > 0) center.addScaledVector(tangent, length / links)
+      perpendicular.crossVectors(tangent, across).normalize()
+      across.crossVectors(perpendicular, tangent)
+      let index = ring.index
+      for (const [sin, cos] of circle) {
+        radial.copy(across).multiplyScalar(sin).addScaledVector(perpendicular, cos)
+        position.setXYZ(
+          index,
+          center.x + width * radial.x,
+          center.y + width * radial.y,
+          center.z + width * radial.z,
+        )
+        radial.addScaledVector(tangent, -slope).normalize()
+        normal.setXYZ(index++, radial.x, radial.y, radial.z)
+      }
+    }
+    position.needsUpdate = normal.needsUpdate = true
   }
-  shape.computeVertexNormals()
-  part(tail, shape, white, 0, 0, 0).finish = 'fur'
-  return tail
 }
 
 export function jupiter(parent, look = { hats: 'none', backpacks: 'orbit' }) {
@@ -259,9 +317,11 @@ export function jupiter(parent, look = { hats: 'none', backpacks: 'orbit' }) {
   const head = group(body, 0, 1.816, 0.072)
   const expression = face(head, look.hats)
   suit(body, look)
-  const tail = plume(body)
+  const wag = plume(body)
   const rack = group(body, 0, 1.53, -0.966)
-  const harness = group(body, 0, 0.943, -0.685)
+  // Leave room for the sweep under the longer bag and jet nozzles.
+  const packHeight = look.backpacks === 'exchange' || look.backpacks === 'jet' ? 1.06 : 0.943
+  const harness = group(body, 0, packHeight, -0.685)
   harness.scale.set(0.914, 0.92, 1)
   if (look.backpacks !== 'none') box(harness, navy, 0, 0, 0.297, 0.698, 0.42, 0.222, 0.067)
   const animatePack = accessory(harness, look.backpacks)
@@ -291,11 +351,7 @@ export function jupiter(parent, look = { hats: 'none', backpacks: 'orbit' }) {
         0.018 - 0.48 * roll,
         'YXZ',
       )
-      tail.rotation.set(
-        0.131 * Math.sin(t * 3),
-        -0.109 + 0.132 * Math.sin(t * 3.1) + 0.128 * motion * step + 0.25 * turn,
-        0.109 * Math.sin(t * 2.8) + 0.054 * motion * pass - 0.19 * jump,
-      )
+      wag(t, phase, motion, jump, turn)
       expression(t, phase, motion, jump)
       wear(t, phase, motion)
       animatePack?.(t)

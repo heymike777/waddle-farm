@@ -17,7 +17,7 @@ export const valley = {
 
 // Each DuckToys sculpt is a single continuous surface. Keep it intact at the
 // neck and sleeves, including where a hand rests on a hip. Decode once per fit.
-function sculpt(id, replaceHat) {
+function sculpt(id, replaceHat, tailJoint) {
   return geometry('ducktoys-' + id + '-' + replaceHat, () => {
     const { data, plumage } = valley[id]
     const bytes = Uint8Array.from(atob(data), (c) => c.charCodeAt(0))
@@ -46,6 +46,16 @@ function sculpt(id, replaceHat) {
       bones[i * 4 + 1] = bytes[p + 10]
       weights[i * 4] = bytes[p + 11]
       weights[i * 4 + 1] = 255 - bytes[p + 11]
+      // Transfer only torso weight to the feather fan, fading to zero
+      // before the hips, sleeves and neck of the original sculpt.
+      if (bones[i * 4 + 1] === 0 && point.y > 0.72 && point.y < 1.53) {
+        const fan =
+          T.MathUtils.smoothstep(-point.z, 0.236, 0.368) *
+          (1 - T.MathUtils.smoothstep(Math.abs(point.x), 0.111, 0.218))
+        bones[i * 4 + 2] = tailJoint
+        weights[i * 4 + 2] = Math.round(fan * weights[i * 4 + 1])
+        weights[i * 4 + 1] -= weights[i * 4 + 2]
+      }
     }
     const mesh = new T.BufferGeometry()
     mesh.setAttribute('position', new T.BufferAttribute(positions, 3))
@@ -101,8 +111,16 @@ export function valleyDuck(parent, id, look = { hats: 'none', backpacks: 'crate'
   const arms = sides.map((s) => arm(body, s))
   if (id === 'oracle') for (const s of sides) arms.push(arm(body, s, true))
   const feet = sides.map((s) => leg(root, s))
+  const tail = group(body, 0, 0.96, -0.238)
+  const joints = [
+    body,
+    head,
+    ...feet.flatMap(({ shin, foot }) => [shin, foot]),
+    ...arms.map((a) => a.shoulder),
+    tail,
+  ]
   const skin = new T.SkinnedMesh(
-    sculpt(id, !!look.hats && look.hats !== 'none'),
+    sculpt(id, !!look.hats && look.hats !== 'none', joints.indexOf(tail)),
     new T.MeshPhongMaterial({ vertexColors: true, shininess: 20, specular: 0x161212 }),
   )
   skin.castShadow = skin.receiveShadow = true
@@ -110,14 +128,7 @@ export function valleyDuck(parent, id, look = { hats: 'none', backpacks: 'crate'
   // The animation tree supplies the world matrices separately from the render scene.
   base.updateMatrixWorld(true)
   skin.bindMode = T.DetachedBindMode
-  skin.bind(
-    new T.Skeleton([
-      body,
-      head,
-      ...feet.flatMap(({ shin, foot }) => [shin, foot]),
-      ...arms.map((a) => a.shoulder),
-    ]),
-  )
+  skin.bind(new T.Skeleton(joints))
   const harness = group(body, 0, 1.11, -0.581)
   harness.scale.set(0.847, 0.91, 0.93)
   if (look.backpacks !== 'none')
@@ -148,6 +159,10 @@ export function valleyDuck(parent, id, look = { hats: 'none', backpacks: 'crate'
         0.012 - 0.46 * roll,
         'YXZ',
       )
+      const flick = Math.sin(15 * t) * Math.max(0, Math.sin(2.6 * t)) ** 4
+      const wag = 0.18 * flick + 0.22 * motion * Math.sin(phase - 0.61) - 0.22 * turn
+      tail.rotation.z = wag * (look.backpacks === 'none' ? 1 : 0.34)
+      tail.rotation.x = 0.055 * breath + 0.08 * motion * pass - 0.31 * jump
       wear(t, phase, motion)
       animatePack?.(t)
       for (const a of arms) poseArm(a, id, t, phase, motion, jump)

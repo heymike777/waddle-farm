@@ -124,11 +124,12 @@ export function studio(renderer, canvas) {
     preview.root.rotation.y = angle
     preview.animate(now / 1000, 0, 0, 0, 0)
     const tall = preview.tall
-    draw(preview, canvas, 448, tall ? 3.77 : 3.38, tall ? 1.532 : 1.34, tall ? 0.34 : 0.42)
+    draw(preview, canvas, 448, tall ? 3.77 : preview.span, tall ? 1.532 : 1.34, tall ? 0.34 : 0.42)
   }
   function show(id, look) {
     if (preview) disposeModel(preview.graphics)
     preview = makeHero(id, look)
+    preview.span = id === 'jupiter' ? 3.74 : 3.38
     preview.tall =
       (valley[id] && look.hats !== 'none') ||
       (id !== 'duck' && ['crown', 'wizard', 'beanie', 'sprout'].includes(look.hats))

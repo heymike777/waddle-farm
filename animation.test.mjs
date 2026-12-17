@@ -159,3 +159,59 @@ for (const fps of [20, 30, 60, 120]) {
     assert.ok(rebound < -0.5)
   })
 }
+
+test('Jupiter sweeps both ways and changes tail curvature without stretching', () => {
+  const cat = jupiter(new Group())
+  let tail
+  cat.base.traverse((node) => {
+    if (node.finish === 'fur') tail = node.shape
+  })
+  const { radialSegments, heightSegments } = tail.parameters
+  const { position } = tail.attributes
+  const tips = new Box3(),
+    bends = []
+  let length
+  for (let frame = 0; frame < 240; frame++) {
+    const t = frame / 30,
+      running = frame < 120 ? 0 : 1
+    cat.animate(t, 14.6 * t, running, 0, running * Math.sin(5 * t))
+    const centers = []
+    let total = 0
+    for (let i = 0; i <= heightSegments; i++) {
+      const index = i * (radialSegments + 1)
+      const center = new Vector3()
+        .fromBufferAttribute(position, index)
+        .lerp(new Vector3().fromBufferAttribute(position, index + radialSegments / 2), 0.5)
+      if (i) total += center.distanceTo(centers[i - 1])
+      centers.push(center)
+    }
+    length ??= total
+    assert.ok(length > 1 && Math.abs(length - total) < 1e-5)
+    assert.ok(centers[0].length() < 1e-5)
+    if (!running) {
+      tips.expandByPoint(centers.at(-1))
+      bends.push(centers[0].distanceTo(centers.at(-1)))
+    }
+  }
+  assert.ok(tips.min.x < -0.8 && tips.max.x > 0.8)
+  assert.ok(Math.max(...bends) - Math.min(...bends) > 0.12)
+})
+
+test('All four Danger Valley Ducks wag their tail feathers independently of the torso', () => {
+  for (const id of Object.keys(valley)) {
+    const hero = valleyDuck(new Group(), id, { backpacks: 'none' })
+    const { skin } = hero
+    const { position, skinWeight } = skin.geometry.attributes
+    let tip = -1
+    for (let i = 0; i < position.count; i++) {
+      if (skinWeight.getZ(i) > 0.9 && (tip < 0 || position.getY(i) > position.getY(tip))) tip = i
+    }
+    assert.ok(tip >= 0, id)
+    const sample = (t) => {
+      hero.animate(t, 0, 0, 0, 0)
+      hero.base.updateMatrixWorld()
+      return hero.harness.parent.worldToLocal(skin.getVertexPosition(tip, new Vector3()))
+    }
+    assert.ok(sample(0.52).distanceTo(sample(0.73)) > 0.04, id)
+  }
+})
