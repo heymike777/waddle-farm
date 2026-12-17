@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { Group, Vector3 } from 'three'
+import { Box3, Group, Matrix4, Sphere, Triangle, Vector3 } from 'three'
 import { duck } from './src/duck.js'
 import { bonk } from './src/bonk.js'
 import { carrotStack } from './src/cargo.js'
@@ -24,6 +24,59 @@ for (const [name, make, height] of [
     }
   })
 }
+
+test('BONK Dog clears both straps and the crate throughout the stride', () => {
+  const hero = bonk(new Group())
+  // Each arm segment is a scaled sphere. In its own coordinates we can
+  // check the backpack triangles against the original, unscaled sphere.
+  const segments = [],
+    pack = []
+  for (const { shoulder } of hero.arms)
+    shoulder.traverse((node) => {
+      if (node.shape) segments.push(node)
+    })
+  hero.harness.traverse((node) => {
+    if (!node.shape) return
+    node.shape.computeBoundingBox()
+    const mesh = node.shape.index ? node.shape.toNonIndexed() : node.shape
+    pack.push({ node, points: mesh.attributes.position })
+  })
+  const bounds = new Box3(),
+    triangle = new Triangle(),
+    nearest = new Vector3(),
+    sphere = new Sphere()
+  const inverse = new Matrix4(),
+    local = new Matrix4()
+  for (let frame = 0; frame < 48; frame++) {
+    const phase = (frame * Math.PI) / 24
+    for (const [speed, jump] of [
+      [0, 0],
+      [0.5, 0],
+      [1, 0],
+      [1, 0.15],
+      [1, 0.3],
+    ]) {
+      hero.animate(phase, phase, speed, jump, Math.cos(phase))
+      hero.base.updateMatrixWorld()
+      for (const segment of segments) {
+        inverse.copy(segment.matrixWorld).invert()
+        sphere.radius = segment.shape.parameters.radius
+        for (const { node, points } of pack) {
+          local.multiplyMatrices(inverse, node.matrixWorld)
+          if (!bounds.copy(node.shape.boundingBox).applyMatrix4(local).intersectsSphere(sphere)) continue
+          for (let i = 0; i < points.count; i += 3) {
+            triangle.setFromAttributeAndIndices(points, i, i + 1, i + 2)
+            triangle.a.applyMatrix4(local)
+            triangle.b.applyMatrix4(local)
+            triangle.c.applyMatrix4(local)
+            triangle.closestPointToPoint(sphere.center, nearest)
+            assert.ok(!sphere.containsPoint(nearest), 'Arm hit ' + node.shape.type + ' at frame ' + frame)
+          }
+        }
+      }
+    }
+  }
+})
 
 for (const fps of [20, 30, 60, 120]) {
   test('the load bends, overshoots, and settles at ' + fps + ' fps', () => {

@@ -93,9 +93,8 @@ function bill(head) {
   shell(0xff6551, 0.12, 0.038, 0.06, -0.214, 0.704, 0.017)
   gloss(shell(orange, 0.258, 0.054, 0.157, -0.085, 0.642, 0.012, 0.08))
 }
-export function backpack(body) {
-  const pack = group(body, 0, 1.029, -0.587)
-  pack.scale.x = 1.102
+export function woodenCrate(parent) {
+  const pack = group(parent)
   box(pack, 0x743410, 0, -0.034, 0, 1.18, 0.619, 0.572)
   for (const s of sides) {
     for (let n = -1; n <= 1; n++) {
@@ -105,6 +104,14 @@ export function backpack(body) {
     }
     box(pack, 0xe29b49, s * 0.552, 0, 0.314, 0.091, 0.636, 0.052, 0.009)
     for (const n of sides) gloss(ball(pack, 0xffb848, s * 0.553, n * 0.225, 0.347, 0.052, 0.052, 0.032))
+  }
+  return pack
+}
+function backpack(body) {
+  const pack = woodenCrate(body)
+  pack.position.set(0, 1.029, -0.587)
+  pack.scale.x = 1.102
+  for (const s of sides) {
     line(
       body,
       0x7d390f,

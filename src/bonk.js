@@ -1,6 +1,6 @@
 import * as T from 'three'
-import { ball, group, lathe, part, shade } from './toys.js'
-import { backpack } from './duck.js'
+import { ball, box, group, lathe, part, shade } from './toys.js'
+import { woodenCrate } from './duck.js'
 
 const orange = 0xff710e
 const cream = 0xfff5dc
@@ -109,17 +109,50 @@ function face(body) {
   return ears
 }
 
+function backpack(body) {
+  const harness = group(body)
+  const crate = woodenCrate(harness)
+  crate.position.set(0, 1.17, -0.734)
+  crate.scale.set(0.88, 1, 0.94)
+  box(harness, 0x85411c, 0, 1.16, -0.382, 0.63, 0.52, 0.223, 0.08)
+  // Follow BONK's tapered chest, passing over the shoulder and under the arm.
+  for (const s of sides) {
+    const path = new T.CatmullRomCurve3(
+      [
+        [0.38, 1.367, -0.47],
+        [0.414, 1.491, -0.236],
+        [0.501, 1.515, -0.076],
+        [0.533, 1.526, 0.12],
+        [0.493, 1.46, 0.29],
+        [0.389, 1.32, 0.431],
+        [0.31, 1.13, 0.447],
+        [0.318, 0.976, 0.374],
+        [0.424, 0.871, 0.246],
+        [0.49, 0.857, 0.064],
+        [0.48, 0.874, -0.114],
+        [0.411, 0.917, -0.259],
+        [0.39, 0.943, -0.48],
+      ].map(([x, y, z]) => new T.Vector3(s * x, y, z)),
+    )
+    part(harness, new T.TubeGeometry(path, 48, 0.043, 10, false), 0x88451c, 0, 0, 0)
+    const buckle = group(harness, s * 0.311, 1.143, 0.459)
+    buckle.rotation.set(-0.2, s * 0.57, -s * 0.25, 'YXZ')
+    box(buckle, 0xffbb39, 0, 0, 0, 0.135, 0.126, 0.065, 0.02).finish = 'gloss'
+    box(buckle, 0x743410, 0, 0, 0.032, 0.072, 0.063, 0.016, 0.006)
+  }
+  return { harness, rack: group(crate, 0, 0.581, -0.105) }
+}
+
 function arm(parent, s) {
-  const shoulder = group(parent, s * 0.448, 1.351, 0.022)
-  shoulder.rotation.z = s * 0.43
+  const shoulder = group(parent, s * 0.46, 1.351, 0.138)
   ball(shoulder, orange, 0, -0.167, 0, 0.151, 0.476, 0.155)
   const elbow = group(shoulder, 0, -0.35, 0)
-  elbow.rotation.z = -s * 0.68
+
   ball(elbow, orange, 0, -0.14, 0, 0.148, 0.424, 0.15)
   const paw = group(elbow, 0, -0.314, 0)
   ball(paw, orange, 0, 0, 0, 0.279, 0.354, 0.323)
   for (let i = -1; i <= 1; i++) ball(paw, orange, s * 0.043, -0.065, i * 0.086, 0.217, 0.216, 0.148)
-  ball(paw, orange, -s * 0.067, 0.047, 0.105, 0.162, 0.24, 0.166).rotation.x = -0.74
+  ball(paw, orange, -s * 0.035, 0.047, 0.128, 0.162, 0.24, 0.166).rotation.x = -0.74
   return { shoulder, elbow }
 }
 
@@ -129,10 +162,7 @@ export function bonk(parent) {
     body = group(root)
   shade(base, 0, 0, 1.87, 1.23, 0.015, 0.59)
   const ears = face(body)
-  const harness = group(body, 0, 0.135, -0.035)
-  harness.scale.set(1.035, 1, 1.09)
-  backpack(harness)
-  const rack = group(body, 0, 1.745, -0.885)
+  const { harness, rack } = backpack(body)
   const arms = sides.map((s) => arm(body, s))
   const feet = sides.map((s) => {
     const leg = group(root, s * 0.201, 0.77, 0)
@@ -146,6 +176,8 @@ export function bonk(parent) {
     base,
     root,
     rack,
+    harness,
+    arms,
     feet,
     animate(t, phase, motion, jump, turn) {
       const step = Math.sin(phase),
@@ -160,9 +192,11 @@ export function bonk(parent) {
       for (const [i, s] of sides.entries()) {
         ears[i].rotation.x = 0.034 * breath + 0.102 * motion * Math.sin(2 * phase - 0.41) + 0.47 * jump
         const { shoulder, elbow } = arms[i]
-        shoulder.rotation.x = 0.015 + 0.86 * s * step * motion + 0.046 * breath
-        shoulder.rotation.z = s * (0.52 + 0.055 * motion + 2.72 * jump)
-        elbow.rotation.x = -0.86 - 0.23 * motion + 0.11 * s * motion * step
+        const swing = s * step * motion
+        shoulder.rotation.x = 0.015 + 0.86 * swing + 0.046 * breath
+        shoulder.rotation.z = s * (0.58 + 0.04 * motion + 0.17 * Math.max(0, swing) + 2.72 * jump)
+        elbow.rotation.z = -s * (0.36 + 0.33 * Math.max(0, -swing))
+        elbow.rotation.x = -0.91 - 0.18 * motion + 0.11 * swing
         const { leg, shin, foot } = feet[i]
         const lift = Math.max(0, s * pass) * motion
         const reach = 0.476 * s * step * motion + s * 0.109 * (1 - motion) + 0.53 * jump
