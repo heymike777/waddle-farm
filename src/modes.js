@@ -1,3 +1,4 @@
+import { unlocked, landCost } from './estate.js'
 import { farms, hints, stageProgress } from './chapter.js'
 import { island } from './island.js'
 import { adventure, challenge, formatTime, practicePoints, practiceSeconds } from './progression.js'
@@ -77,49 +78,15 @@ export function modes({ account, roster, stopMovement, enterPractice, leavePract
       return 'Use “Save to Solana & sign out” in My farm, then reconnect once to upgrade.'
   }
   function offerTravel(destination) {
-    go.textContent = 'Go to ' + farms[destination]
+    go.textContent = 'Visit ' + farms[destination]
     go.onclick = () => travel(destination)
-  }
-  function celebrate(bonus) {
-    stopMovement()
-    const next = active + 1
-    const finale = next === farms.length
-    const issue = !finale && travelIssue(next)
-    screen.classList.remove('weekly')
-    screen.classList.add('celebrating')
-    screen.setAttribute('aria-labelledby', 'completion-heading mode-title')
-    $('mode-tabs').hidden = close.hidden = true
-    $('completion').hidden = back.hidden = go.disabled = false
-    $('completion-heading').textContent = farms[active] + ' complete!'
-    const stars = $('completion-stars')
-    stars.setAttribute('aria-label', progress.stars + ' of 3 stars')
-    // Put the first earned star in the middle of the crown.
-    for (const [rank, index] of [1, 0, 2].entries())
-      stars.children[index].classList.toggle('earned', rank < progress.stars)
-    $('mode-art').replaceChildren(roster.landscape((tree) => island(tree, finale, next)))
-    $('mode-stage').textContent = finale ? 'All 10 zones' : 'Zone ' + (next + 1) + ' unlocked!'
-    $('mode-stat').textContent = '+' + bonus + ' XP'
-    $('mode-title').textContent = finale ? 'Adventure complete!' : farms[next]
-    if (finale) {
-      $('mode-note').textContent = account.state.stars.every((mask) => mask === 7)
-        ? 'You collected all 30 stars!'
-        : 'Revisit any farm to collect all 30 stars.'
-    } else $('mode-note').textContent = issue || hints[next]
-    if (finale || issue) {
-      go.textContent = 'View adventure map'
-      go.onclick = open
-    } else offerTravel(next)
-    back.textContent = 'Stay on this farm'
-    back.onclick = () => screen.close()
-    if (!screen.open) screen.showModal()
   }
   function updateProgress(next) {
     const old = progress
     progress = next
     hud()
     const bonus = (progress.stars - old.stars) * 250
-    if (progress.complete && !old.complete) celebrate(bonus)
-    else if (bonus > 0) return 'Star earned! +' + bonus + ' XP'
+    if (bonus > 0) return 'Star earned! +' + bonus + ' XP'
   }
   const islands = farms.map((name, index) => {
     const button = document.createElement('button')
@@ -156,7 +123,7 @@ export function modes({ account, roster, stopMovement, enterPractice, leavePract
           : adventure(field?.sales ?? 0, !!field?.worker, account.offline, i, field)
     })
     const page = Math.floor(selected / 2)
-    const lockedAt = (i) => i > 0 && !stages[i - 1].complete
+    const lockedAt = (i) => !unlocked(state, i)
     pages.forEach((b, i) => b.setAttribute('aria-pressed', String(i === page)))
     const pair = islands.slice(2 * page, 2 * page + 2)
     if ($('mode-art').firstChild !== pair[0]) $('mode-art').replaceChildren(...pair)
@@ -180,27 +147,24 @@ export function modes({ account, roster, stopMovement, enterPractice, leavePract
         mask === undefined ? goal.value >= goal.target : !!(mask & (1 << i)),
       ]),
     )
-    const destination = here && current.complete && selected + 1 < farms.length ? selected + 1 : selected
-    const issue = destination !== active && travelIssue(destination)
+    const issue = !here && travelIssue(selected)
+    const remaining = landCost - (selected === state?.frontier + 1 ? state.paid : 0)
     let note = hints[selected]
-    if (current.complete)
-      note = current.stars === 3 ? 'All three stars earned!' : 'Come back anytime for the remaining stars.'
-    if (locked) note = 'Complete ' + farms[selected - 1] + ' to unlock this zone.'
-    else if (issue) note = issue
+    if (current.stars === 3) note = 'All three stars earned!'
+    if (locked)
+      note = 'Stand on the coin platform on the left of ' + farms[selected - 1] + '. Deposits are saved.'
+    if (issue) note = issue
     $('mode-note').textContent = note
-    go.disabled = locked || (!here && !!issue)
-    if (destination === active || (here && issue)) {
-      go.textContent = 'Continue adventure'
+    go.disabled = locked || !!issue
+    if (here) {
+      go.textContent = 'Back to farm'
       go.onclick = () => screen.close()
     } else if (locked) {
-      go.textContent = 'Zone locked'
+      go.textContent = remaining.toLocaleString('en-US') + ' coins left'
       go.onclick = null
-    } else offerTravel(destination)
+    } else offerTravel(selected)
   }
   function show(weekly) {
-    screen.classList.remove('celebrating')
-    screen.setAttribute('aria-labelledby', 'mode-title')
-    $('completion').hidden = true
     const event = run?.event ?? challenge(Date.now())
     const i = Number(weekly)
     for (const [index, tab] of tabs.entries()) tab.setAttribute('aria-pressed', String(index === i))

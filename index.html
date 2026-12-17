@@ -38,10 +38,6 @@
     <dialog id="modes" aria-labelledby="mode-title">
       <section>
         <button id="mode-close" type="button" aria-label="Close game modes">×</button>
-        <header id="completion" hidden tabindex="-1" autofocus>
-          <div id="completion-stars" role="img"><i class="star"></i><i class="star"></i><i class="star"></i></div>
-          <strong id="completion-heading"></strong>
-        </header>
         <div id="mode-tabs">
           <button id="adventure-tab" type="button">Adventure</button>
           <button id="weekly-tab" type="button">Weekly Harvest</button>
@@ -58,6 +54,10 @@
         <button id="mode-back" type="button" hidden>Back to adventure</button>
       </section>
     </dialog>
+    <button id="land-pad" type="button" hidden>
+      <span id="land-art"></span><strong id="land-name"></strong>
+      <span class="land-price"><i></i><span id="land-left"></span></span>
+    </button>
     <button class="route" id="west" hidden></button>
     <button class="route" id="east" hidden></button>
     <div class="pad-price" id="bag-pad" hidden><span>+2</span><i></i></div>

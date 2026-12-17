@@ -21,8 +21,18 @@ export function joinEstate(fields, active) {
   }
   for (const f of fields.slice(0, 2)) f.bag = bag
 }
+export const landCost = 4000
+export const landPad = { x: -4.72, z: 0.34 }
+export function onLandPad({ x, z }) {
+  return Math.abs(x - landPad.x) <= 0.72 && Math.abs(z - landPad.z) <= 0.63
+}
+// Only for pre-ledger saves. Earning a star later never buys land.
+export function legacyFrontier(active, stars) {
+  while (active + 1 < (stars?.length ?? 0) && stars[active] & 1) active++
+  return active
+}
 export function unlocked(state, i) {
-  return i === 0 || (i > 0 && !!state?.fields[i] && !!(state.stars?.[i - 1] & 1))
+  return i === 0 || (i > 0 && !!state?.fields[i] && i <= state.frontier)
 }
 export function padPrice(s, i) {
   return i ? (s.worker ? 0 : 32) : (bagPrices[s.bag] ?? 0)

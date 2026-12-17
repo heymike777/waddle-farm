@@ -4,6 +4,7 @@ import assert from 'node:assert/strict'
 import { sessionSigner, storeFor, farmFor, rpc, program } from '../src/chain.js'
 import { backendRpc } from './backend-rpc.mjs'
 import { penAt, basket, feeder, nests, eggsDue } from '../src/coop.js'
+import { landCost, landPad } from '../src/estate.js'
 import { plotAt, sale } from '../src/rules.js'
 import { orderSize, soldCarrots } from '../src/market.js'
 import { setTimeout as wait } from 'node:timers/promises'
@@ -113,9 +114,11 @@ if (process.argv.includes('--shop')) {
           ? [2, 3, 7, 6, 10, 11]
           : [0, 1, 5, 4, 8, 9]
       const actions = []
-      await wait(2500)
-      for (const plot of plots.slice(0, Math.max(0, count - state.inventory))) {
-        await wait(Math.max(250, state.ready[plot] - Date.now() + 50))
+      const needed = plots.slice(0, Math.max(0, count - state.inventory))
+      // Start a fresh action batch once every plant is ripe.
+      await wait(Math.max(2500, ...needed.map((plot) => state.ready[plot] - Date.now() + 50)))
+      for (const plot of needed) {
+        await wait(250)
         actions.push({ type: 'pick', plot, ...plotAt(plot), at: Date.now() })
       }
       await wait(2500)
@@ -125,9 +128,22 @@ if (process.argv.includes('--shop')) {
       }
       await update(1, actions)
     }
+    async function openNext() {
+      const plot = state.active + 1
+      if (state.frontier >= plot) return
+      while (state.coins < landCost - state.paid) await deliver()
+      const expected = state.coins + state.paid - landCost
+      await wait(2400)
+      while (state.frontier < plot) {
+        await update(12, { ...landPad, plot, at: Date.now() })
+      }
+      assert.equal(state.coins, expected)
+      assert.equal(state.paid, 0)
+    }
     if (process.argv.includes('--estate')) {
       if (state.active === 1) await update(7, 0)
       assert.equal(state.active, 0)
+      await openNext()
       const initial = state.coins
       const sizes = state.fields.slice(0, 2).map((f) => orderSize(f.sales))
       const [a, b] = sizes
@@ -159,6 +175,7 @@ if (process.argv.includes('--shop')) {
     }
     if (!state.active) {
       while (soldCarrots(state.sales) < 50) await deliver()
+      await openNext()
       await update(7, 1)
     }
     assert.equal(state.active, 1)
@@ -173,6 +190,7 @@ if (process.argv.includes('--shop')) {
     }
     if (process.argv.includes('--coop')) {
       while (state.sales < 20) await deliver()
+      await openNext()
       await update(7, 2)
       assert.equal(state.active, 2)
       async function visit(op, point, arg = 0) {
@@ -227,5 +245,7 @@ if (process.argv.includes('--shop')) {
   await update(3)
   assert.deepEqual(state.fields, prior.fields)
   assert.equal(state.xp, prior.xp)
+  assert.equal(state.frontier, prior.frontier)
+  assert.equal(state.paid, prior.paid)
   console.log('Committed to Devnet, net cost', before - (await balance()))
 }

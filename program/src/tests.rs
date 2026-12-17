@@ -85,6 +85,10 @@ fn legacy_upgrade_and_travel() {
     state.progress();
     assert_eq!(state.stars, [3, 0]);
     assert_eq!(state.xp, 51 + 140 + 500);
+    assert!(state.travel(1).is_err());
+    // An actual pre-ledger profile with the same stars keeps its old access.
+    state.fields[0].land.tag = 0;
+    state = Farm::decode(&borsh::to_vec(&state).unwrap()).unwrap();
     state.travel(1).unwrap();
     assert_eq!(state.fields[1].coins, 0);
     assert!(state.travel(2).is_err());
@@ -271,4 +275,51 @@ fn garden_regrowth_is_per_plot_and_shared_with_the_farmhand() {
             }
         }
     }
+}
+
+#[test]
+fn land_deposits_persist_and_only_open_the_next_zone() {
+    let mut bytes = vec![0; chapter::LENGTH];
+    let key = Pubkey::default();
+    let mut lamports = 0;
+    let info = AccountInfo::new(&key, false, true, &mut lamports, &mut bytes, &ID, false);
+    let mut state = Farm {
+        version: 3,
+        ..Farm::default()
+    };
+    for f in &mut state.fields {
+        f.layout = FIELD_TAG;
+    }
+    state.fields[0].coins = 234;
+    state.fields[0].sales = 100;
+    state.save(&info).unwrap();
+    let deposit = |kind| Action {
+        kind,
+        position: (-4720, 340),
+        at: 3000,
+    };
+    assert!(state.expand(&info, deposit(2), 3000).is_err());
+    assert!(state.expand(&info, action(1, 3000), 3000).is_err());
+    assert!(state.expand(&info, deposit(1), 30000).is_err());
+    state.expand(&info, deposit(1), 3000).unwrap();
+    assert!(state.expand(&info, deposit(1), 3000).is_err());
+    state.save(&info).unwrap();
+    state = Farm::decode(&info.try_borrow_data().unwrap()).unwrap();
+    assert_eq!(state.fields[0].land.paid, 234);
+    assert!(state.travel(1).is_err());
+    state.fields[0].coins = 36000;
+    for target in 1..=9 {
+        for _ in 0..4 {
+            state.expand(&info, deposit(target), 3000).unwrap();
+        }
+        assert!(state.expand(&info, deposit(target), 3000).is_err());
+        state.travel(target).unwrap();
+        state.save(&info).unwrap();
+        state = Farm::decode(&info.try_borrow_data().unwrap()).unwrap();
+        assert_eq!(state.fields[0].land.frontier, target);
+    }
+    assert!(state.expand(&info, deposit(10), 3000).is_err());
+    state.travel(0).unwrap();
+    state.pool(&info).unwrap();
+    assert_eq!(state.fields[0].coins, 234);
 }

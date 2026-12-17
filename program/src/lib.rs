@@ -78,6 +78,14 @@ const LEGACY_SIZE: usize = 276;
 const PROFILE_SIZE: usize = 486;
 
 #[derive(BorshDeserialize, BorshSerialize, Default)]
+struct Land {
+    tag: u8,
+    frontier: u8,
+    paid: u16,
+}
+const LAND_COST: u16 = 4000;
+
+#[derive(BorshDeserialize, BorshSerialize, Default)]
 struct Field {
     coins: u32,
     sales: u32,
@@ -96,7 +104,10 @@ struct Field {
     hand_position: (i16, i16),
     hand_at: i64,
     cargo: u8,
-    reserved: [[u8; 11]; 9],
+    // Only the first field holds the shared land ledger (profile offset 174).
+    land: Land,
+    padding: [u8; 7],
+    reserved: [[u8; 11]; 8],
     layout: [u8; 3],
 }
 
@@ -131,7 +142,33 @@ impl Farm {
             }
         }
         state.share_bag();
-        check(state.active < if state.version == 3 { 10 } else { 2 })?;
+        let limit = state.zone_count();
+        check(state.active < limit)?;
+        let land = &mut state.fields[0].land;
+        if land.tag == 0 {
+            // Grandfather the old star-based route once, before applying new actions.
+            land.tag = 1;
+            land.paid = 0;
+            land.frontier = state.active;
+            while land.frontier + 1 < limit {
+                let i = land.frontier;
+                let mask = if i < 2 {
+                    state.stars[i as usize]
+                } else {
+                    bytes[chapter::range(i).start + 86]
+                };
+                if mask & 1 == 0 {
+                    break;
+                }
+                land.frontier += 1;
+            }
+        }
+        check(
+            land.tag == 1
+                && state.active <= land.frontier
+                && land.frontier < limit
+                && land.paid < LAND_COST,
+        )?;
         Ok(state)
     }
     fn load(info: &AccountInfo) -> Result<Self, ProgramError> {
@@ -189,33 +226,74 @@ impl Farm {
                 sold + potatoes + 10 * u64::from(f.sales) + 250 * u64::from(mask.count_ones());
         }
     }
-    fn visit_island(&mut self, info: &AccountInfo, target: u8) -> ProgramResult {
-        if self.version != 3 {
-            return self.travel(target);
+    fn zone_count(&self) -> u8 {
+        match self.version {
+            3 => 10,
+            2 => 2,
+            _ => 1,
         }
-        check(target < 10 && target != self.active)?;
-        self.progress();
-        let unlocked = match target {
-            0 => true,
-            1 | 2 => self.stars[target as usize - 1] & 1 != 0,
-            _ => {
-                Stage::try_from_slice(&info.try_borrow_data()?[chapter::range(target - 1)])?.stars
-                    & 1
-                    != 0
-            }
-        };
-        check(unlocked)?;
+    }
+    fn travel(&mut self, target: u8) -> ProgramResult {
+        check(
+            target < self.zone_count()
+                && target != self.active
+                && target <= self.fields[0].land.frontier,
+        )?;
         self.active = target;
         Ok(())
     }
-    fn travel(&mut self, target: u8) -> ProgramResult {
-        check(self.version == 2 && target <= 1 && target != self.active)?;
-        check(target == 0 || self.fields[0].totals(false).0 >= 50)?;
-        self.active = target;
+    #[inline(never)]
+    fn expand(&mut self, info: &AccountInfo, action: Action, now: i64) -> ProgramResult {
+        let Action { kind, position, at } = action;
+        let land = &self.fields[0].land;
+        check(
+            self.version == 3
+                && self.active == land.frontier
+                && kind == self.active + 1
+                && kind < 10,
+        )?;
+        check((-5440..=-4000).contains(&position.0) && (-290..=970).contains(&position.1))?;
+        check(at >= now - 20000 && at <= now + 2000)?;
+        let remaining = LAND_COST - land.paid;
+        let pay = |coins: &mut u32, origin: (i16, i16), last: i64| -> Result<u16, ProgramError> {
+            check(at >= last && near(position, origin, (at - last).min(20000) * 625 / 100 + 30))?;
+            let amount = (*coins).min(u32::from(remaining.min(1000)));
+            check(amount > 0)?;
+            *coins -= amount;
+            Ok(amount as u16)
+        };
+        let amount = if self.active < 2 {
+            let f = &mut self.fields[self.active as usize];
+            let latest = f.at.max(f.hand_at);
+            check(at >= latest)?;
+            let n = pay(&mut f.coins, f.position, f.at)?;
+            for timer in &mut f.grow_ms {
+                *timer = timer.saturating_sub((at - latest).min(65535) as u16);
+            }
+            f.position = position;
+            f.at = at;
+            n
+        } else {
+            let mut data = info.try_borrow_mut_data()?;
+            let record = &mut data[chapter::range(self.active)];
+            let mut stage = Stage::try_from_slice(record)?;
+            let n = pay(&mut stage.coins, stage.position, stage.last)?;
+            stage.position = position;
+            stage.last = at;
+            stage.serialize(&mut &mut record[..])?;
+            n
+        };
+        let land = &mut self.fields[0].land;
+        land.paid += amount;
+        if land.paid == LAND_COST {
+            land.frontier = kind;
+            land.paid = 0;
+        }
         Ok(())
     }
     fn save(&mut self, info: &AccountInfo) -> ProgramResult {
         self.share_bag();
+        self.fields[0].land.tag = 1;
         self.pool(info)?;
         self.rev = self.rev.checked_add(1).ok_or(INVALID)?;
         self.progress();
@@ -252,7 +330,9 @@ impl Field {
         self.hand_position = (0, 0);
         self.hand_at = 0;
         self.cargo = 0;
-        self.reserved = [[0; 11]; 9];
+        self.land = Land::default();
+        self.padding = [0; 7];
+        self.reserved = [[0; 11]; 8];
         self.bag = (self.sales / 3).min(3) as u8;
         self.mixed_sales = if hills { self.sales } else { 0 };
         for (j, bytes) in timers.chunks_exact(8).enumerate() {
@@ -535,7 +615,7 @@ fn process(program: &Pubkey, accounts: &[AccountInfo], data: &[u8]) -> ProgramRe
     )?;
     check(args.starts_with(&state.rev.to_le_bytes()))?;
     let payload = &args[4..];
-    if matches!(op, 1 | 2 | 10) {
+    if matches!(op, 1 | 2 | 10 | 12) {
         state.pool(farm)?;
     }
     match op {
@@ -571,8 +651,9 @@ fn process(program: &Pubkey, accounts: &[AccountInfo], data: &[u8]) -> ProgramRe
                 stage.away(u32::try_from(now / 1000).map_err(|_| INVALID)?)?;
                 stage.serialize(&mut &mut record[..])?;
             }
-            state.visit_island(farm, payload[0])?
+            state.travel(payload[0])?
         }
+        12 => state.expand(farm, Action::try_from_slice(payload)?, now)?,
         10 | 11 if state.version == 3 => {
             // Hired hands can tend either pen while the player is in another zone.
             let (zone, action) = if op == 11 {

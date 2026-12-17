@@ -1,3 +1,4 @@
+import { landPad, landCost } from './src/estate.js'
 import { penHand, stepPenHand } from './src/pen-hands.js'
 import { resolveFences, penFences } from './src/pen-fences.js'
 import { farmhand, handAction, stepHand } from './src/farmhand.js'
@@ -55,13 +56,61 @@ test('local wallet keeps partial orders across refresh and detects stale tabs', 
   assert.deepEqual(localFarm(db).state, settled)
 })
 
+test('a deposit survives reload and old saves keep only the zones they unlocked', () => {
+  const db = storage(),
+    key = 'pocket-harvest.local.v1'
+  localFarm(db)
+  const p = JSON.parse(db.getItem(key))
+  delete p.frontier
+  delete p.paid
+  Object.assign(p.fields[0], { sales: 14, coins: 75 })
+  db.setItem(key, JSON.stringify(p))
+  const game = localFarm(db)
+  assert.equal(game.state.frontier, 1)
+  const pay = { plot: 2, ...landPad, at: Date.now() }
+  assert.throws(() => game.update(0, 12, pay))
+  game.update(0, 7, 1)
+  assert.throws(() => game.update(1, 12, { ...pay, x: 0 }))
+  assert.throws(() => game.update(1, 12, { ...pay, plot: 3 }))
+  game.update(1, 12, pay)
+  const resumed = localFarm(db)
+  assert.equal(resumed.state.coins, 0)
+  assert.equal(resumed.state.paid, 75)
+  assert.throws(() => resumed.update(1, 12, pay))
+  assert.throws(() => resumed.update(2, 12, pay))
+  assert.throws(() => resumed.update(2, 7, 2))
+  const saved = JSON.parse(db.getItem(key))
+  Object.assign(saved.fields[1], { sales: 20, coins: landCost })
+  db.setItem(key, JSON.stringify(saved))
+  assert.equal(localFarm(db).state.frontier, 1)
+  for (let n = 2; n < 6; n++) resumed.update(n, 12, pay)
+  assert.throws(() => resumed.update(6, 12, pay))
+  const opened = resumed.update(6, 7, 2)
+  assert.equal(opened.paid, 0)
+  assert.equal(opened.coins, 75)
+  assert.equal(opened.frontier, 2)
+})
+
 test('local Adventure plays through all ten islands, with saved hires, stock and XP', () => {
   const db = storage()
+  const key = 'pocket-harvest.local.v1'
+  localFarm(db)
+  const funded = JSON.parse(db.getItem(key))
+  funded.fields[0].coins = landCost * 9
+  db.setItem(key, JSON.stringify(funded))
   const farm = localFarm(db)
   let s = farm.state,
     at = Date.now()
   const update = (op, data) => {
     s = farm.update(s.rev, op, data)
+  }
+  function buyLand(plot) {
+    const start = s.coins
+    assert.throws(() => update(7, plot))
+    for (let n = 0; n < 4; n++) update(12, { ...landPad, plot, at: (at += 2000) })
+    assert.equal(s.coins, start - landCost)
+    assert.equal(s.active, plot - 1)
+    update(7, plot)
   }
   for (let i = 0; i < 2; i++) {
     for (let count = 0; count < 30 && !(s.stars[i] & 1); count++) {
@@ -85,7 +134,7 @@ test('local Adventure plays through all ten islands, with saved hires, stock and
       }
     }
     assert.ok(s.stars[i] & 1)
-    update(7, i + 1)
+    buyLand(i + 1)
   }
   const valley = s.fields[0]
   for (let i = 2; i < 10; i++) {
@@ -130,7 +179,7 @@ test('local Adventure plays through all ten islands, with saved hires, stock and
       update(10, { op: job.op, arg: job.arg, x, z, at })
     }
     assert.equal(s.mask, 7, 'island ' + i)
-    if (i < 9) update(7, i + 1)
+    if (i < 9) buyLand(i + 1)
   }
   const xp = s.xp
   update(7, 0)
@@ -146,6 +195,7 @@ test('one estate preserves mixed cargo and pays only the matching line, with loc
   const data = JSON.parse(db.getItem(key))
   Object.assign(data.fields[0], { sales: 14, inventory: 2, coins: 32, bag: 0 })
   Object.assign(data.fields[1], { coins: 20, bag: 0 })
+  data.frontier = 1
   data.fields[2].coins = 8
   db.setItem(key, JSON.stringify(data))
   const game = localFarm(db)
@@ -194,7 +244,7 @@ test('a hired potato hand walks to ripe plants and finishes a shared order from 
     key = 'pocket-harvest.local.v1'
   localFarm(db)
   const profile = JSON.parse(db.getItem(key))
-  profile.active = 1
+  profile.frontier = profile.active = 1
   Object.assign(profile.fields[0], { inventory: 0, sales: 20 })
   Object.assign(profile.fields[1], { inventory: 2, coins: 32 })
   db.setItem(key, JSON.stringify(profile))
@@ -259,7 +309,7 @@ test('pen staff use their own baskets across reloads and pay the active zone for
     const key = 'pocket-harvest.local.v1'
     localFarm(db)
     const p = JSON.parse(db.getItem(key))
-    p.active = zone
+    p.frontier = p.active = zone
     p.fields[zone].coins = 80
     p.fields[zone].stock[0] = 14
     p.fields[zone].stock[zone] = 3
@@ -310,7 +360,7 @@ test('both beavers keep earning for 15 minutes without crossing fences or using 
     const game = localFarm(db)
     const key = 'pocket-harvest.local.v1'
     const p = JSON.parse(db.getItem(key))
-    p.active = zone
+    p.frontier = p.active = zone
     p.fields[zone].coins = 80
     p.fields[zone].stock[0] = 42
     p.fields[zone].stock[zone] = 13

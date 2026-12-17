@@ -1,5 +1,5 @@
 import { home } from './farmhand.js'
-import { joinEstate, padPrice, pads } from './estate.js'
+import { joinEstate, padPrice, pads, legacyFrontier, unlocked, landCost, onLandPad } from './estate.js'
 // Browser-only test wallet. Its identifier, inventory and saves are never sent
 // to Solana. Reuse the game's order and production previews for local play.
 import { penVisit } from './coop.js'
@@ -43,7 +43,17 @@ function snapshot(profile) {
     xp += s.stageXp + progress.stars * 250
     return s.mask
   })
-  return { version: 3, rev, active, fields, stars, xp, ...fields[active] }
+  return {
+    version: 3,
+    rev,
+    active,
+    fields,
+    stars,
+    xp,
+    frontier: profile.frontier,
+    paid: profile.paid,
+    ...fields[active],
+  }
 }
 
 function play(s, i, { type, x, z, plot, at }, other) {
@@ -259,8 +269,15 @@ export function localFarm(storage) {
       wallet: 'test-' + crypto.randomUUID(),
       rev: 0,
       active: 0,
+      frontier: 0,
+      paid: 0,
       fields: farms.map((_, i) => freshField(i)),
     }
+    save(profile)
+  }
+  if (profile.frontier === undefined) {
+    profile.frontier = legacyFrontier(profile.active, snapshot(profile).stars)
+    profile.paid = 0
     save(profile)
   }
   const { wallet } = profile
@@ -284,13 +301,7 @@ export function localFarm(storage) {
         s.coins -= 32
         s.worker = true
         s.hand = { ...home, at: Date.now() }
-      } else if (
-        op === 7 &&
-        Number.isInteger(payload) &&
-        payload !== i &&
-        current.fields[payload] &&
-        (!payload || snapshot(current).stars[payload - 1] & 1)
-      ) {
+      } else if (op === 7 && Number.isInteger(payload) && payload !== i && unlocked(current, payload)) {
         const crew = current.fields[8]
         if (crew.flags && !crew.jobs[3]) {
           const now = Math.floor(Date.now() / 1000)
@@ -303,6 +314,24 @@ export function localFarm(storage) {
           if (crew.ready[4] <= now) crew.ready[4] = now + 8
         }
         current.active = payload
+      } else if (op === 12) {
+        const { plot, x, z, at } = payload
+        if (
+          i !== current.frontier ||
+          plot !== i + 1 ||
+          !current.fields[plot] ||
+          !onLandPad(payload) ||
+          !s.coins
+        )
+          throw Error('Land unavailable')
+        const amount = Math.min(1000, s.coins, landCost - current.paid)
+        s.coins -= amount
+        s.position = { x, z, at }
+        current.paid += amount
+        if (current.paid === landCost) {
+          current.frontier = plot
+          current.paid = 0
+        }
       } else if (op === 10 && i >= 2 && payload.op < 14) production(s, i, payload)
       else if (op === 11 && [2, 3].includes(payload.zone) && [14, 15, 16, 17].includes(payload.op))
         production(current.fields[payload.zone], payload.zone, payload)

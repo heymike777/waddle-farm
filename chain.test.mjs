@@ -149,3 +149,21 @@ test('farmhand snapshots keep the player clock and encode a specific garden', ()
   ])
     assert.equal(encodeActions([{ type: 'hand', zone, plot, ...field.hand }])[0], expected)
 })
+
+test('v3 reads the original route once, then respects only confirmed land deposits', () => {
+  const { wallet } = sessionSigner()
+  const data = Buffer.alloc(1190)
+  data[0] = 3
+  data.set(bs58.decode(wallet), 1)
+  data[476] = data[477] = data[486 + 86] = 1
+  data[174] = 1 // part of an old absolute timer, unless FD1 is set
+  assert.equal(decodeFarm(data, wallet).frontier, 3)
+  data.write('FD1', 273)
+  data[175] = 1
+  data.writeUInt16LE(3245, 176)
+  const state = decodeFarm(data, wallet)
+  assert.equal(state.frontier, 1)
+  assert.equal(state.paid, 3245)
+  data[475] = 2
+  assert.throws(() => decodeFarm(data, wallet))
+})

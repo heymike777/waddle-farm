@@ -11,7 +11,7 @@ export const farms = [
   'Harvest Festival',
 ]
 export const hints = [
-  'Sell 50 carrots to unlock Potato Hills. Each star gives 250 XP.',
+  'Stand on the coin platform to the left to open Potato Hills. Each star gives 250 XP.',
   'Deliver potatoes to the purple stall. Walk right to visit the carrot stand. Both crops share your bag.',
   'Walk through wheat, fill the trough, then collect eggs from the nests and overflow basket for the egg stand.',
   'Walk through grass, fill the trough, then collect wool from the basket and take it to the teal stand.',

@@ -4,7 +4,8 @@ import { penHand, stepPenHand } from './pen-hands.js'
 import { penFences, penRoute, resolveFences } from './pen-fences.js'
 import { feeder, basket, eggsDue, eggOrder } from './coop.js'
 import { district } from './district.js'
-import { pads, padPrice, unlocked, span } from './estate.js'
+import { landMarker, landPlatform } from './land.js'
+import { pads, padPrice, unlocked, span, landPad, onLandPad, landCost } from './estate.js'
 import { farms } from './chapter.js'
 import { carton, woolBundle } from './coop-art.js'
 import { grain } from './chapter-art.js'
@@ -300,6 +301,8 @@ async function travelTo(next, crossing = false) {
   }
   latched = pads.findIndex((p) => distance(p) < 0.75)
   hold = latched < 0 ? 0 : 1
+  depositTime = 0
+  landLatched = onLandPad(player)
   inventory = chapter ? 0 : saved.inventory
   nextSale = chapter ? 0 : clock + (saved.throwAt - Date.now()) / 1000
   nextHarvest = chapter ? 0 : clock + (saved.pickAt - Date.now()) / 1000
@@ -315,7 +318,27 @@ async function travelTo(next, crossing = false) {
   movingZone = false
   toast(farms[stage])
 }
+const land = landPlatform(actors)
+const landCenter = new T.Vector3(landPad.x, 0.27, landPad.z)
+let depositTime = 0,
+  landLatched = onLandPad(player)
+function hasPlot() {
+  const s = account.state
+  return !gameModes.active && s.version === 3 && stage === s.frontier && stage + 1 < farms.length
+}
+function walkToPlot() {
+  if (paused() || purchasing || !hasPlot()) return
+  stopMovement()
+  unlock()
+  landLatched = false
+  aim(landPad.x, landPad.z)
+}
+const projectLand = landMarker(roster, walkToPlot)
 function aimSign(e, x, z) {
+  if (hasPlot() && onLandPad({ x, z })) {
+    walkToPlot()
+    return true
+  }
   for (const [j, label] of badges.entries()) {
     if (label.hidden) continue
     const r = label.getBoundingClientRect()
@@ -344,6 +367,8 @@ for (const [i, el] of routes.entries()) {
 }
 function projectSigns() {
   const practice = gameModes.active
+  const p = pos.set(landPad.x, 1.55 + 1.6 * squash(2.5 - distance(landPad)), landPad.z).project(camera)
+  projectLand(account.state, hasPlot(), ((1 + p.x) * width) / 2, ((1 - p.y) * height) / 2, depositTime > 0.42)
   for (const [i, el] of routes.entries()) {
     const next = stage + (i ? -1 : 1)
     el.hidden = practice || !unlocked(account.state, next)
@@ -577,11 +602,86 @@ function drawHand(zone, h) {
   }
 }
 
+async function deposit() {
+  purchasing = true
+  enableControls(false)
+  try {
+    const next = stage + 1
+    const state = await account.expand({
+      plot: next,
+      x: player.x,
+      z: player.z,
+      at: account.frameTime(previous),
+    })
+    if (!state) return
+    roster.syncCoins()
+    work?.syncBalance()
+    const open = unlocked(state, next)
+    particles(landPad.x, 1, landPad.z, open ? 36 : 8)
+    note(open ? 784 : 620, 0)
+    if (open) {
+      note(1046, 0.12)
+      note(1318, 0.24)
+      toast(farms[next] + ' is open! Walk left')
+    } else if (!state.coins) {
+      landLatched = true
+      toast('Deposit saved · ' + (landCost - state.paid).toLocaleString('en-US') + ' coins left')
+    }
+  } finally {
+    purchasing = false
+    enableControls(true)
+  }
+}
+function updateLand(dt) {
+  const visible = hasPlot()
+  land.base.position.y = visible ? 0 : -60
+  const near = visible && onLandPad(player)
+  land.lock.position.y = near ? -60 : 0.69 + 0.059 * Math.sin(clock * 3)
+  land.lock.rotation.y = 0.27 * Math.sin(clock * 2)
+  if (!near) {
+    depositTime = 0
+    landLatched = false
+    return
+  }
+  if (
+    landLatched ||
+    movingZone ||
+    settlingHand ||
+    penSaving ||
+    work?.busy ||
+    payout ||
+    delivery.some((f) => f.age < 1)
+  )
+    return
+  if (!purchasing) depositTime += dt
+  // Allow a quick pass across the pad without spending anything.
+  if (depositTime < 0.42) return
+  if (!account.state.coins && !purchasing) {
+    landLatched = true
+    depositTime = 0
+    toast('Earn coins to open ' + farms[stage + 1])
+    return
+  }
+  for (const [i, o] of payment.entries()) {
+    const u = (depositTime - 0.42) * 1.95 - i * 0.068
+    if (u < 0 || u > 1) continue
+    o.position.copy(player).lerp(landCenter, u)
+    o.position.y += 1.55 * (1 - u) + 0.7 * Math.sin(PI * u)
+    o.position.x += 0.88 * Math.sin(PI * u) * (i % 2 ? 1 : -1)
+    o.rotation.set(PI * u, 0, u * 6)
+  }
+  if (depositTime >= 1.18 && !purchasing) {
+    depositTime = 0.42
+    void deposit()
+  }
+}
+
 function updateEstate(dt) {
   const practiceMode = gameModes.active
   const state = account.state
   if (!practiceMode && stage < 2) updatePads(dt)
   else for (const o of payment) hide(o)
+  updateLand(dt)
   time.bounds.value.set(!practiceMode && unlocked(state, stage + 1) ? -1 : 0, practiceMode ? 0 : stage)
   if (!practiceMode) for (const i of [stage + 1, stage - 1]) if (unlocked(state, i)) ensureZone(i)
   for (const [i, z] of zones) {
@@ -880,7 +980,7 @@ function walk(dt) {
     const clearance = Math.max(0, -player.z - 1.42) + Math.max(0, player.z - 3.1)
     player.x = Math.min(player.x, 1.31 + clearance * 0.72)
   }
-  const lift = bedHeight(player)
+  const lift = saved && hasPlot() && onLandPad(player) ? 0.26 : bedHeight(player)
   player.y += (lift - player.y) * (1 - Math.exp(-dt * 18))
   travel
     .set(player.x - oldX, player.z - oldZ)
@@ -1299,7 +1399,7 @@ function frame(now) {
   adjustQuality(dt)
   walk(dt)
   if (producing()) {
-    work.tick(settlingHand)
+    work.tick(settlingHand || purchasing)
     chapter.update(account.state, clock, Math.floor(Date.now() / 1000))
   } else harvest()
   stack(dt)

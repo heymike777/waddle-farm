@@ -1,4 +1,4 @@
-import { joinEstate } from './estate.js'
+import { joinEstate, legacyFrontier, landCost } from './estate.js'
 import {
   address,
   getProgramDerivedAddress,
@@ -176,13 +176,20 @@ export function decodeFarm(data, wallet) {
   }
   const fields = version >= 2 ? [field(0), field(1)] : [field(0)]
   if (version === 3) for (let i = 0; i < 8; i++) fields.push(readStage(data, 486 + i * stageSize, i + 2))
+  const stars = version >= 2 ? [data[476], data[477], ...fields.slice(2).map((f) => f.mask)] : undefined
+  const ledger = fields[0].bag !== undefined && data[174] === 1
+  const frontier = ledger ? data[175] : legacyFrontier(active, stars)
+  const paid = ledger ? view.getUint16(176, true) : 0
+  if (frontier < active || frontier >= fields.length || paid >= landCost) throw Error('Invalid land ledger')
   joinEstate(fields, active)
   return {
     version,
     active,
     fields,
     ...fields[active],
-    stars: version >= 2 ? [data[476], data[477], ...fields.slice(2).map((f) => f.mask)] : undefined,
+    stars,
+    frontier,
+    paid,
     xp: version >= 2 ? Number(view.getBigUint64(478, true)) : undefined,
     session: bs58.encode(data.slice(33, 65)),
     expires: time(65),
@@ -260,7 +267,7 @@ export async function farmFor(wallet, endpoint = base) {
               ...encodeActions([{ ...actions, plot: actions.op }]),
               actions.arg,
             ]
-          : encodeActions(actions)
+          : encodeActions(op === 12 ? [actions] : actions)
     await send(rollup, session, [ix(session.wallet, accounts, [op, ...seq, ...payload])])
     return waitFor(op === 3 ? endpoint : rollup, (s) => s.rev === rev + 1)
   }

@@ -2,7 +2,7 @@
 
 ## Integration plan
 
-- [x] Connect all ten existing Adventure zones with a walkable lane. Unlock the next stretch from the current main goal. Keep the two optional goals, the completion dialog and map shortcuts. Render adjacent sections on demand.
+- [x] Connect all ten existing Adventure zones with a walkable lane. Open each new stretch with 4,000 game coins on the western platform. Save partial deposits and keep the player in place on purchase. All three goals award stars and XP independently. Map shortcuts only visit purchased land. Render adjacent sections on demand.
 - [x] Give the farm one coin balance and one overall player level. Preserve earlier order histories, helpers, partial baskets, earnings and bag upgrades. Keep Weekly Harvest practice and cosmetic ownership separate.
 - [x] Give carrots and potatoes separate gardens, buyers and counters. Share vegetable slots, accept partial deliveries and support paid bag and local farmhand platforms.
 - [x] Keep previously started timers running. Let the coop fill its nests, crops regrow, production jobs mature and the Golden Acres crew work while the player visits other zones.
@@ -11,7 +11,7 @@
 - [ ] Connect downstream recipes to goods from earlier zones. The first release carries both vegetables, wheat, egg cartons, grass and wool visually. Later recipes still use their own station stock.
 - [ ] Playtest travel times, upgrade prices, route discovery and the shift limit before changing the economy or adding ranked rewards.
 
-| Zone | Main goal | Two optional goals |
+| Zone | First star | Two more stars |
 | --- | --- | --- |
 | Carrot Valley | 50 carrots | Farmhand and bag upgrade · 20 customers |
 | Potato Hills | 20 potato orders | 50 potatoes · Farmhand and 9 orders |

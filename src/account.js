@@ -114,7 +114,7 @@ export async function connectFarm() {
       saving = saving
         .then(async () => {
           if (failed) return
-          const payload = op === 7 || op === 10 || op === 11 ? destination : batch
+          const payload = op === 1 ? batch : destination
           const update = local ? farm.update(rev, op, payload) : await farm.update(session, rev, op, payload)
           state = update
           rev = update.rev
@@ -316,6 +316,11 @@ export async function connectFarm() {
     local,
     get state() {
       return state
+    },
+    async expand(action) {
+      if (!wallet || failed || state.version < 3) return
+      await flush(12, action)
+      if (!failed) return state
     },
     async travel(destination) {
       if (!wallet || failed || state.version < 2) return
