@@ -61,7 +61,9 @@ for (const [name, make] of [...ducks, ['Jupiter Cat', jupiter], ['BONK Dog', bon
       const point = new Vector3()
       if (hero.skin) {
         const { skeleton, geometry } = hero.skin
-        const checkedJoints = hero.arms.map(({ shoulder }) => skeleton.bones.indexOf(shoulder))
+        const checkedJoints = hero.arms.flatMap(({ shoulder, elbow }) =>
+          (elbow ? [shoulder, elbow] : [shoulder]).map((joint) => skeleton.bones.indexOf(joint)),
+        )
         // Include the head to catch the backward brim of Blaze's cap on the carry loop.
         if (backpacks === 'exchange') checkedJoints.push(1)
         const joints = geometry.attributes.skinIndex

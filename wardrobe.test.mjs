@@ -68,8 +68,8 @@ test('Danger Valley Ducks keep their own outfits and Oracle has four animated ar
     // Follow a real point at the end of each arm in torso coordinates.
     const { skin } = hero
     const { position, skinIndex } = skin.geometry.attributes
-    const hands = hero.arms.map(({ shoulder }) => {
-      const joint = skin.skeleton.bones.indexOf(shoulder)
+    const hands = hero.arms.map(({ shoulder, elbow }) => {
+      const joint = skin.skeleton.bones.indexOf(elbow ?? shoulder)
       assert.ok(joint >= 0)
       let tip = -1,
         reach = 0
@@ -86,6 +86,17 @@ test('Danger Valley Ducks keep their own outfits and Oracle has four animated ar
       return () => shoulder.parent.worldToLocal(skin.getVertexPosition(tip, new Vector3()))
     })
     const rest = hands.map((sample) => sample())
+    if (id === 'sol') {
+      for (const hand of rest) assert.ok(hand.y < hero.feet[0].hip.position.y)
+      for (const direction of [-1, 1]) {
+        hero.animate(0, (direction * Math.PI) / 2, 1, 0, 0)
+        hero.sync()
+        hands.forEach((sample, i) => {
+          const travel = sample().z - rest[i].z
+          assert.ok(travel * direction * hero.arms[i].side < -0.18, 'Each arm should swing opposite its leg')
+        })
+      }
+    }
     hero.animate(1, 1, 1, 0, 0.4)
     hero.sync()
     hands.forEach((sample, i) => assert.ok(sample().distanceTo(rest[i]) > 0.001))

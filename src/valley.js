@@ -15,8 +15,14 @@ export const valley = {
   blaze: { name: 'Blaze', data: blaze, plumage: 0x302a31 },
 }
 
-// Each DuckToys sculpt is a single continuous surface. Keep it intact at the
-// neck and sleeves, including where a hand rests on a hip. Decode once per fit.
+// The sculpts include baked shadows. Lift the midtones before scene lighting,
+// keeping dark outlines and the highlights on the eyes and clothes.
+function brighten(value, average) {
+  const c = T.MathUtils.clamp((value + 0.18 * (value - average)) / 255, 0, 1)
+  return c + 0.64 * c * (1 - c)
+}
+
+// Decode once per fit.
 function sculpt(id, replaceHat, tailJoint) {
   return geometry('ducktoys-' + id + '-' + replaceHat, () => {
     const { data, plumage } = valley[id]
@@ -35,11 +41,17 @@ function sculpt(id, replaceHat, tailJoint) {
       point
         .set(view.getInt16(p, true), view.getInt16(p + 2, true), view.getInt16(p + 4, true))
         .multiplyScalar(0.0001)
-      color.setRGB(bytes[p + 6] / 255, bytes[p + 7] / 255, bytes[p + 8] / 255, T.SRGBColorSpace)
+      let r = bytes[p + 6],
+        g = bytes[p + 7],
+        b = bytes[p + 8]
       if (replaceHat && bytes[p + 9] & 128) {
         point.sub(headPivot).setLength(0.556).add(headPivot)
-        color.setHex(plumage)
+        r = plumage >> 16
+        g = (plumage >> 8) & 255
+        b = plumage & 255
       }
+      const average = (r + g + b) / 3
+      color.setRGB(brighten(r, average), brighten(g, average), brighten(b, average), T.SRGBColorSpace)
       point.toArray(positions, i * 3)
       color.toArray(colors, i * 3)
       bones[i * 4] = bytes[p + 9] & 127
@@ -73,7 +85,7 @@ function arm(body, side, lower = false) {
   return { shoulder, side, lower }
 }
 
-function poseArm({ shoulder, side, lower }, id, t, phase, motion, jump) {
+function poseArm({ shoulder, elbow, side, lower }, id, t, phase, motion, jump) {
   const swing = motion * Math.sin(phase) * side
   const lift = 0.022 * Math.sin(t * 3.1) + jump * 0.48
   if (id === 'oracle') {
@@ -85,8 +97,11 @@ function poseArm({ shoulder, side, lower }, id, t, phase, motion, jump) {
     )
   } else if (id === 'stitches') {
     shoulder.rotation.set(0.055 * Math.sin(t * 2.7 + side) + 0.27 * swing - lift, side * 0.064 * motion, 0)
-  } else if (id === 'sol' && side > 0) {
-    shoulder.rotation.set(0, 0.41 * swing, 0.097 * Math.sin(t * 3.2) - 0.59 * motion + lift, 'ZXY')
+  } else if (elbow) {
+    // Let the forearm trail the step and flex as the hand comes forward.
+    const sway = 0.04 * Math.sin(t * 2.8 + side)
+    shoulder.rotation.set(0.49 * swing + sway, 0, side * (lift + 0.065 * motion), 'ZXY')
+    elbow.rotation.x = motion * (0.18 * side * Math.sin(phase - 0.95) - 0.18) - jump * 0.65
   } else {
     shoulder.rotation.set(0.15 * swing, 0, side * (lift + 0.062 * motion))
   }
@@ -109,6 +124,12 @@ export function valleyDuck(parent, id, look = { hats: 'none', backpacks: 'crate'
   head.position.copy(headPivot)
   const wear = dress(root, head, look, 'valley')
   const arms = sides.map((s) => arm(body, s))
+  if (id === 'sol') {
+    for (const a of arms) {
+      a.shoulder.position.set(a.side * 0.31, 1.36, 0.06)
+      a.elbow = group(a.shoulder, a.side * 0.093, -0.175, 0)
+    }
+  }
   if (id === 'oracle') for (const s of sides) arms.push(arm(body, s, true))
   const feet = sides.map((s) => leg(root, s))
   const tail = group(body, 0, 0.96, -0.238)
@@ -117,6 +138,7 @@ export function valleyDuck(parent, id, look = { hats: 'none', backpacks: 'crate'
     head,
     ...feet.flatMap(({ shin, foot }) => [shin, foot]),
     ...arms.map((a) => a.shoulder),
+    ...arms.map((a) => a.elbow).filter(Boolean),
     tail,
   ]
   const skin = new T.SkinnedMesh(
