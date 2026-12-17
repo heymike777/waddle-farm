@@ -16,13 +16,14 @@ export function disposeModel(graphics) {
   graphics.removeFromParent()
   const materials = new Set()
   for (const mesh of graphics.children) {
-    mesh.dispose()
+    if (mesh.isSkinnedMesh) mesh.skeleton.dispose()
+    else mesh.dispose()
     materials.add(mesh.material)
     if (!shared.has(mesh.geometry)) mesh.geometry.dispose()
   }
   for (const material of materials) material.dispose()
 }
-function geometry(key, make) {
+export function geometry(key, make) {
   if (!shapes.has(key)) shapes.set(key, make())
   shared.add(shapes.get(key))
   return shapes.get(key)

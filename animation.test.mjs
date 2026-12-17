@@ -55,6 +55,19 @@ for (const [name, make] of [...ducks, ['Jupiter Cat', jupiter], ['BONK Dog', bon
         const mesh = node.shape.index ? node.shape.toNonIndexed() : node.shape
         pack.push({ node, points: mesh.attributes.position })
       })
+      // On a continuous skin the second joint carries the dominant weight.
+      // Test actual arm vertices against each pack part in its local frame.
+      const armVertices = []
+      const point = new Vector3()
+      if (hero.skin) {
+        const { skeleton, geometry } = hero.skin
+        const shoulders = hero.arms.map(({ shoulder }) => skeleton.bones.indexOf(shoulder))
+        const joints = geometry.attributes.skinIndex
+        for (let i = 0; i < joints.count; i++) {
+          if (shoulders.includes(joints.getY(i))) armVertices.push(i)
+        }
+        assert.ok(armVertices.length > 0)
+      } else assert.ok(segments.length > 0)
       const bounds = new Box3(),
         triangle = new Triangle(),
         nearest = new Vector3(),
@@ -72,6 +85,22 @@ for (const [name, make] of [...ducks, ['Jupiter Cat', jupiter], ['BONK Dog', bon
         ]) {
           hero.animate(phase, phase, speed, jump, Math.cos(phase))
           hero.base.updateMatrixWorld()
+          if (hero.skin) {
+            bounds.makeEmpty()
+            for (const part of pack) {
+              part.inverse ??= new Matrix4()
+              part.inverse.copy(part.node.matrixWorld).invert()
+              bounds.union(part.node.shape.boundingBox.clone().applyMatrix4(part.node.matrixWorld))
+            }
+            for (const i of armVertices) {
+              hero.skin.getVertexPosition(i, point)
+              if (!bounds.containsPoint(point)) continue
+              for (const { node, inverse } of pack) {
+                nearest.copy(point).applyMatrix4(inverse)
+                assert.ok(!node.shape.boundingBox.containsPoint(nearest), 'Arm hit pack at frame ' + frame)
+              }
+            }
+          }
           for (const segment of segments) {
             inverse.copy(segment.matrixWorld).invert()
             const shape = segment.shape

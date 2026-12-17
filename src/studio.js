@@ -11,6 +11,7 @@ function model(build) {
   const actor = build(tree)
   actor.graphics = new T.Group()
   actor.sync = bake(tree, actor.graphics, true)
+  if (actor.skin) actor.graphics.add(actor.skin)
   return actor
 }
 export function makeHero(id, look) {

@@ -1,4 +1,5 @@
 import { test } from 'node:test'
+import { Vector3 } from 'three'
 import assert from 'node:assert/strict'
 import { wardrobe, catalog, slots } from './src/wardrobe.js'
 import { makeHero } from './src/studio.js'
@@ -64,10 +65,30 @@ test('Danger Valley Ducks keep their own outfits and Oracle has four animated ar
     assert.equal(hero.arms.length, id === 'oracle' ? 4 : 2)
     hero.animate(0, 0, 0, 0, 0)
     hero.sync()
-    const rest = hero.arms.map((a) => a.hand.matrixWorld.clone())
+    // Follow a real point at the end of each arm in torso coordinates.
+    const { skin } = hero
+    const { position, skinIndex } = skin.geometry.attributes
+    const hands = hero.arms.map(({ shoulder }) => {
+      const joint = skin.skeleton.bones.indexOf(shoulder)
+      assert.ok(joint >= 0)
+      let tip = -1,
+        reach = 0
+      const point = new Vector3()
+      for (let i = 0; i < position.count; i++) {
+        if (skinIndex.getY(i) !== joint) continue
+        const distance = point.fromBufferAttribute(position, i).distanceTo(shoulder.position)
+        if (distance > reach) {
+          reach = distance
+          tip = i
+        }
+      }
+      assert.ok(tip >= 0)
+      return () => shoulder.parent.worldToLocal(skin.getVertexPosition(tip, new Vector3()))
+    })
+    const rest = hands.map((sample) => sample())
     hero.animate(1, 1, 1, 0, 0.4)
     hero.sync()
-    hero.arms.forEach((a, i) => assert.ok(!a.hand.matrixWorld.equals(rest[i])))
+    hands.forEach((sample, i) => assert.ok(sample().distanceTo(rest[i]) > 0.001))
     disposeModel(hero.graphics)
     const outfit = w.outfit(id)
     if (id === 'stitches') outfit.glasses = 'round'
