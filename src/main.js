@@ -1,5 +1,6 @@
 import { shopper } from './shoppers.js'
 import { farmhand, handAction, stepHand } from './farmhand.js'
+import { penFences, penRoute, resolveFences } from './pen-fences.js'
 import { feeder, basket, eggsDue, eggOrder } from './coop.js'
 import { district } from './district.js'
 import { pads, padPrice, unlocked, span } from './estate.js'
@@ -293,7 +294,7 @@ async function travelTo(next, crossing = false) {
     velocity.set(0, 0)
   }
   if (crossing && walkTarget !== undefined) {
-    target = new T.Vector2(-0.2, 0.34)
+    aim(-0.2, 0.34)
     walkTarget = undefined
   }
   latched = pads.findIndex((p) => distance(p) < 0.75)
@@ -321,7 +322,7 @@ function aimSign(e, x, z) {
       (e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom) ||
       Math.hypot(x - pads[j].x, z - pads[j].z) < 0.89
     ) {
-      target = new T.Vector2(pads[j].x, pads[j].z)
+      aim(pads[j].x, pads[j].z)
       return true
     }
   }
@@ -332,7 +333,12 @@ for (const [i, el] of routes.entries()) {
     if (paused() || gameModes.active || purchasing || work?.busy) return
     stopMovement()
     walkTarget = stage + (i ? -1 : 1)
-    target = new T.Vector2(Math.max(-4, Math.min(1, player.x)), 0.34)
+    const sign = i ? 1 : -1
+    // Approach the lane from beyond the pen before crossing the zone boundary.
+    const exit = { x: sign * 7, z: 0.34 }
+    if (!penFences(stage).length) aim(Math.max(-4, Math.min(1, player.x)), 0.34, exit)
+    else if (sign > 0 && player.z > 1.1 && player.x < 2) aim(1.24, 1.1, exit)
+    else aim(sign * 4.65, 0.34, exit)
   }
 }
 function projectSigns() {
@@ -586,6 +592,10 @@ const stick = $('stick'),
   axis = new T.Vector2()
 let press = null,
   target = null
+function aim(x, z, next) {
+  const goal = { x, z, next }
+  target = gameModes.active ? goal : penRoute(player, goal, penFences(stage))
+}
 function inputEnd() {
   press = null
   axis.set(0, 0)
@@ -667,7 +677,7 @@ canvas.onpointerup = (e) => {
         z = closest.z
       }
     }
-    target = new T.Vector2(x, z)
+    aim(x, z)
   }
   inputEnd()
 }
@@ -747,10 +757,8 @@ function bedHeight(point) {
 }
 function walk(dt) {
   const hero = roster.current
-  if (walkTarget !== undefined && Math.abs(player.z - 0.34) < 0.23)
-    target = new T.Vector2(walkTarget > stage ? -7 : 7, 0.34)
   direction.copy(axis)
-  if (target) direction.set(target.x - player.x, target.y - player.z).multiplyScalar(5)
+  if (target) direction.set(target.x - player.x, target.z - player.z).multiplyScalar(5)
   for (const key of keys) {
     const [x, y] = keyMap[key]
     direction.x += x
@@ -780,6 +788,7 @@ function walk(dt) {
     player.z = customerSpot.z + ((player.z - customerSpot.z) * 1.01) / d
   }
   if (saved && !gameModes.active) {
+    resolveFences(player, penFences(stage))
     const road = Math.abs(player.z - 0.34) < 1.36
     const left = unlocked(account.state, stage + 1),
       right = stage > 0
@@ -817,7 +826,11 @@ function walk(dt) {
     .multiplyScalar(1 / (dt * speedLimit))
     .clampLength(0, 1)
   const moving = travel.length() * speedLimit
-  if (target && (Math.hypot(player.x - target.x, player.z - target.y) < 0.06 || moving < 0.05)) target = null
+  if (
+    target &&
+    (distance(target) < (target.next ? 0.2 : 0.06) || (moving < 0.05 && velocity.dot(direction) > 0))
+  )
+    target = target.next ?? null
   speed += (squash(moving / 6.1) - speed) * (1 - Math.exp(-dt * 14))
   if (speed < 0.085 && !target && direction.lengthSq() < 0.001) {
     const yaw = 0.443 - face
@@ -1264,7 +1277,7 @@ function mountWork() {
     stop: stopMovement,
     walk(x, z) {
       unlock()
-      target = new T.Vector2(x, z)
+      aim(x, z)
     },
     changed(old, state, job) {
       if (stage === 2 || stage === 3) {

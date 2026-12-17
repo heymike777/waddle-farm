@@ -1,6 +1,6 @@
 import { group, ball, box, cyl, ring, line, shade, PI } from './toys.js'
 import { yarn } from './animals.js'
-import { counter, fence } from './farm.js'
+import { counter } from './farm.js'
 import { penAt, basket, feeder, nests } from './coop.js'
 
 function egg(parent, x, y, z, size = 1) {
@@ -137,9 +137,6 @@ export function penScene(root, plots, grain, critter, zone) {
     crop.rotation.y = 0.45 * Math.sin(j)
     return crop
   })
-  fence(g, -3.47, -2.31, -3.47, 2.38, 4)
-  fence(g, -3.47, 2.38, -1.7, 2.75, 2)
-  fence(g, 1.24, -1.72, 1.24, 0.3, 2)
   const trough = group(g, feeder.x, 0, feeder.z)
   shade(trough, 0, 0, 2.34, 1.12)
   box(trough, 0x814121, 0, 0.19, 0, 1.64, 0.27, 0.69)

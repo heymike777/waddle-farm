@@ -1,6 +1,7 @@
 import { shopper } from './shoppers.js'
 import { beaver } from './beaver.js'
 import { group, ball, cyl, ring, box, shade, PI, TAU } from './toys.js'
+import { penFences } from './pen-fences.js'
 import { penScene } from './coop-art.js'
 import { carrot } from './animals.js'
 import { windmill, fence } from './farm.js'
@@ -168,6 +169,7 @@ function goods(p, n) {
   return g
 }
 export function landscape(root, i, plots) {
+  for (const { a, b, sections } of penFences(i)) fence(root, a.x, a.z, b.x, b.z, sections)
   if (i === 2 || i === 3) return penScene(root, plots, grain, critter, i)
   const g = group(root)
   const tick = []
@@ -212,7 +214,6 @@ export function landscape(root, i, plots) {
     }),
   )
   if ([5, 6, 8].includes(i)) {
-    fence(g, -3.69, -2.8, -3.69, 1.21, 4)
     const pen = group(g, -2.81, 0, -1.34)
     for (const s of sides) box(pen, 0xd18c35, 0, 0.18, s * 0.203, 1.3, 0.32, 0.079)
     box(pen, gold, 0, 0.154, 0, 1.24, 0.19, 0.36)
