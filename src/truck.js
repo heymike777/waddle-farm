@@ -36,24 +36,27 @@ export function cargoDue(trip, counts) {
   return truckGoods.map((id, i) => Math.min(counts[id], trip.limits[i] - trip.loaded[i]))
 }
 
+export class TruckDeliveryError extends Error {}
+
+export function canUnloadAt(garden, { x, z, at }) {
+  const last = garden.position.at ?? 0
+  return (
+    Number.isSafeInteger(at) &&
+    at >= Math.max(last, garden.hand?.at ?? 0) &&
+    Math.hypot(x - dock.x, z - dock.z) <= 0.78 &&
+    Math.hypot(x - garden.position.x, z - garden.position.z) <= (at - last) * 0.00625 + 0.03
+  )
+}
+
 export function unload(profile, action, now) {
   const { fields, active } = profile
   const garden = fields[0]
   const { x, z, at, day } = action
   const today = truckDay(now)
-  const last = garden.position.at ?? 0
-  if (
-    active !== 0 ||
-    !Number.isSafeInteger(at) ||
-    at < now - 20000 ||
-    at > now + 2000 ||
-    at < Math.max(last, garden.hand?.at ?? 0) ||
-    !(Math.hypot(x - dock.x, z - dock.z) <= 0.78) ||
-    Math.hypot(x - garden.position.x, z - garden.position.z) > (at - last) * 0.00625 + 0.03
-  )
-    throw Error('Invalid delivery')
+  if (active !== 0 || at < now - 20000 || at > now + 2000 || !canUnloadAt(garden, action))
+    throw new TruckDeliveryError('Invalid delivery')
   if (day === today - 1 && now % 86400000 < 20000) return
-  if (day !== today || profile.truck?.day > day) throw Error('Wrong truck')
+  if (day !== today || profile.truck?.day > day) throw new TruckDeliveryError('Wrong truck')
   const trip = shipment(profile.truck, day)
   const moved = cargoDue(trip, backpackContents(fields, active))
   let earned = 0
@@ -71,7 +74,7 @@ export function unload(profile, action, now) {
         n -= take
       }
   }
-  if (!earned) throw Error('Nothing to load')
+  if (!earned) throw new TruckDeliveryError('Nothing to load')
   if (trip.limits.every((n, i) => n === trip.loaded[i])) earned += truckBonus
   const { score, previous, total, loaded } = trip
   profile.truck = { day, score: score + earned, previous, total: total + earned, loaded }

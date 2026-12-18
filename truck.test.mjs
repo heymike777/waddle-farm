@@ -11,6 +11,7 @@ import {
   truckLoads,
   truckRates,
   truckBonus,
+  TruckDeliveryError,
   cargoDue,
   unload,
   rankFarms,
@@ -38,6 +39,20 @@ test('demo starts unranked, partial delivery survives reload without changing co
   assert.deepEqual(localFarm(db, { demo: true }).state.truck, state.truck)
   assert.throws(() => farm.update(0, 15, action), /save changed/)
   assert.throws(() => farm.update(1, 15, action), /Nothing to load/)
+})
+
+test('a stale truck action can be retried without losing cargo or duplicating crystals', () => {
+  const { farm, db } = demo()
+  const before = db.getItem(demoKey)
+  const at = Date.now()
+  const action = { ...dock, day: truckDay(at), at }
+  assert.throws(() => farm.update(0, 15, { ...action, at: at - 90_000 }), TruckDeliveryError)
+  assert.equal(db.getItem(demoKey), before)
+  const saved = farm.update(0, 15, action)
+  assert.equal(saved.inventory, 0)
+  assert.equal(saved.truck.total, 4)
+  assert.throws(() => farm.update(1, 15, action), TruckDeliveryError)
+  assert.equal(localFarm(db, { demo: true }).state.truck.total, 4)
 })
 
 test('all daily orders have the same maximum, keep excess, grass and worker cargo', () => {

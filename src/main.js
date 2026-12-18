@@ -19,7 +19,7 @@ import { shiftClock } from './shift-clock.js'
 import { workshop, workshopBounds, onIsland, bridge, landing } from './workshop.js'
 import { freight } from './truck-art.js'
 import { freightPanel } from './freight.js'
-import { dock, cargoDue } from './truck.js'
+import { dock, cargoDue, canUnloadAt } from './truck.js'
 import { catalog } from './catalog.js'
 import { landMarker, landPlatform } from './land.js'
 import { pads, padPrice, unlocked, span, landPad, onLandPad, landCost } from './estate.js'
@@ -387,6 +387,7 @@ async function visitTruck() {
   if (stage !== 0) await travelTo(0)
   if (stage !== 0) return
   lastTrip = undefined
+  dockHold = 0
   if (player.x > 17.32) return aim(dock.x, dock.z)
   const approach = { x: 17.65, z: 0.91, next: dock }
   if (player.x > bridge.x) return aim(Math.max(player.x, 11.3), 1, approach)
@@ -396,9 +397,11 @@ async function visitTruck() {
 }
 
 async function deliverTruck(trip) {
+  const action = { x: player.x, z: player.z, at: account.frameTime(previous), day: trip.day }
+  // Wait for the same travel window as the program after switching zones.
+  if (!canUnloadAt(account.state.fields[0], action)) return
   purchasing = true
   enableControls(false)
-  const action = { x: player.x, z: player.z, at: account.frameTime(previous), day: trip.day }
   const state = await account.unload(action)
   enableControls(true)
   purchasing = false
@@ -416,7 +419,11 @@ async function deliverTruck(trip) {
     pop($('truck-button'))
     particles(dock.x, 1.2, dock.z, 18)
     for (const [i, hz] of [659, 830, 988, 1318].entries()) note(hz, i * 0.11)
-  } else toast('The truck has changed')
+  } else {
+    // Keep the cargo and require a new visit or tap to retry.
+    dockHold = -1
+    toast(next.day !== trip.day ? 'The truck has changed' : 'Cargo kept · Tap Unload to retry')
+  }
 }
 
 function updateTruck(dt) {
@@ -453,6 +460,7 @@ function updateTruck(dt) {
   if (lastTrip !== undefined && lastTrip !== trip.day) return
   lastTrip = trip.day
   if (
+    dockHold < 0 ||
     !amount ||
     purchasing ||
     movingZone ||

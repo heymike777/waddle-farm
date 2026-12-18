@@ -5,6 +5,7 @@ import { demoKey, localFarm } from './local-farm.js'
 import { catalog, slots } from './catalog.js'
 import bs58 from 'bs58'
 import { autosave } from './autosave.js'
+import { TruckDeliveryError } from './truck.js'
 import { farmFor, storeFor, sessionSigner, base, rpc, warmRollup } from './chain.js'
 import { farmPanelArt, farmPanorama } from './farm-panel.js'
 import { farms } from './chapter.js'
@@ -48,19 +49,22 @@ function lock(title, detail) {
     if (back.hidden || button.disabled) e.preventDefault()
   }
 }
-function recover() {
+function recover(error) {
   if (demo) {
     lock('Demo paused', 'Could not load the demo in this tab. Exit to reset it.')
     $('connect-label').textContent = 'Exit & reset demo'
     button.onclick = switchDemo
     return
   }
-  lock(
-    'Farm paused',
-    local
-      ? 'Could not update your test farm. Check browser storage and reload the latest local save.'
-      : 'Could not confirm your last action. Reload the latest MagicBlock save.',
-  )
+  let detail = 'Could not confirm your last action. Reload the latest MagicBlock save.'
+  if (local) {
+    if (error?.message === 'Local save changed')
+      detail = 'Another tab updated this farm. Reload to continue from the latest save.'
+    else if (error?.name === 'QuotaExceededError' || error?.name === 'SecurityError')
+      detail = 'Browser storage is full or unavailable. Check your storage settings and reload.'
+    else detail = 'Could not apply the last action. Reload to continue from your latest local save.'
+  }
+  lock('Farm paused', detail)
   $('connect-label').textContent = 'Reload farm'
   button.onclick = () => location.reload()
   if (local) return
@@ -87,8 +91,8 @@ export async function connectFarm() {
       farm = demo ? localFarm(sessionStorage, { demo }) : localFarm(localStorage)
       wallet = farm.wallet
       state = farm.state
-    } catch {
-      recover()
+    } catch (error) {
+      recover(error)
       return null
     }
   } else {
@@ -126,8 +130,20 @@ export async function connectFarm() {
   const actions = []
   let saving = Promise.resolve(state?.coins),
     timer
-  const now = Date.now(),
-    start = performance.now()
+  const now = Date.now()
+  let origin = now - performance.now()
+  let lastFrame, stamp
+  function frameTime(frame) {
+    // The animation clock can stop during device sleep. Re-anchor it to the
+    // clock used by delivery validation, keeping one timestamp per frame.
+    if (frame !== lastFrame) {
+      const wall = Date.now()
+      if (Math.abs(origin + frame - wall) > 1000) origin = wall - frame
+      lastFrame = frame
+      stamp = Math.round(origin + frame)
+    }
+    return stamp
+  }
   function flush(op = 1, destination) {
     if (op !== 1 && actions.length) flush()
     clearTimeout(timer)
@@ -142,14 +158,20 @@ export async function connectFarm() {
           rev = update.rev
           return update.coins
         })
-        .catch(() => {
+        .catch((error) => {
+          // A rejected local load has not written anything. Keep the queue
+          // usable, but never retry an unconfirmed network transaction here.
+          if (local && op === 15 && error instanceof TruckDeliveryError) {
+            console.warn('Truck delivery rejected', error.message)
+            return state.coins
+          }
+          if (local) console.warn('Local farm update rejected', op, error.message)
           failed = true
-          recover()
+          recover(error)
         })
     }
     return saving
   }
-  const frameTime = (frame) => Math.round(now + frame - start)
   function record(type, player, frame, plot, zone) {
     if (failed || !wallet) return
     if (backup && !actions.length) void warmRollup().catch(() => {})

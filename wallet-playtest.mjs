@@ -533,6 +533,25 @@ try {
     await tap('#west')
     await page.locator('[data-site="station-2"].mill').waitFor()
     assert.equal(await bag.getAttribute('aria-label'), packed)
+    // On wake the wall clock can advance while animation time stands still.
+    // Load both gardens' crops from another zone and leave the grass in the bag.
+    await page.locator('#truck-button').tap()
+    await page.evaluate(() => {
+      const now = Date.now.bind(Date)
+      Date.now = () => now() + 90_000
+    })
+    await tap('#to-truck')
+    await page.waitForFunction(
+      () =>
+        document.querySelector('#account').open || JSON.parse(localStorage['pocket-harvest.local.v1']).truck,
+    )
+    assert.ok(await page.locator('#account').isHidden())
+    const shipment = await page.evaluate(() => JSON.parse(localStorage['pocket-harvest.local.v1']))
+    assert.deepEqual(shipment.truck.loaded.slice(0, 2), [8, 7])
+    assert.equal(shipment.fields[3].stock[0], 15)
+    assert.equal(shipment.fields[0].inventory, 0)
+    assert.equal(shipment.fields[1].inventory, 0)
+    console.log('Truck accepts mixed loads after device sleep OK')
     assert.equal(approvals, 0)
     assert.deepEqual(calls, [])
     page.off('request', track)
