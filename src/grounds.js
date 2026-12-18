@@ -1,5 +1,6 @@
 // Only scenery and the lane between farms use the full width. Crop, sale
 // and upgrade coordinates stay local to each farm, just as on the rollup.
+export const workshopX = 12.9, workshopStart = 5.28, dockStart = 15.58
 export const span = 15.6
 export const verge = span / 2 - 0.94
 export const laneZ = 0.34

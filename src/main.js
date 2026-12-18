@@ -24,6 +24,7 @@ import { shiftClock } from './shift-clock.js'
 import { workshop, workshopBounds, onIsland, bridge, landing } from './workshop.js'
 import { freight } from './truck-art.js'
 import { freightPanel } from './freight.js'
+import { farmMap } from './farm-map.js'
 import { dock, cargoDue, canUnloadAt } from './truck.js'
 import { catalog } from './catalog.js'
 import { landMarker, landPlatform } from './land.js'
@@ -50,7 +51,7 @@ import { copy } from './en.js'
 import * as T from 'three'
 import { group, box, ball, cyl, ring, bake, PI, disposeModel } from './toys.js'
 import { softLight } from './light.js'
-import { farmBounds, laneZ, shore, span } from './grounds.js'
+import { farmBounds, laneZ, shore, span, workshopStart, dockStart } from './grounds.js'
 import { farm, bed, counter, sale, terrain } from './farm.js'
 import { characters } from './characters.js'
 import { carrotStack, cargoLayout } from './cargo.js'
@@ -75,7 +76,8 @@ let movingZone = false,
   purchasing = false
 let work
 const producing = () => work && !gameModes.active
-const paused = () => movingZone || roster.paused || $('account').open || $('freight').open || gameModes.paused
+const paused = () =>
+  movingZone || roster.paused || $('account').open || $('freight').open || $('farm-map').open || gameModes.paused
 const canvas = $('game'),
   scene = new T.Scene()
 canvas.setAttribute('aria-label', copy.controls)
@@ -147,14 +149,15 @@ const drawWorkshop = saved && workshop(scene)
 const player = new T.Vector3(saved?.position.x ?? 0, 0, saved?.position.z ?? 0.81)
 const truck =
   saved?.version === 3 && freightPanel(account, roster, stopMovement, visitTruck, () => carried(inventory))
+if (truck) farmMap(account, roster, stopMovement, player)
 let road,
   dockHold = 0,
   lastTrip =
     saved?.active === 0 && Math.hypot(player.x - dock.x, player.z - dock.z) < 0.72
       ? saved.truck?.day
       : undefined
-const atDock = () => atWorkshop() && player.x > 15.58
-const atWorkshop = () => saved && stage === 0 && !gameModes.active && player.x > 5.28
+const atDock = () => atWorkshop() && player.x > dockStart
+const atWorkshop = () => saved && stage === 0 && !gameModes.active && player.x > workshopStart
 window.addEventListener('resize', () => {
   resize()
   if (paused()) {
@@ -313,7 +316,7 @@ const payment = Array.from({ length: 12 }, (_, i) => {
   return o
 })
 function enableControls(enabled) {
-  for (const id of ['mode-button', 'gear', 'wallet', 'truck-button']) $(id).disabled = !enabled
+  for (const id of ['mode-button', 'gear', 'wallet', 'truck-button', 'map-button']) $(id).disabled = !enabled
 }
 async function travelTo(next, crossing = false) {
   if (
@@ -355,7 +358,7 @@ async function travelTo(next, crossing = false) {
   } else {
     // A rapid map round trip must respect the last confirmed movement origin.
     const last = saved.position
-    if (last.at && Date.now() - last.at < (last.x > 15.58 ? 4200 : 2200)) player.set(last.x, 0, last.z)
+    if (last.at && Date.now() - last.at < (last.x > dockStart ? 4200 : 2200)) player.set(last.x, 0, last.z)
     else player.set(0, 0, 0.81)
     focus.set(0.22, 0, -1.49)
     velocity.set(0, 0)
@@ -1838,7 +1841,7 @@ function effects(dt) {
         else if (line.sales === 1 && !account.offline && !account.wallet) {
           void account.finishTrial()
         } else if (account.demo && stage === 0 && line.sales === 1) {
-          pop($('mode-button'))
+          pop($('map-button'))
           toast('Tap the map to explore the farm', 3.5)
         } else
           toast(
@@ -1881,6 +1884,7 @@ function frame(now) {
   gameModes.tick()
   if (truck) {
     $('truck-button').disabled = $('mode-button').disabled || !!work?.busy || settlingHand || !!payout
+    $('map-button').disabled = $('truck-button').disabled
     truck.tick()
   }
   if (paused()) {

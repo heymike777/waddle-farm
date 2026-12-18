@@ -368,7 +368,7 @@ export async function connectFarm() {
       lock(
         demo ? 'Demo farm' : 'My farm',
         demo
-          ? 'Tap the map to visit open zones. Stand on a coin platform to hire help, upgrade or open new land.'
+          ? 'Tap Demo Mode to visit open zones. Stand on a coin platform to hire help, upgrade or open new land.'
           : active < 2
             ? ''
             : 'Stand on a marked platform in ' + farms[active] + ' to spend farm coins.',

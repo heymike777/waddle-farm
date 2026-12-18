@@ -28,10 +28,11 @@
     </div>
     <button id="mode-button" type="button" aria-label="Game modes" aria-haspopup="dialog">
       <svg viewBox="0 0 42 42" aria-hidden="true">
-        <path stroke="#794517" stroke-width="2.6" stroke-linejoin="round" fill="#fff3bc" d="M3 9 15 4 27 9 39 4 39 33 27 38 15 33 3 38Z"/>
-        <path fill="#8bc73d" d="M5 11 14 7 14 31 5 35ZM28 11 37 7 37 31 28 35Z"/>
-        <path fill="#f95330" stroke="#942a17" stroke-width="1.3" d="M21 27Q4 6 21 5Q38 6 21 27Z"/>
-        <circle cx="21" cy="13" r="3.3" fill="white"/>
+        <ellipse cx="20" cy="35" rx="17" ry="5" fill="#87c539" stroke="#557622" stroke-width="2"/>
+        <path d="M11 33V5" stroke="#854416" stroke-width="4" stroke-linecap="round"/>
+        <path d="M12 6Q19 2 26 6T40 6L34 15 39 22Q33 26 25 22T12 22Z" fill="#f95232" stroke="#9d3716" stroke-width="2" stroke-linejoin="round"/>
+        <path d="M23 7 25 12 30 13 26 16 26 21 22 18 17 20 19 15 16 11 21 12Z" fill="#fff097"/>
+        <circle cx="11" cy="4" r="3.3" fill="#ffcb34" stroke="#884112" stroke-width="1.6"/>
       </svg>
       <span><span id="mode-name">Adventure</span><strong id="mode-progress"></strong></span>
     </button>
@@ -326,6 +327,55 @@
     <button id="truck-button" hidden aria-label="Daily truck" aria-haspopup="dialog">
       <span id="truck-icon"></span><span id="truck-clock"></span>
     </button>
+    <button id="map-button" hidden aria-label="Farm map" aria-haspopup="dialog">
+      <svg viewBox="0 0 52 52" aria-hidden="true">
+        <defs>
+          <linearGradient id="pin-red" x2="0" y2="1">
+            <stop stop-color="#ff9968"/><stop offset=".45" stop-color="#ff4937"/><stop offset="1" stop-color="#e01628"/>
+          </linearGradient>
+          <g id="map-pin" stroke-linejoin="round">
+            <path d="M16 39C12 33 2 25 2 16A14 14 0 1 1 30 16C30 25 20 33 16 39Z" fill="url(#pin-red)" stroke="ivory" stroke-width="2.8"/>
+            <circle cx="16" cy="16" r="6.1" fill="#ffffeb"/>
+            <path d="M6 14Q7 8 13 6" fill="none" stroke="#ffdfad" stroke-linecap="round" stroke-width="2.4"/>
+          </g>
+        </defs>
+        <g transform="rotate(-9 26 26)" stroke-linejoin="round">
+          <path d="M3 19 18 13 33 19 46 14 49 40 33 46 18 40 2 46Z" stroke="#fff9d1" stroke-width="4" fill="#ffe185"/>
+          <path d="M4 20 18 15V39L3 44ZM33 20 45 16 47 39 33 44Z" fill="#86cd33"/>
+          <path d="M4 32Q18 19 24 33T47 27" stroke="#58caff" stroke-width="4.5" fill="none"/>
+        </g>
+        <use href="#map-pin" transform="translate(17 1) scale(.8)"/>
+      </svg>
+    </button>
+    <dialog id="farm-map" class="glass-panel" aria-labelledby="map-title">
+      <button id="map-close" class="glass-close" aria-label="Close map">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><use href="#close-cross"/></svg>
+      </button>
+      <h2 id="map-title">Farm map</h2>
+      <div id="map-window" tabindex="0" role="region" aria-label="Farm roads and bridges">
+        <div id="map-world">
+          <canvas width="1800" height="900" aria-hidden="true"></canvas>
+          <svg class="compass" viewBox="-35 -35 70 70" aria-hidden="true">
+            <circle r="27" stroke="#dcfffc" stroke-width="2" fill="#066c9e70"/>
+            <path d="M0 -32 8 -8 32 0 8 8 0 32 -8 8 -32 0 -8 -8Z" fill="#fffadc"/>
+            <path d="M0 -30 7 -6 0 0 -7 -6Z" fill="#ff563e"/>
+            <path d="M0 0 7 6 0 30 -7 6Z" fill="#ffbd36"/>
+            <circle r="5" fill="#147495"/>
+          </svg>
+          <svg id="map-player" viewBox="0 0 32 41" aria-hidden="true"><use href="#map-pin"/></svg>
+        </div>
+      </div>
+      <div id="map-tools">
+        <button id="map-here">
+          <svg viewBox="0 0 32 41" aria-hidden="true"><use href="#map-pin"/></svg>
+          <span>You are here<strong></strong></span>
+        </button>
+        <button id="map-out" aria-label="Zoom out">−</button>
+        <button id="map-fit" aria-label="Show entire map"></button>
+        <button id="map-in" aria-label="Zoom in">+</button>
+      </div>
+      <div id="map-key" role="group" aria-label="Locate a place"></div>
+    </dialog>
     <button id="dock-sign" hidden></button>
     <dialog id="freight" class="glass-panel" aria-labelledby="freight-title">
       <button id="truck-close" class="glass-close" aria-label="Close truck">

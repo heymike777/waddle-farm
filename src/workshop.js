@@ -2,23 +2,22 @@ import { Group } from 'three'
 import { group, bake, disposeModel, ball, box, cyl, ring, line, shade, PI } from './toys.js'
 import { accessory } from './accessories.js'
 import { flower, lily, tree } from './farm.js'
-import { shore, laneZ } from './grounds.js'
+import { shore, laneZ, workshopX as center, workshopStart, dockStart } from './grounds.js'
 import { pads } from './estate.js'
 
 const wood = 0xc36a31,
   honey = 0xffb84f,
   cream = 0xfff1cc,
   teal = 0x14b7a4
-const center = 12.9
 export const landing = { x: 11.27, z: 1.84 }
 export const bridge = { x: 9.95, z: laneZ }
 export const onIsland = (p) => p.x >= bridge.x
 
 // A narrow bridge opens onto the circular apron. Keep the player clear of the workbench.
 export function workshopBounds(p, oldX, hasTruck = false) {
-  if (oldX <= 5.28 && Math.abs(p.z - bridge.z) > 0.85) p.x = Math.min(p.x, 5.28, shore(p.z) - 1.42)
-  if (p.x <= 5.28) return
-  if (hasTruck && p.x >= 15.58) {
+  if (oldX <= workshopStart && Math.abs(p.z - bridge.z) > 0.85) p.x = Math.min(p.x, workshopStart, shore(p.z) - 1.42)
+  if (p.x <= workshopStart) return
+  if (hasTruck && p.x >= dockStart) {
     p.x = Math.min(p.x, 23.63)
     if (p.x < 17.32) p.z = Math.max(-0.4, Math.min(1.16, p.z))
     else p.z = Math.max(0.52, Math.min(3.12, p.z))
