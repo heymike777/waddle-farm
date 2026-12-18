@@ -1,10 +1,5 @@
 #map-button:not([hidden]) {
-  top: calc(max(env(safe-area-inset-top), 2.6em) + 14em);
-  left: calc(max(env(safe-area-inset-left), 2.5em) + clamp(44px, 5.6em, 68px) + 1.25em);
-  width: clamp(44px, 5.6em, 68px);
-  aspect-ratio: 1;
-  pointer-events: auto;
-  border-radius: 50%;
+  top: calc(var(--truck-top) + var(--side-size) + 2.45em);
   border: 0.23em solid #105365;
   background: linear-gradient(#73ffec, #0ac3c2 80%);
   box-shadow:
@@ -21,9 +16,23 @@
 .practicing #map-button {
   display: none;
 }
-@media (max-height: 490px) {
-  #map-button:not([hidden]) {
-    top: calc(max(env(safe-area-inset-top), 2.6em) + 14.5em);
+/* Short screens need the navigation controls beside the full button column. */
+@media (max-height: 520px) {
+  body:has(#map-button:not([hidden])) :is(#west, .cross-river) {
+    left: calc(var(--side-left) + var(--side-size) + 10px);
+  }
+  body:has(#map-button:not([hidden])) #west {
+    top: var(--truck-top);
+  }
+  body:has(#map-button:not([hidden])) .cross-river {
+    top: calc(var(--truck-top) + var(--side-size) + 2.45 * var(--u));
+  }
+}
+@media (max-height: 380px) {
+  body:has(#map-button:not([hidden])) #stick {
+    left: var(--side-left);
+    bottom: 2dvh;
+    width: clamp(72px, 98dvh - var(--truck-top) - 2 * var(--side-size) - 3.5 * var(--u), 99px);
   }
 }
 #farm-map {
@@ -316,14 +325,10 @@
     top: 0.4em;
   }
 }
-/* Keep the delivery hint below the two left-hand controls on phones. */
+/* Keep the delivery hint clear of the icon column. */
 @media (max-width: 600px) {
   body:has(#map-button:not([hidden])) #toast.visible:not(.improvement) {
-    top: calc(
-      max(env(safe-area-inset-top), var(--u) * 2.6) + var(--u) * 14 + clamp(44px, var(--u) * 5.6, 68px) +
-        1.48em
-    );
-    max-width: 90vw;
+    max-width: calc(100vw - 2 * (var(--side-left) + var(--side-size) + 8px));
     width: max-content;
     white-space: normal;
     text-align: center;

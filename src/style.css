@@ -2394,14 +2394,23 @@ body:not(.demo) .demo-icon,
 }
 
 /* Daily truck */
-#truck-button:not([hidden]) {
-  top: calc(max(env(safe-area-inset-top), 2.6em) + 14em);
-  left: max(env(safe-area-inset-left), 2.5em);
-  width: clamp(44px, 5.6em, 68px);
+body {
+  --side-left: max(env(safe-area-inset-left), 2.5 * var(--u));
+  --side-size: clamp(44px, 5.6 * var(--u), 68px);
+  --truck-top: calc(max(env(safe-area-inset-top), 2.6 * var(--u)) + 14 * var(--u));
+}
+#truck-button:not([hidden]),
+#map-button:not([hidden]) {
+  z-index: 4;
+  left: var(--side-left);
+  width: var(--side-size);
   aspect-ratio: 1;
   pointer-events: auto;
-  border: 0.23em solid #582784;
   border-radius: 50%;
+}
+#truck-button:not([hidden]) {
+  top: var(--truck-top);
+  border: 0.23em solid #582784;
   background: linear-gradient(#f1cbff, #bd85ff 80%);
   box-shadow:
     inset 0 0.28em #fff5,
@@ -2791,8 +2800,8 @@ body:not(.demo) .demo-icon,
   }
 }
 @media (max-height: 490px) {
-  #truck-button:not([hidden]) {
-    top: calc(max(env(safe-area-inset-top), 2.6em) + 14.5em);
+  body {
+    --truck-top: calc(max(env(safe-area-inset-top), 2.6 * var(--u)) + 14.5 * var(--u));
   }
 }
 @media (orientation: landscape) and (max-height: 560px) and (min-width: 540px) {
