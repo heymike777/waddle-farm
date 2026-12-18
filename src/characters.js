@@ -66,9 +66,8 @@ export function characters(scene, renderer, stopMovement, account, visitWorkshop
       entry.id === 'none'
         ? 'Unequipped'
         : slot === 'characters'
-          ? entry.collection || 'Character'
+          ? `Character ${catalog.characters.indexOf(entry) + 1} of ${catalog.characters.length}`
           : entry.rarity
-    $('rarity').dataset.rarity = entry.rarity
     const { cost } = profile.quote(look)
     visit.hidden =
       !account.state || slot !== 'backpacks' || !!cost || document.body.classList.contains('practicing')
@@ -94,26 +93,32 @@ export function characters(scene, renderer, stopMovement, account, visitWorkshop
     if (ownershipUnavailable) action.textContent = checking ? 'Checking wallet…' : 'Retry wallet check'
     if (changed) view.show(character, look)
   }
-  function category(name, changed = false) {
+  function scrollEdges() {
+    choices.classList.toggle('more-above', choices.scrollTop > 1)
+    choices.classList.toggle(
+      'more-below',
+      choices.scrollHeight - choices.scrollTop > choices.clientHeight + 1,
+    )
+  }
+  choices.onscroll = scrollEdges
+  new ResizeObserver(scrollEdges).observe(choices)
+  function showSelected() {
+    const active = choices.querySelector('[aria-pressed=true]')
+    active.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+    scrollEdges()
+    return active
+  }
+  function category(name, changed = false, preserveScroll = false) {
+    const scroll = choices.scrollTop
+    const focused = choices.contains(document.activeElement) && document.activeElement.dataset.item
     slot = name
     for (const tab of tabs) tab.setAttribute('aria-pressed', String(tab.dataset.slot === slot))
     choices.replaceChildren()
     choices.dataset.category = slot
-    let collection
     for (const entry of catalog[slot]) {
-      if (entry.collection && entry.collection !== collection) {
-        collection = entry.collection
-        const title = document.createElement('div')
-        title.className = 'collection-title'
-        title.dataset.collection = collection
-        title.textContent = collection
-        choices.append(title)
-      }
       const button = document.createElement('button')
       button.type = 'button'
       button.dataset.item = entry.id
-      if (entry.collection) button.dataset.collection = entry.collection
-      button.dataset.rarity = entry.rarity
       const label = document.createElement('span')
       label.textContent = entry.shortName ?? entry.name
       if (entry.shortName) button.setAttribute('aria-label', entry.name)
@@ -141,11 +146,17 @@ export function characters(scene, renderer, stopMovement, account, visitWorkshop
         } else look[slot] = entry.id
         view.face(slot === 'backpacks')
         refresh()
+        showSelected()
       }
       choices.append(button)
     }
     view.face(slot === 'backpacks')
     refresh(changed)
+    choices.scrollTop = preserveScroll ? scroll : 0
+    if (preserveScroll) {
+      if (focused) choices.querySelector(`[data-item="${focused}"]`)?.focus({ preventScroll: true })
+      scrollEdges()
+    } else if (dialog.open) showSelected()
   }
   async function finish() {
     if (saving || profile.quote(look).cost) return false
@@ -193,7 +204,7 @@ export function characters(scene, renderer, stopMovement, account, visitWorkshop
       ownershipUnavailable = true
     } finally {
       checking = false
-      if (dialog.open && !review.open && !saving) category(slot, true)
+      if (dialog.open && !review.open && !saving) category(slot, true, true)
     }
   }
   document.addEventListener('visibilitychange', () => {
@@ -252,7 +263,8 @@ export function characters(scene, renderer, stopMovement, account, visitWorkshop
     category('characters', true)
     dialog.showModal()
     void syncItems()
-    choices.querySelector('[aria-pressed=true]').focus({ preventScroll: true })
+    choices.scrollTop = 0
+    showSelected().focus({ preventScroll: true })
   }
   dialog.onclick = (e) => {
     if (!dialog.oncancel && (e.target === dialog || e.target.closest('[data-dismiss]'))) dialog.close()

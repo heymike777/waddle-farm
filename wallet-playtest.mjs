@@ -7,6 +7,7 @@ import { land } from './src/economy.js'
 import { penVisit, basketBody, atBasket } from './src/coop.js'
 import { base, rollup, chapterSize, readStage, stageSize, farmFor, storeFor, program } from './src/chain.js'
 import { farms, hints, upgrades } from './src/chapter.js'
+import { catalog } from './src/catalog.js'
 import { useTestWallet } from './src/wallets.js'
 import { chromium } from 'playwright'
 import { createServer, loadEnv } from 'vite'
@@ -745,7 +746,7 @@ try {
   ]) {
     await page.locator('#gear').tap()
     await page.locator('[data-item=' + id + ']').tap()
-    await wait('rarity', 'Solana')
+    await wait('rarity', `Character ${hero} of ${catalog.characters.length}`)
     await page.locator('#resume').tap()
     await page.locator('#settings').waitFor({ state: 'hidden' })
     assert.equal(farm[427], hero)

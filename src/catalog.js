@@ -11,8 +11,8 @@ export const catalog = {
     { ...item('duck', 'Duckling'), collection: 'Farm Friends' },
     { ...item('bonk', 'BONK Dog'), collection: 'Farm Friends' },
     { ...item('jupiter', 'Jupiter Cat'), collection: 'Farm Friends' },
-    { ...item('pudgy-blue', 'Pudgy Blue'), shortName: 'Blue', collection: 'Pudgy Penguins' },
-    { ...item('pudgy-pink', 'Pudgy Pink'), shortName: 'Pink', collection: 'Pudgy Penguins' },
+    { ...item('pudgy-blue', 'Pudgy Blue'), collection: 'Pudgy Penguins' },
+    { ...item('pudgy-pink', 'Pudgy Pink'), collection: 'Pudgy Penguins' },
     ...Object.entries(valleyNames).map(([id, name]) => ({
       ...item(id, name),
       collection: 'Danger Valley Ducks',

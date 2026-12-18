@@ -39,6 +39,21 @@ try {
   const gear = page.getByRole('button', { name: 'Wardrobe', exact: true })
   const dog = page.getByRole('button', { name: 'BONK Dog' })
   const duck = page.getByRole('button', { name: 'Duckling' })
+  const characterNumber = (id) => {
+    const cards = catalog.characters
+    return wait('rarity', `Character ${cards.findIndex((c) => c.id === id) + 1} of ${cards.length}`)
+  }
+  const visibleChoice = (card) =>
+    card.evaluate((node) => {
+      const rect = node.getBoundingClientRect()
+      const grid = node.parentElement.getBoundingClientRect()
+      return (
+        rect.left >= grid.left &&
+        rect.right <= grid.right &&
+        rect.top >= grid.top &&
+        rect.bottom <= grid.bottom + 1
+      )
+    })
   const resume = page.getByRole('button', { name: 'Save & play' })
   assert.equal(await gear.getAttribute('data-current'), 'duck')
   await shot('start')
@@ -169,22 +184,10 @@ try {
   await page.setViewportSize({ width: 320, height: 568 })
   for (const id of ['stitches', 'sol', 'blaze', 'oracle']) {
     await gear.tap()
-    const card = page.locator('[data-collection="Danger Valley Ducks"][data-item="' + id + '"]')
-    assert.ok(
-      await card.evaluate((node) => {
-        const rect = node.getBoundingClientRect()
-        const grid = node.parentElement.getBoundingClientRect()
-        return (
-          rect.left >= grid.left &&
-          rect.right <= grid.right &&
-          rect.top >= grid.top &&
-          rect.bottom <= grid.bottom
-        )
-      }),
-      id + ' must fit on screen',
-    )
+    const card = page.locator('[data-item="' + id + '"]')
     await card.tap()
-    await wait('rarity', 'Danger Valley Ducks')
+    await characterNumber(id)
+    assert.ok(await visibleChoice(card), id + ' must scroll fully into view')
     if (id === 'sol') await choose('hats', 'straw')
     if (id === 'oracle') await choose('backpacks', 'orbit')
     await resume.tap()
@@ -208,14 +211,8 @@ try {
   await dog.tap()
   await choose('backpacks', 'exchange')
   await wait('item-name', 'Backpack Exchange')
-  assert.ok(
-    await page
-      .locator('#choices')
-      .evaluate(
-        (grid) => grid.scrollHeight <= grid.clientHeight + 1 && grid.scrollWidth <= grid.clientWidth + 1,
-      ),
-    'All backpack options must fit the narrow viewport',
-  )
+  assert.ok(await visibleChoice(page.locator('[data-item=exchange]')))
+  assert.ok(await page.locator('#choices').evaluate((grid) => grid.scrollWidth <= grid.clientWidth + 1))
   await resume.tap()
   await page.reload()
   await frames(5)
@@ -230,16 +227,21 @@ try {
   console.log('Backpack Exchange fit, selection, restore and delivery OK')
   for (const id of ['pudgy-blue', 'pudgy-pink']) {
     await gear.tap()
-    const card = page.locator('[data-collection="Pudgy Penguins"][data-item="' + id + '"]')
+    const card = page.locator('[data-item="' + id + '"]')
     await card.tap()
-    await wait('rarity', 'Pudgy Penguins')
+    await characterNumber(id)
+    assert.ok(await visibleChoice(card))
     assert.ok(
-      await page
-        .locator('#choices')
-        .evaluate(
-          (grid) => grid.scrollHeight <= grid.clientHeight + 1 && grid.scrollWidth <= grid.clientWidth + 1,
-        ),
-      'All character cards must fit on a small phone',
+      await page.locator('#choices').evaluate((grid) => {
+        const cards = [...grid.children]
+        return (
+          grid.scrollHeight > grid.clientHeight &&
+          grid.scrollWidth <= grid.clientWidth + 1 &&
+          cards.every((c) => c.tagName === 'BUTTON' && c.clientWidth > 72 && c.clientHeight > 72) &&
+          new Set(cards.map((c) => getComputedStyle(c).background)).size === 1
+        )
+      }),
+      'Large uniform character cards scroll vertically in one grid on a small phone',
     )
     await shot(id)
     if (id === 'pudgy-blue') await choose('glasses', 'round')
@@ -297,7 +299,7 @@ try {
   await gear.tap()
   await choose('characters', 'magicblock')
   await wait('item-name', 'MagicBlock')
-  await wait('rarity', 'Solana')
+  await characterNumber('magicblock')
   await shot('magicblock-mobile')
   await choose('backpacks', 'orbit')
   await resume.tap()
@@ -313,7 +315,7 @@ try {
   await gear.tap()
   await choose('characters', 'orca')
   await wait('item-name', 'Orca')
-  await wait('rarity', 'Solana')
+  await characterNumber('orca')
   await shot('orca-mobile')
   await choose('glasses', 'round')
   await resume.tap()
@@ -329,7 +331,7 @@ try {
   await gear.tap()
   await choose('characters', 'raydium')
   await wait('item-name', 'Raydium')
-  await wait('rarity', 'Solana')
+  await characterNumber('raydium')
   await shot('raydium-mobile')
   await choose('backpacks', 'orbit')
   await resume.tap()
@@ -345,7 +347,7 @@ try {
   await gear.tap()
   await page.getByRole('button', { name: 'Solana Ecosystem Call', exact: true }).tap()
   await wait('item-name', 'Solana Ecosystem Call')
-  await wait('rarity', 'Solana')
+  await characterNumber('ecosystem-call')
   await shot('ecosystem-call-mobile')
   await choose('glasses', 'round')
   await resume.tap()
@@ -360,9 +362,13 @@ try {
   console.log('Solana Ecosystem Call mobile selection and outfit restore OK')
 
   await gear.tap()
+  assert.ok(
+    await visibleChoice(page.locator('[data-item=ecosystem-call]')),
+    'Reopening reveals the current character',
+  )
   await page.getByRole('button', { name: 'Claynosaurz', exact: true }).tap()
   await wait('item-name', 'Claynosaurz')
-  await wait('rarity', 'Solana')
+  await characterNumber('claynosaurz')
   await shot('claynosaurz-mobile')
   await choose('glasses', 'round')
   await resume.tap()
