@@ -1,3 +1,4 @@
+import { detour } from './src/depot-workers.js'
 import { chapterSize, decodeFarm } from './src/chain.js'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
@@ -19,10 +20,12 @@ function start(zone, stock = {}) {
   }
   localFarm(db)
   const p = JSON.parse(value)
-  p.active = p.frontier = zone
+  p.active = zone
+  p.frontier = 9
   p.fields[0].inventory = 0
   p.fields[zone].coins = 20000
   Object.assign(p.fields[zone].stock, stock)
+  p.fields[zone].depot.stock.fill(20)
   value = JSON.stringify(p)
   let s = localFarm(db).state
   return {
@@ -34,6 +37,9 @@ function start(zone, stock = {}) {
     },
     buy(j, t) {
       this.run(8, buildSites[zone][j], t, j)
+    },
+    depot(action) {
+      s = localFarm(db).update(s.rev, 16, action)
     },
     help(action) {
       s = localFarm(db).update(s.rev, 11, action)
@@ -52,41 +58,15 @@ test('every production farm has a timed hire, distinct from animal upgrades', ()
         assert.ok(Math.hypot(p.x - q.x, p.z - q.z) > 1.24, 'overlapping pads in zone ' + i)
   }
 })
-for (const i of [5, 6, 8])
-  test('mixed coop ' + i + ' starts at two hens, upgrades nests and pauses at capacity', () => {
-    const game = start(i, { 0: 10 }),
-      j = henSlot[i]
-    const pen = (t) => mixedAt(game.state, i, t)
-    assert.equal(pen(10).hens, 2)
-    assert.equal(pen(10).nests, 3)
-    assert.equal(pen(10).basket, false)
-    game.run(1, station(i, 1), 10)
-    assert.equal(pen(15).eggs, 0)
-    assert.equal(pen(16).eggs, 3)
-    assert.equal(pen(50).eggs, 7)
-    assert.equal(pen(50).feed, 7)
-    assert.throws(() => game.run(12, station(i, 1), 50))
-    game.run(12, mixedNests[0], 50)
-    assert.equal(game.state.stock[2], 1)
-    assert.throws(() => game.run(12, mixedNests[0], 50))
-    game.buy(j, 51)
-    game.buy(j + 1, 52)
-    game.buy(j + 2, 53)
-    assert.equal(pen(53).hens, 3)
-    assert.equal(pen(53).delay, 5)
-    assert.equal(pen(53).nests, 6)
-    assert.equal(pen(100).eggs, 63)
-    game.buy(j + 2, 100)
-    assert.equal(pen(100).basket, true)
-    assert.equal(pen(105).stored, 3)
-    game.run(13, eggBin, 106)
-    assert.equal(game.state.stock[2], 4)
-    assert.equal(pen(106).feed, 0)
+for (const i of [5, 6, 8, 9])
+  test('no duplicated pens or processing at ' + i, () => {
+    const game = start(i, { 0: 8, 1: 3 })
+    for (const op of [1, 2, 12, 13, ...(i === 5 ? [] : [3])])
+      assert.throws(() => game.run(op, station(i, op) || sale, 10))
   })
-
-for (const i of [5, 6, 9])
+for (const i of [5])
   test('dairy ' + i + ' preserves pending output, upgrades cows and milking independently', () => {
-    const game = start(i, { 0: 6 }),
+    const game = start(i, { 0: 6, 1: 2 }),
       j = cowSlot[i]
     assert.deepEqual(dairy(game.state, i), { amount: 3, seconds: 7, second: false })
     game.run(3, station(i, 3), 1)
@@ -98,25 +78,6 @@ for (const i of [5, 6, 9])
     assert.throws(() => game.run(3, station(i, 3), 14))
     game.run(3, station(i, 3), 15)
     assert.equal(game.state.stock[5], 10)
-  })
-
-for (const i of [6, 8, 9])
-  test('walk wheat to flour to bread in zone ' + i, () => {
-    const g = start(i)
-    for (const k of [0, 8, 16, 4, 12]) if (g.state.stock[0] < 6) g.run(0, plots[k], 1)
-    assert.ok(g.state.stock[0] >= 6)
-    g.run(2, station(i, 2), 2)
-    assert.throws(() => g.run(2, station(i, 2), 6))
-    g.run(2, station(i, 2), 7)
-    assert.equal(g.state.stock[4], 2)
-    g.run(4, station(i, 4), 9)
-    assert.throws(() => g.run(4, station(i, 4), 13))
-    g.run(4, station(i, 4), 14)
-    assert.equal(g.state.stock[6], 1)
-    if (i !== 9) {
-      g.run(7, sale, 20)
-      assert.equal(g.state.sales, 1)
-    }
   })
 
 for (const i of [4, 5, 6, 7, 9])
@@ -136,6 +97,8 @@ for (const i of [4, 5, 6, 7, 9])
     const target = i === 6 || i === 9 ? 4 : 2
     for (let n = 0; n < 5500 && game.state.fields[i].sales < target; n++) {
       at += 100
+      if (detour(hand, i, game.state.fields, 0.1, null, (h, zone, op) => game.depot({ ...h, zone, op, at })))
+        continue
       const action = stepAssistant(hand, game.state.fields[i], i, 0.1, at)
       if (!action) continue
       game.help(action)
@@ -181,8 +144,8 @@ test('Devnet profile keeps each upgraded barn, nest and worker basket independen
   }
   const { fields } = decodeFarm(b, '1'.repeat(32))
   for (const i of [5, 6, 8, 9]) {
-    assert.equal(fields[i].feed, i)
-    assert.equal(fields[i].stored, 500 + i)
+    assert.equal(fields[i].feed, i === 9 ? i : 0)
+    assert.equal(fields[i].stored, i === 9 ? 500 + i : 0)
     if (i === 6 || i === 8) assert.deepEqual(fields[i].upgrades.slice(6, 8), [2, 1])
   }
   for (const i of [4, 5, 6, 7, 9]) {

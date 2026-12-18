@@ -6,7 +6,11 @@ import { cycleSeconds, flockSize, penPlots } from './coop.js'
 // comparison as its preview, only after the wallet confirms the upgrade.
 export function improvement(i, j, s) {
   const level = s.upgrades[j] ?? 0
-  if (helperSlot[i] === j) return [upgrades[i][j][0] + ' hired', shiftLabel + ' · Harvest, process & sell']
+  if (helperSlot[i] === j)
+    return [
+      upgrades[i][j][0] + ' hired',
+      shiftLabel + (i === 7 ? ' · Harvest, process & sell' : ' · Uses depot supplies'),
+    ]
   if (i >= 4 && henSlot[i] >= 0 && j >= henSlot[i] && j < henSlot[i] + 3) {
     const h = henSlot[i]
     return improvement(2, [0, 1, 4][j - h], {

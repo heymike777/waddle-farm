@@ -8,7 +8,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { demoKey, localFarm } from './src/local-farm.js'
 import { useTestWallet, gameLink } from './src/wallets.js'
-import { jobsFor, upgrades, upgradeOffer, crewReady, jobPoint } from './src/chapter.js'
+import { jobsFor, upgrades, upgradeOffer, jobPoint } from './src/chapter.js'
 import { orderSize } from './src/market.js'
 import { penAt, basket, feeder, nests, contact } from './src/coop.js'
 import { plotAt, sale } from './src/rules.js'
@@ -43,9 +43,9 @@ test('the demo has its own farm, normal deposits and working travel across all t
   const open = () => localFarm(db, { demo: true })
   const demo = open()
   assert.notEqual(demo.wallet, original.wallet)
-  assert.equal(demo.state.frontier, 6)
+  assert.equal(demo.state.frontier, 9)
   assert.equal(demo.state.coins, 50000)
-  assert.throws(() => demo.update(0, 7, 7))
+  assert.throws(() => demo.update(0, 7, 10))
   let state = demo.update(0, 1, [{ type: 'pad', ...pads[1], plot: 3, at: Date.now() }])
   let coins = 50000 - gardenHire[0]
   assert.equal(state.coins, coins)
@@ -99,7 +99,7 @@ test('a deposit survives reload and old saves keep only the zones they unlocked'
   db.setItem(key, JSON.stringify(p))
   const game = localFarm(db)
   assert.equal(game.state.frontier, 1)
-  const pay = { plot: 2, ...landPad, at: Date.now() }
+  const pay = { plot: 8, ...landPad, at: Date.now() }
   assert.throws(() => game.update(0, 12, pay))
   game.update(0, 7, 1)
   assert.throws(() => game.update(1, 12, { ...pay, x: 0 }))
@@ -117,110 +117,31 @@ test('a deposit survives reload and old saves keep only the zones they unlocked'
   assert.equal(localFarm(db).state.frontier, 1)
   for (let n = 2; n < 4; n++) resumed.update(n, 12, pay)
   assert.throws(() => resumed.update(4, 12, pay))
-  const opened = resumed.update(4, 7, 2)
+  const opened = resumed.update(4, 7, 8)
   assert.equal(opened.paid, 0)
   assert.equal(opened.coins, 75)
   assert.equal(opened.frontier, 2)
 })
 
-test('local Adventure plays through all ten islands, with saved hires, stock and XP', () => {
-  const db = storage()
-  const key = 'pocket-harvest.local.v1'
+test('all ten zones open in dependency order with one saved deposit ledger', () => {
+  const db = storage(),
+    key = 'pocket-harvest.local.v1'
   localFarm(db)
-  const funded = JSON.parse(db.getItem(key))
-  funded.fields[0].coins = land.reduce((a, b) => a + b) + 30000
-  db.setItem(key, JSON.stringify(funded))
-  const farm = localFarm(db)
-  let s = farm.state,
-    at = Date.now()
-  const update = (op, data) => {
-    s = farm.update(s.rev, op, data)
-  }
-  function buyLand(plot) {
-    const start = s.coins
-    assert.throws(() => update(7, plot))
-    while (s.frontier < plot) update(12, { ...landPad, plot, at: (at += 2000) })
-    assert.equal(s.coins, start - landCost(plot))
-    assert.equal(s.active, plot - 1)
-    update(7, plot)
-  }
-  for (let i = 0; i < 2; i++) {
-    for (let count = 0; count < 30 && !(s.stars[i] & 1); count++) {
-      if (!s.bag && s.coins >= 20) update(1, [{ type: 'pad', plot: 0, ...pads[0], at }])
-      const n = orderSize(s.sales)
-      const batch = []
-      for (let j = s.inventory; j < n; j++) {
-        const plot = i === 0 ? j : Math.floor(j / 2) * 4 + (j % 2) + (s.sales % 2) * 2
-        batch.push({ type: 'pick', plot, ...plotAt(plot), at: (at += 200) })
-      }
-      at += 3000
-      for (let j = 0; j < n; j++) batch.push({ type: 'give', ...sale, at: (at += 200) })
-      at += 30000
-      update(1, batch)
-      if (!s.worker && s.coins >= gardenHire[i]) {
-        const coins = s.coins
-        update(1, [{ type: 'pad', plot: 3, x: 1.45, z: -2.72, at }])
-        assert.equal(s.coins, coins - gardenHire[i])
-        assert.ok(s.worker)
-        assert.throws(() => update(2))
-      }
-    }
-    assert.ok(s.stars[i] & 1)
-    buyLand(i + 1)
-  }
-  const valley = s.fields[0]
-  for (let i = 2; i < 10; i++) {
+  const p = JSON.parse(db.getItem(key))
+  p.fields[0].coins = 70000
+  db.setItem(key, JSON.stringify(p))
+  let s = localFarm(db).state
+  for (const [index, i] of [1, 8, 2, 3, 4, 5, 6, 7, 9].entries()) {
+    const coins = s.coins
+    assert.throws(() => localFarm(db).update(s.rev, 7, i))
+    for (let n = 0; n < landCost(i); n += 1000)
+      s = localFarm(db).update(s.rev, 12, { plot: i, ...landPad, at: Date.now() })
+    assert.equal(s.frontier, index + 1)
+    assert.equal(s.coins, coins - landCost(i))
+    s = localFarm(db).update(s.rev, 7, i)
     assert.equal(s.active, i)
-    assert.ok(s.coins > 0)
-    for (let n = 0; s.mask !== 7 && n < 1500; n++) {
-      at += 10000
-      const now = Math.floor(at / 1000)
-      const buy = upgrades[i].findIndex(
-        ([, max], arg) => s.upgrades[arg] < max && s.coins >= upgradeOffer(i, arg, s)[2],
-      )
-      if (i === 3 && buy < 0) {
-        const { stored } = penAt(s, now, i)
-        const point = s.stock[3] ? sale : stored ? basket : s.stock[0] ? feeder : { x: -2.1, z: -5.3 }
-        update(10, { ...contact(s, point, now, i), ...point, at })
-        continue
-      }
-      if (i === 2 && buy < 0) {
-        const { eggs } = penAt(s, now)
-        const point = s.stock[2]
-          ? sale
-          : eggs
-            ? nests.find((p, k) => eggs & (1 << k))
-            : s.stock[0]
-              ? feeder
-              : { x: -2.1, z: -5.3 }
-        const action = { ...contact(s, point, now), ...point, at }
-        update(10, action)
-        if (action.op === 1 && s.sales === 0) {
-          assert.ok(s.stalls[0] > 0 && !s.stock[0])
-          assert.deepEqual(localFarm(db).state, s)
-          assert.throws(() => update(10, { op: 12, arg: 0, ...nests[0], at }))
-        }
-        continue
-      }
-      const job =
-        buy >= 0
-          ? { op: 8, arg: buy }
-          : i === 8 && crewReady(s, now)
-            ? { op: 9, arg: 0 }
-            : jobsFor(i, s, now, i === 9 ? s.sales % 4 : 0).next
-      if (job.disabled) continue
-      const { x, z } = jobPoint(i, s, job, now) ?? { x: 0, z: 0 }
-      update(10, { op: job.op, arg: job.arg, x, z, at })
-    }
-    assert.equal(s.mask, 7, 'island ' + i)
-    if (i < 9) buyLand(i + 1)
+    assert.deepEqual(localFarm(db).state, s)
   }
-  const xp = s.xp
-  const inventory = valley.inventory + s.stock[1]
-  update(7, 0)
-  assert.equal(s.xp, xp)
-  assert.deepEqual(s.fields[0], { ...valley, inventory, coins: s.coins })
-  assert.deepEqual(localFarm(db).state, s)
 })
 
 test('one estate preserves mixed cargo and pays only the matching line, with local helpers', () => {
@@ -343,12 +264,13 @@ test('a saved carrot cannot be picked again before its own deadline', () => {
 })
 
 test('pen staff use their own baskets across reloads and pay the active zone for real orders', () => {
-  for (const zone of [2, 3]) {
+  for (const zone of [3]) {
     const db = storage()
     const key = 'pocket-harvest.local.v1'
     localFarm(db)
     const p = JSON.parse(db.getItem(key))
-    p.frontier = p.active = zone
+    p.frontier = 9
+    p.active = zone
     p.fields[zone].coins = zone === 2 ? 750 : 650
     p.fields[zone].stock[0] = 14
     p.fields[zone].stock[zone] = 3
@@ -394,12 +316,13 @@ test('pen staff use their own baskets across reloads and pay the active zone for
 })
 
 test('both beavers work for one ten-minute shift without crossing fences or using the player bag', () => {
-  for (const zone of [2, 3]) {
+  for (const zone of [3]) {
     const db = storage()
     const game = localFarm(db)
     const key = 'pocket-harvest.local.v1'
     const p = JSON.parse(db.getItem(key))
-    p.frontier = p.active = zone
+    p.frontier = 9
+    p.active = zone
     p.fields[zone].coins = zone === 2 ? 750 : 650
     p.fields[zone].stock[0] = 42
     p.fields[zone].stock[zone] = 13

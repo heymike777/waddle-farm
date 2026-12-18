@@ -2,7 +2,7 @@ import { plotAt } from './src/rules.js'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { chapterSize, decodeFarm, readStage } from './src/chain.js'
-import { jobsFor, orderFor, stageProgress, crewReady, jobPoint, deliveredCarrots } from './src/chapter.js'
+import { jobsFor, orderFor, stageProgress, jobPoint, deliveredCarrots } from './src/chapter.js'
 import { penAt, penVisit, basket, feeder, nests, eggsDue, contact } from './src/coop.js'
 import { market, throwDuration, customerSpot } from './src/market.js'
 
@@ -34,7 +34,8 @@ test('profile upgrades keep the first two farms and decode little-endian product
   assert.equal(s.xp, 1234)
   assert.equal(s.stock[6], 10)
   assert.equal(s.ready[4], 123456)
-  assert.equal(s.jobs[3], 179)
+  assert.equal(s.jobs[3], 0)
+  assert.equal(s.stock[11], 3)
   assert.equal(s.stalls[3], 307)
   assert.equal(s.position.x, -2.1)
   assert.equal(s.position.at, 423456789123)
@@ -55,7 +56,8 @@ test('every rotating order has a reachable first task and a valid destination', 
       const s = { ...empty(), sales, stalls: [sales, sales, sales, sales] }
       for (let k = 0; k < (i === 9 ? 4 : 1); k++) {
         const { list, next } = jobsFor(i, s, 10, k)
-        assert.ok(!next.disabled && !next.inputs.length)
+        if (i === 7 || i === 8) assert.ok(!next.disabled && !next.inputs.length)
+        else assert.ok(!next || next.disabled)
         for (const job of list) assert.ok(jobPoint(i, s, job, 10))
         assert.equal(list.at(-1).arg, k)
         assert.equal(list.at(-1).disabled, true)
@@ -66,17 +68,9 @@ test('every rotating order has a reachable first task and a valid destination', 
 
 test('partial dairy orders only request the remaining products', () => {
   const s = empty()
-  s.stock[5] = 2
-  const shipment = jobsFor(5, s, 1).list.at(-1)
-  assert.equal(shipment.verb, 'Deliver part')
-  assert.equal(shipment.disabled, false)
-  s.delivered = [2, 1, 0]
-  assert.deepEqual(orderFor(5, s), [
-    [2, 1],
-    [1, 3],
-  ])
-  s.stock[2] = 1
-  s.stock[1] = 3
+  s.stock[5] = 1
+  s.delivered[0] = 1
+  assert.deepEqual(orderFor(5, s), [[5, 1]])
   assert.equal(jobsFor(5, s, 1).next.verb, 'Deliver order')
 })
 
@@ -94,17 +88,17 @@ test('bakery finishes queued goods before switching recipes and previews the cor
   assert.equal(jobsFor(6, s, 20).next.arg, 3)
 })
 
-test('festival queues have independent specials, no partial sales and one shared oven or hive slot', () => {
+test('festival queues have independent specials, no partial sales and no local processing', () => {
   const s = empty()
   s.stalls[2] = 9
   s.stock[6] = 2
   assert.deepEqual(orderFor(9, s, 2), [[6, 4]])
   assert.deepEqual(orderFor(9, s, 1), [[5, 2]])
   assert.ok(jobsFor(9, s, 12, 2).list.at(-1).disabled)
-  s.jobs[3] = 0xb3
-  assert.equal(jobsFor(9, s, 12, 2).next.op, 5)
-  s.jobs[3] = 0x61
-  assert.equal(jobsFor(9, s, 12, 3).next.op, 4)
+  assert.deepEqual(
+    jobsFor(9, s, 12, 2).list.map((j) => j.op),
+    [7],
+  )
   const line = market(6)
   line.advance(1)
   line.advance(1.2)
@@ -142,44 +136,10 @@ test('ordinary and starred vegetable sales land in the original basket before th
   }
 })
 
-test('Milk Creek keeps partial carrots and throws only the remainder when the mixed order closes', () => {
+test('Milk Creek only accepts milk from the player or worker', () => {
   const s = empty()
-  const partial = { ...s, delivered: [0, 0, 2] }
-  const line = market(6)
-  const buyer = line.front()
-  const batch = line.confirmedBatch(0, deliveredCarrots(5, s, partial), false)
-  assert.equal(batch.length, 2)
-  for (const f of batch) f.customer.received++
-  assert.equal(line.front(), buyer)
-  assert.equal(line.pose(buyer, 10).received, 2)
-  const done = { ...s, sales: 1 }
-  assert.equal(deliveredCarrots(5, partial, done), 1)
-  assert.equal(deliveredCarrots(5, { ...s, delivered: [0, 0, 3] }, done), 0)
-})
-
-test('crew respects the manual oven, shift cooldown, stock and enabled roles', () => {
-  const s = empty()
-  assert.equal(crewReady(s, 10), false)
-  s.flags = 1
-  s.ready[4] = 11
-  assert.equal(crewReady(s, 10), false)
-  assert.equal(crewReady(s, 11), true)
-  s.ready[0] = 36
-  assert.equal(crewReady(s, 35), false)
-  assert.equal(crewReady(s, 36), true)
-  s.ready[0] = 0
-  s.jobs[3] = 0x61
-  assert.equal(crewReady(s, 11), false)
-  s.jobs[3] = 0
-  s.stock[4] = 2
-  assert.equal(crewReady(s, 11), false)
-  assert.equal(jobsFor(8, s, 11).next.verb, 'Bake bread')
-  s.stock[4] = 0
-  s.stock[0] = 247
-  assert.equal(crewReady(s, 11), false)
-  s.flags = 16
-  s.stock[6] = 1
-  assert.equal(crewReady(s, 11), true)
+  assert.deepEqual(orderFor(5, s), [[5, 2]])
+  assert.equal(deliveredCarrots(5, s, { ...s, sales: 1 }), 0)
 })
 
 test('bonus stars alone never unlock another farm and moving hives retains the blossom star', () => {
@@ -193,11 +153,12 @@ test('bonus stars alone never unlock another farm and moving hives retains the b
   }
 })
 
-test('walk through wheat, deposit it at the trough, pick up a single egg at its own nest', () => {
+test('bring imported wheat, deposit it at the trough, pick up a single egg at its own nest', () => {
   const s = empty()
   const field = { x: -2.1, z: -5.3 }
   const visit = (op, point, t, arg = 0) => penVisit(s, { ...point, at: t * 1000, op, arg })
-  visit(0, field, 10)
+  assert.throws(() => visit(0, field, 10))
+  s.stock[0] = 3
   const wheat = s.stock[0]
   assert.ok(wheat >= 2)
   assert.equal(contact(s, field, 11), undefined)
@@ -214,7 +175,7 @@ test('walk through wheat, deposit it at the trough, pick up a single egg at its 
   assert.throws(() => visit(12, nests[0], 19))
   assert.equal(s.stalls[0], wheat - 2)
   assert.equal(contact(s, field, 34), undefined)
-  assert.equal(contact(s, field, 35).op, 0)
+  assert.equal(contact(s, field, 35), undefined)
 })
 test('a full trough keeps producing into the basket while away, including a partial final cycle', () => {
   const s = empty()

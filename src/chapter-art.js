@@ -1,5 +1,6 @@
+import { openPad } from './chapter.js'
 import { oven, loaf } from './oven.js'
-import { dairy, mixedAt, mixedNests, eggBin } from './mixed-pen.js'
+import { dairy } from './mixed-pen.js'
 import { helperSlot, henSlot, cowSlot, isHire, onShift } from './economy.js'
 import { millAt } from './mill.js'
 import { shopper } from './shoppers.js'
@@ -298,7 +299,7 @@ function constructionPad(parent, i, j, point) {
 export function landscape(root, i, plots) {
   for (const { a, b, sections } of penFences(i)) fence(root, a.x, a.z, b.x, b.z, sections)
   const scene = i === 2 || i === 3 ? penScene(root, plots, grain, critter, i) : workshops(root, i, plots)
-  const pads = buildSites[i].map((p, j) => constructionPad(root, i, j, p))
+  const pads = buildSites[i].flatMap((p, j) => (openPad(i, j) ? [constructionPad(root, i, j, p)] : []))
   const update = scene.update
   scene.update = (s, t, now, dt, player) => {
     update(s, t, now, dt, player)
@@ -309,7 +310,6 @@ export function landscape(root, i, plots) {
 function workshops(root, i, plots) {
   const g = group(root)
   const tick = []
-  const crew = []
   const here = (o, x, z, size = 1) => {
     o.position.set(x, 0, z)
     o.scale.setScalar(size)
@@ -347,37 +347,12 @@ function workshops(root, i, plots) {
   tick.push((s, t, now) =>
     plants.forEach(({ o, j }) => {
       const left = plotEnd(s, j) - now
-      const double = (i === 4 || i === 6) && s.upgrades[1]
+      const double = i === 8 && s.doubleWheat
       o.scale.setScalar(left > 0 ? Math.max(0.035, 0.48 - left * 0.022) : double ? 1.35 : 1)
       o.rotation.z = 0.12 * Math.sin(t * 2.3 + j)
     }),
   )
-  if (henSlot[i] >= 0) {
-    const food = feedTrough(g, grain, false, station(i, 1))
-    const beds = nestBeds(g, mixedNests)
-    const basket = group(g, eggBin.x, 0, eggBin.z)
-    basket.scale.setScalar(0.58)
-    const fill = produceBasket(basket, false, { x: 0, z: 0 })
-    const hens = Array.from({ length: 5 }, () => critter(g, 2))
-    tick.push((s, t, now) => {
-      const pen = mixedAt(s, i, now)
-      fill(pen.stored, t, pen.basket || pen.stored)
-      food.forEach((o, k) => o.scale.setScalar(k < pen.feed ? 0.85 : 0.001))
-      beds.forEach((o, k) => {
-        o.parent.scale.setScalar(k < pen.nests ? 0.76 : 0.001)
-        o.scale.setScalar(pen.eggs & (1 << k) ? 1.35 : 0.001)
-      })
-      hens.forEach((a, j) => {
-        const walkTime = t * henPace
-        const phase = walkTime * 0.96 + j * 2.39
-        a.base.scale.setScalar(j < pen.hens ? 0.62 : 0.001)
-        a.base.position.set(-2.01 + Math.sin(phase) * 1.13, 0, -1.02 + Math.cos(phase * 1.3) * 0.45)
-        a.base.rotation.y = pen.feed ? -2.16 : 0.48 + 0.65 * Math.cos(phase)
-        a.pose(walkTime + 0.53 * j, !!pen.feed)
-      })
-    })
-  }
-  if ([5, 6, 9].includes(i)) {
+  if (i === 5) {
     function pasture({ x, z, size }, angle, rate, offset) {
       const patch = grazingPatch(g, x, z, angle)
       patch.scale.setScalar(size)
@@ -394,35 +369,25 @@ function workshops(root, i, plots) {
       show(can, (s) => s.upgrades[cowSlot[i]] >= n)
     }
   }
-  if ([4, 6, 8, 9].includes(i)) {
-    const mills = i === 4 ? group(g, windmills[0].x, 0, windmills[0].z) : group(g, 1.23, 0, -6.32)
+  if (i === 4) {
+    const mills = group(g, windmills[0].x, 0, windmills[0].z)
     mills.scale.setScalar(0.565)
     const rotor = windmill(mills, 0, 0)
-    if (i === 4) {
-      const second = here(group(g), windmills[1].x, windmills[1].z, 0.43)
-      const blades = windmill(second, 0, 0)
-      show(second, (s) => s.upgrades[0])
-      const mainDeck = millDeck(g, station(i, 2))
-      const extension = group(g)
-      const secondDeck = millDeck(extension, buildSites[i][0])
-      show(extension, (s) => s.upgrades[0])
-      tick.push((s, t, now, dt) => {
-        const { ready, batch } = millAt(s, now)
-        const split = s.upgrades[0] ? Math.ceil(ready / 2) : 0
-        mainDeck(ready - split, batch > 0, t)
-        secondDeck(split, batch > 1, t)
-        rotor.rotation.z -= dt * (batch ? 2.45 : 0.33)
-        blades.rotation.z -= dt * (batch > 1 ? 2.85 : 0.33)
-      })
-    } else {
-      const deck = millDeck(g, station(i, 2))
-      tick.push((s, t, now, dt) => {
-        const batch = s.jobs[1] & 15
-        const working = batch && s.ready[2] > now
-        deck(working ? 0 : batch, !!working, t)
-        rotor.rotation.z -= dt * (working ? 2.45 : 0.33)
-      })
-    }
+    const second = here(group(g), windmills[1].x, windmills[1].z, 0.43)
+    const blades = windmill(second, 0, 0)
+    show(second, (s) => s.upgrades[0])
+    const mainDeck = millDeck(g, station(i, 2))
+    const extension = group(g)
+    const secondDeck = millDeck(extension, buildSites[i][0])
+    show(extension, (s) => s.upgrades[0])
+    tick.push((s, t, now, dt) => {
+      const { ready, batch } = millAt(s, now)
+      const split = s.upgrades[0] ? Math.ceil(ready / 2) : 0
+      mainDeck(ready - split, batch > 0, t)
+      secondDeck(split, batch > 1, t)
+      rotor.rotation.z -= dt * (batch ? 2.45 : 0.33)
+      blades.rotation.z -= dt * (batch > 1 ? 2.85 : 0.33)
+    })
   }
   if (i === 7) {
     for (let j = 0; j < 6; j++) {
@@ -446,43 +411,13 @@ function workshops(root, i, plots) {
       )
     }
   }
-  if ([6, 8, 9].includes(i)) tick.push(oven(g, station(i, 4), i === 9))
-  if (i === 8) {
-    for (let j = 0; j < 5; j++) {
-      const worker = beaver(g, j)
-      worker.base.scale.setScalar(0.53)
-      const x = -1.84 + j * 0.62
-      const ends = [
-        { x, z: -4.5 },
-        { x, z: 2.5 },
-      ]
-      const rest = { x, z: -0.05 }
-      const h = {
-        x,
-        z: -1 + Math.sin(j) * 3.5,
-        angle: 0,
-        walk: 0,
-        phase: 0,
-        radius: 0.82,
-        side: Number(Math.cos(j) > 0),
-      }
-      tick.push((s, t, now, dt, player) => {
-        if (!onShift(s, j, now)) {
-          crew[j] = null
-          worker.base.position.y = -60
-          return
-        }
-        crew[j] = h
-        const busy = s.flags & (1 << j)
-        h.walk = 0
-        if (walkWorker(h, dt, 3.8, busy ? ends[h.side] : rest, player, penFences(i)) && busy)
-          h.side = 1 - h.side
-        worker.animate(t, { ...h, received: busy ? 2 : 0 })
-      })
-    }
+  if (i === 6) {
+    tick.push(oven(g, station(i, 4), false))
+    const bakery = here(shop(g, 0xff6588), -2, -5.7, 1.8)
+    for (const x of [-0.65, 0, 0.65]) loaf(bakery).position.set(x, 1.24, 0.3)
+    loaf(bakery).position.set(0, 2.1, 0.65)
   }
   if (i === 9) {
-    here(hive(g), -3.65, 1.85)
     for (const [j, [x, z]] of festivalStalls.entries()) {
       const stall = here(shop(g, [0x45b2fd, gold, 0xda50c8][j]), x, z, 0.72)
       goods(stall, [5, 6, 11][j]).position.set(0, 1.22, 0)
@@ -521,7 +456,7 @@ function workshops(root, i, plots) {
   // Visible stock on the counter and finished batches at their source.
   const table = group(g, counter.x, 0, counter.z)
   table.rotation.y = counter.angle
-  for (const id of [[], [], [], [], [4], [5, 1, 2], [6, 7, 8, 9], [10, 11], [6, 2], [1]][i]) {
+  for (const id of [[], [], [], [], [4], [5], [6, 7, 8, 9], [10, 11], [0], [1]][i]) {
     const display = group(table)
     for (const sign of sides) {
       const o = goods(display, id)
@@ -576,7 +511,6 @@ function workshops(root, i, plots) {
   })
   return {
     g,
-    crew,
     helperLanding: helper?.landing,
     drawStaff([hand], s, t) {
       if (!helper) return
@@ -599,14 +533,7 @@ function workshops(root, i, plots) {
           // Sold carrots use the garden's backpack-to-basket throws.
           if (job.op === 7 && id === 1) continue
           const delta = s.stock[id] - old.stock[id]
-          const p =
-            job.op === 12
-              ? mixedNests[job.arg]
-              : job.op === 13
-                ? eggBin
-                : job.op === 7
-                  ? job
-                  : station(i, job.op)
+          const p = job.op === 7 ? job : station(i, job.op)
           for (let k = 0; k < Math.min(4, Math.abs(delta)); k++)
             Object.assign(moving[cursor++ % moving.length], {
               which,

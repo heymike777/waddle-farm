@@ -15,7 +15,12 @@ export function stepAssistant(h, s, i, dt, at, player) {
   if (h.wait || h.busy || !hand) return
   const t = Math.floor(at / 1000)
   const worker = { ...s, bag: 0, stock: hand.stock }
-  const job = jobsFor(i, worker, t, i === 9 ? s.sales % 4 : 0).next
+  const plan = jobsFor(i, worker, t, i === 9 ? s.sales % 4 : 0)
+  // Dispatch a bread batch even while the local customer wants pastry.
+  let job = h.bakeForDepot ? plan.list.find((j) => j.op === 4) : plan.next
+  if (i === 9 && !job) {
+    for (let k = 0; k < 4 && !job; k++) job = jobsFor(i, worker, t, k).next
+  }
   if (!job || job.disabled) return
   const { op } = job
   const q = jobPoint(i, worker, job, t)

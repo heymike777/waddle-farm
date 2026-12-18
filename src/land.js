@@ -1,5 +1,5 @@
 import { group, box, ring, shade, cyl } from './toys.js'
-import { landPad, landCost } from './estate.js'
+import { neighbour, landPad, landCost } from './estate.js'
 import { farms } from './chapter.js'
 import { island } from './island.js'
 
@@ -32,7 +32,7 @@ export function landMarker(roster, walk) {
   return (state, visible, x, y, charging) => {
     button.hidden = !visible
     if (!visible) return
-    const next = state.active + 1
+    const next = neighbour(state.active)
     if (preview !== next) {
       preview = next
       shown = undefined

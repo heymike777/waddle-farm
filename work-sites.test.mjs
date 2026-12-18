@@ -1,3 +1,4 @@
+import { openPad } from './src/chapter.js'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readStage, stageSize } from './src/chain.js'
@@ -32,8 +33,10 @@ test('every improvement has its own reachable, priced pad and rejects remote pay
   for (let i = 2; i <= 9; i++) {
     assert.equal(buildSites[i].length, upgrades[i].length)
     for (const [arg, p] of buildSites[i].entries()) {
+      if (!openPad(i, arg)) continue
       const profile = JSON.parse(initial)
-      profile.active = profile.frontier = i
+      profile.active = i
+      profile.frontier = 9
       const [, limit, cost] = upgrades[i][arg]
       profile.fields[i].coins = cost
       value = JSON.stringify(profile)
@@ -57,8 +60,8 @@ test('every improvement has its own reachable, priced pad and rejects remote pay
   }
 })
 
-test('walking through mixed rows picks just the nearby ripe plants, each with its own deadline', () => {
-  for (const zone of [4, 5, 6, 7, 8, 9]) {
+test('walking through orchard and wheat rows picks just the nearby ripe plants, each with its own deadline', () => {
+  for (const zone of [7, 8]) {
     const s = readStage(new Uint8Array(stageSize), 0, zone)
     const cut = (j, t) => {
       const p = { ...plots[j], at: t * 1000 }
@@ -120,11 +123,7 @@ test('machines have distinct contacts, the oven follows the order and shared bat
     }
   }
   const s = readStage(new Uint8Array(stageSize), 0, 9)
-  s.jobs[3] = 0xb3
-  const honey = worldJobs(9, s, 100).find((j) => j.slot === 4)
-  assert.equal(honey.op, 5)
-  assert.ok(atJob(9, s, honey, station(9, 5)))
-  assert.ok(!atJob(9, s, honey, station(9, 4)))
+  assert.ok(worldJobs(9, s, 100).every((j) => j.op === 7))
 })
 
 test('each priced level has an effect to preview and confirm', () => {
@@ -148,7 +147,7 @@ test('expansion rows unlock in pairs and the keeper can cut them when the old fi
   assert.equal(contact(s, first[0], 10, 3), undefined)
   s.upgrades[1] = 1
   assert.equal(penPlots(s, 3).length, 22)
-  assert.equal(penPlots(s, 2).length, 20)
+  assert.equal(penPlots(s, 2).length, 0)
   assert.equal(contact(s, second[0], 11, 3), undefined)
   cut(first[0], 12)
   s.upgrades[1] = 2
@@ -229,10 +228,12 @@ function visitZone(i, coins, grain = 0) {
   }
   localFarm(store)
   const profile = JSON.parse(value)
-  profile.active = profile.frontier = i
+  profile.active = i
+  profile.frontier = 9
   const field = profile.fields[i]
   field.coins = coins
   field.stock[0] = grain
+  if (i === 5) field.stock[1] = 2
   value = JSON.stringify(profile)
   return (t, op, point, arg = 0) => {
     const farm = localFarm(store)
@@ -297,7 +298,7 @@ test('old overflow stays collectible and clearing a full starter pen restarts it
   }
 })
 
-test('purchased cow affects the next batch, and both wheat upgrades double actual harvests', () => {
+test('purchased cow affects the next batch, with grain and carrots', () => {
   const milk = visitZone(5, 950, 4)
   const cow = station(5, 3)
   milk(10, 3, cow)
@@ -305,10 +306,4 @@ test('purchased cow affects the next batch, and both wheat upgrades double actua
   assert.equal(milk(17, 3, cow).stock[5], 3)
   milk(18, 3, cow)
   assert.equal(milk(25, 3, cow).stock[5], 9)
-  for (const zone of [4, 6]) {
-    const wheat = visitZone(zone, zone === 4 ? 720 : 1100)
-    assert.equal(wheat(10, 8, buildSites[zone][1], 1).coins, 0)
-    assert.equal(wheat(20, 0, plots[0]).stock[0], 6)
-    assert.throws(() => wheat(21, 0, plots[0]), /No ripe crop/)
-  }
 })

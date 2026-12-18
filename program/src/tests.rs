@@ -307,16 +307,19 @@ fn land_deposits_persist_and_only_open_the_next_zone() {
     state = Farm::decode(&info.try_borrow_data().unwrap()).unwrap();
     assert_eq!(state.fields[0].land.paid, 234);
     assert!(state.travel(1).is_err());
-    state.fields[0].coins = LAND.iter().map(|&v| u32::from(v)).sum();
-    for target in 1..=9 {
-        while state.fields[0].land.frontier < target {
+    state.fields[0].coins = economy::ROUTE
+        .iter()
+        .map(|&v| u32::from(supply::price(v)))
+        .sum();
+    for target in economy::ROUTE.into_iter().skip(1) {
+        while state.fields[0].land.frontier < supply::rank(target) {
             state.expand(&info, deposit(target), 3000).unwrap();
         }
         assert!(state.expand(&info, deposit(target), 3000).is_err());
         state.travel(target).unwrap();
         state.save(&info).unwrap();
         state = Farm::decode(&info.try_borrow_data().unwrap()).unwrap();
-        assert_eq!(state.fields[0].land.frontier, target);
+        assert_eq!(state.fields[0].land.frontier, supply::rank(target));
     }
     assert!(state.expand(&info, deposit(10), 3000).is_err());
     state.travel(0).unwrap();

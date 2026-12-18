@@ -1,8 +1,9 @@
+import { readSupply, migrateSupply } from './supply.js'
 import { encodeOutfit, decodeWardrobe } from './outfits.js'
 import { readTruck } from './truck.js'
-import { migrateDeposit, helperSlot, costs } from './economy.js'
+import { migrateDeposit, helperSlot, costs, land } from './economy.js'
 import { readPlots } from './work-sites.js'
-import { joinEstate, legacyFrontier, landCost } from './estate.js'
+import { rank, route, joinEstate, legacyFrontier, landCost } from './estate.js'
 import {
   address,
   getProgramDerivedAddress,
@@ -197,12 +198,18 @@ export function decodeFarm(data, wallet) {
       ),
     }
   }
+  const linked = version === 3 && data[273] === 70 && data[274] === 68 && data[275] === 49 && data[174] === 3
+  const depots = Array.from({ length: 10 }, () => ({}))
+  if (linked) {
+    data = Uint8Array.from(data)
+    readSupply(depots, data)
+  }
   const fields = version >= 2 ? [field(0), field(1)] : [field(0)]
   if (version === 3) for (let i = 0; i < 8; i++) fields.push(readStage(data, 486 + i * stageSize, i + 2))
   const stars = version >= 2 ? [data[476], data[477], ...fields.slice(2).map((f) => f.mask)] : undefined
   const compact = fields[0].bag !== undefined
   const truck = version === 3 && compact && fields[1].bag !== undefined ? readTruck(view) : undefined
-  const ledger = compact && [1, 2].includes(data[174])
+  const ledger = compact && [1, 2, 3].includes(data[174])
   if (compact) {
     fields[0].until = [view.getUint32(185, true)]
     if (version >= 2) fields[1].until = [view.getUint32(384, true)]
@@ -251,9 +258,11 @@ export function decodeFarm(data, wallet) {
   let frontier = ledger ? data[175] : legacyFrontier(active, stars)
   let paid = ledger ? view.getUint16(176, true) : 0
   if (
-    frontier < active ||
+    frontier < (linked ? rank(active) : active) ||
     frontier >= fields.length ||
-    (paid && (frontier + 1 >= fields.length || paid >= (data[174] === 1 ? 4000 : landCost(frontier + 1))))
+    (paid &&
+      (frontier + 1 >= fields.length ||
+        paid >= (data[174] === 1 ? 4000 : linked ? landCost(route[frontier + 1]) : land[frontier + 1])))
   )
     throw Error('Invalid land ledger')
   if (ledger && data[174] === 1) {
@@ -262,6 +271,17 @@ export function decodeFarm(data, wallet) {
     frontier = p.frontier
     paid = p.paid
   }
+  if (linked)
+    fields.forEach((f, i) => {
+      f.depot = depots[i].depot
+    })
+  else if (version === 3) {
+    const p = { fields, frontier, active, paid }
+    migrateSupply(p)
+    frontier = p.frontier
+    paid = p.paid
+  }
+  if (version === 3) fields[8].doubleWheat = !!(fields[4].upgrades[1] || fields[6].upgrades[1])
   joinEstate(fields, active)
   return {
     version,
@@ -355,19 +375,21 @@ export async function farmFor(wallet, endpoint = base) {
     if (op === 7 && (!Number.isInteger(actions) || actions < 0 || actions > 9))
       throw Error('Invalid destination')
     const payload =
-      op === 15
-        ? [...encodeActions([{ ...actions, plot: 0 }]), actions.day & 255, actions.day >> 8]
-        : op === 14
-          ? encodeOutfit(actions)
-          : op === 7
-            ? [actions]
-            : op === 10 || op === 11
-              ? [
-                  ...(op === 11 ? [actions.zone] : []),
-                  ...encodeActions([{ ...actions, plot: actions.op }]),
-                  actions.arg,
-                ]
-              : encodeActions(op === 12 ? [actions] : actions)
+      op === 16
+        ? [actions.zone, ...encodeActions([{ ...actions, plot: actions.op }]), actions.id ?? 0]
+        : op === 15
+          ? [...encodeActions([{ ...actions, plot: 0 }]), actions.day & 255, actions.day >> 8]
+          : op === 14
+            ? encodeOutfit(actions)
+            : op === 7
+              ? [actions]
+              : op === 10 || op === 11
+                ? [
+                    ...(op === 11 ? [actions.zone] : []),
+                    ...encodeActions([{ ...actions, plot: actions.op }]),
+                    actions.arg,
+                  ]
+                : encodeActions(op === 12 ? [actions] : actions)
     await send(rollup, session, [ix(session.wallet, accounts, [op, ...seq, ...payload])])
     return waitFor(op === 3 ? endpoint : rollup, (s) => s.rev === rev + 1)
   }

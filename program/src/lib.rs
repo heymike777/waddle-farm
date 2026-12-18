@@ -74,6 +74,7 @@ struct Farm {
 }
 
 mod chapter;
+mod supply;
 mod truck;
 use chapter::Stage;
 const LEGACY_SIZE: usize = 276;
@@ -210,6 +211,18 @@ impl Farm {
                 land.frontier += 1;
             }
         }
+        if land.tag == 3 {
+            check(
+                state.version == 3
+                    && land.frontier < 10
+                    && supply::rank(state.active) <= land.frontier
+                    && (land.paid == 0
+                        || (land.frontier < 9
+                            && land.paid
+                                < supply::price(economy::ROUTE[land.frontier as usize + 1]))),
+            )?;
+            return Ok(state);
+        }
         check(state.active <= land.frontier && land.frontier < limit)?;
         if land.tag == 1 {
             check(land.paid < 4000)?;
@@ -342,7 +355,7 @@ impl Farm {
         check(
             target < self.zone_count()
                 && target != self.active
-                && target <= self.fields[0].land.frontier,
+                && supply::rank(target) <= self.fields[0].land.frontier,
         )?;
         self.active = target;
         Ok(())
@@ -353,13 +366,13 @@ impl Farm {
         let land = &self.fields[0].land;
         check(
             self.version == 3
-                && self.active == land.frontier
-                && kind == self.active + 1
+                && supply::rank(self.active) == land.frontier
+                && supply::rank(kind) == land.frontier + 1
                 && kind < 10,
         )?;
         check((-5440..=-4000).contains(&position.0) && (-290..=970).contains(&position.1))?;
         check(at >= now - 20000 && at <= now + 2000)?;
-        let cost = LAND[usize::from(kind)];
+        let cost = supply::price(kind);
         let remaining = cost - land.paid;
         let pay = |coins: &mut u32, origin: (i16, i16), last: i64| -> Result<u16, ProgramError> {
             check(at >= last && near(position, origin, (at - last).min(20000) * 625 / 100 + 30))?;
@@ -392,7 +405,7 @@ impl Farm {
         let land = &mut self.fields[0].land;
         land.paid += amount;
         if land.paid == cost {
-            land.frontier = kind;
+            land.frontier += 1;
             land.paid = 0;
         }
         Ok(())
@@ -402,7 +415,11 @@ impl Farm {
         if self.version == 3 {
             self.share_goods(&mut info.try_borrow_mut_data()?);
         }
-        self.fields[0].land.tag = 2;
+        if self.version != 3 {
+            self.fields[0].land.tag = 2;
+        } else if self.fields[0].land.tag == 0 {
+            self.fields[0].land.tag = 3;
+        }
         self.pool(info)?;
         self.rev = self.rev.checked_add(1).ok_or(INVALID)?;
         self.progress();
@@ -716,6 +733,7 @@ fn process(program: &Pubkey, accounts: &[AccountInfo], data: &[u8]) -> ProgramRe
         state.fields[0].checkpoint.open(op == 6, state.rev);
         state.session.copy_from_slice(args);
         state.expires = now + 4 * 3600 * 1000;
+        state.link(&mut farm.try_borrow_mut_data()?)?;
         state.save(farm)?;
         if op == 6 {
             return Ok(());
@@ -793,6 +811,7 @@ fn process(program: &Pubkey, accounts: &[AccountInfo], data: &[u8]) -> ProgramRe
     }
     if state.version == 3 {
         let mut data = farm.try_borrow_mut_data()?;
+        state.link(&mut data)?;
         state.share_goods(&mut data);
         for (zone, slot, index) in chapter::ROLES {
             let end = &mut state.fields[0].shifts[index];
@@ -801,7 +820,7 @@ fn process(program: &Pubkey, accounts: &[AccountInfo], data: &[u8]) -> ProgramRe
             }
         }
     }
-    if matches!(op, 1 | 10 | 12) {
+    if matches!(op, 1 | 10 | 12 | 16) {
         state.pool(farm)?;
     }
     match op {
@@ -818,30 +837,8 @@ fn process(program: &Pubkey, accounts: &[AccountInfo], data: &[u8]) -> ProgramRe
                 state.fields[zone as usize].play(action, now, zone == 1)?;
             }
         }
-        7 if payload.len() == 1 => {
-            if state.version == 3 {
-                let mut bytes = farm.try_borrow_mut_data()?;
-                let mut stage = Stage::try_from_slice(&bytes[chapter::range(8)])?;
-                stage.bag = state.fields[0].bag;
-                for (id, zones) in economy::SHARED.iter().enumerate() {
-                    if zones.contains(&8) {
-                        for &z in *zones {
-                            if z != 8 {
-                                stage.outside[id] = stage.outside[id]
-                                    .saturating_add(bytes[chapter::range(z).start + 20 + id]);
-                            }
-                        }
-                    }
-                }
-                let record = &mut bytes[chapter::range(8)];
-                stage.load_facilities(8, &state.fields);
-                stage.expire_crew(&state.fields[0].shifts, seconds);
-                stage.away(seconds)?;
-                stage.save_facilities(8, &mut state.fields);
-                stage.serialize(&mut &mut record[..])?;
-            }
-            state.travel(payload[0])?
-        }
+        7 if payload.len() == 1 => state.travel(payload[0])?,
+        16 if state.version == 3 => state.supply(&mut farm.try_borrow_mut_data()?, payload, now)?,
         12 => state.expand(farm, Action::try_from_slice(payload)?, now)?,
         15 if state.version == 3 && state.active == 0 => {
             state.unload(&mut farm.try_borrow_mut_data()?, payload, now)?;
@@ -851,7 +848,7 @@ fn process(program: &Pubkey, accounts: &[AccountInfo], data: &[u8]) -> ProgramRe
             let (zone, action) = if op == 11 {
                 check(
                     payload.len() == 15
-                        && payload[0] <= state.fields[0].land.frontier
+                        && supply::rank(payload[0]) <= state.fields[0].land.frontier
                         && ((matches!(payload[0], 2 | 3) && matches!(payload[1], 14..=17))
                             || (matches!(payload[0], 4 | 5 | 6 | 7 | 9) && payload[1] >= 20)),
                 )?;
@@ -865,6 +862,10 @@ fn process(program: &Pubkey, accounts: &[AccountInfo], data: &[u8]) -> ProgramRe
             let mut stage = Stage::try_from_slice(&bytes[range.clone()])?;
             stage.bag = state.fields[0].bag;
             stage.load_facilities(zone, &state.fields);
+            check(action.len() == 14 && supply::allowed(zone, action[0], action[13]))?;
+            stage.double_wheat = zone == 8
+                && (bytes[chapter::range(4).start + 33] != 0
+                    || bytes[chapter::range(6).start + 33] != 0);
             stage.timed_visit(zone, action, now, &mut state.fields[0].shifts)?;
             stage.save_facilities(zone, &mut state.fields);
             stage.serialize(&mut &mut bytes[range])?;

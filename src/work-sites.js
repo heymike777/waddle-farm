@@ -46,7 +46,7 @@ export const nearSite = (p, q, r) =>
 export const plots = Array.from({ length: 20 }, (_, j) => plotAt(j))
 export function cropAt(i, j) {
   if (i === 7) return j % 2 === 0 && Math.floor(j / 4) % 2 === 0 ? 10 : -1
-  return (i === 5 || i === 9) && j % 4 >= 2 ? 1 : 0
+  return i === 8 ? 0 : -1
 }
 
 export function plotEnd(s, j) {
@@ -79,7 +79,7 @@ export function applyCut(i, s, p) {
     const id = cropAt(i, j)
     if (s.stock[id] >= capacity(s)) continue
     const blossom = id === 10 && s.site & 37 & (1 << (Math.floor(j / 4) + (j % 4) / 2))
-    const doubleWheat = (i === 4 || i === 6) && s.upgrades[1]
+    const doubleWheat = i === 8 && s.doubleWheat
     s.stock[id] = Math.min(capacity(s), s.stock[id] + (blossom || doubleWheat ? 2 : 1))
     s.plotEnds[j] = end
   }

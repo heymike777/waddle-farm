@@ -13,7 +13,19 @@ fn main() {
         }
     }
     let mut out = String::new();
+    out.push_str("pub const BINS: [&[usize];10] = [");
+    for ids in cfg["bins"].as_array().unwrap() {
+        out.push_str(&format!("&{ids},"));
+    }
+    out.push_str("];");
     for (name, key, ty) in [
+        ("ROUTE", "route", "[u8;10]"),
+        ("DEPOTS", "depots", "[[usize;3];15]"),
+        ("COURIERS", "couriers", "[u8;5]"),
+        ("STORAGE", "storageLimits", "[u8;3]"),
+        ("CART", "cartLimits", "[u8;3]"),
+        ("SUPPLY_COST", "supplyCosts", "[[u32;2];3]"),
+        ("DEPOT_SITES", "depotSites", "[[i16;2];6]"),
         ("HENS", "henSlot", "[i8;10]"),
         ("COWS", "cowSlot", "[i8;10]"),
         ("HELPERS", "helperSlot", "[i8;10]"),

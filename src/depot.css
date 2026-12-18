@@ -1,0 +1,35 @@
+.site-tag.logistics {
+  pointer-events: none;
+  z-index: 3;
+  color: #fffce1;
+  background: #136159ed;
+  border-color: #fff2bd;
+  font-size: clamp(9px, 1.15vw, 13px);
+  border-radius: 0.95em;
+}
+.site-tag.logistics.cost {
+  color: #663113;
+  border-color: #8d4013;
+  background: linear-gradient(#fffef2, #ffda7d);
+}
+.site-tag.logistics[data-depot='6'] {
+  font-size: clamp(11px, 1.4vw, 15px);
+  padding: 0.44em 0.75em;
+}
+
+body > .cross-river:not([hidden]) {
+  pointer-events: auto;
+  position: fixed;
+  left: 8px;
+  top: calc(50% + 50px);
+  z-index: 4;
+  background: linear-gradient(#fffdf1, #ffdd8a);
+  color: #77350e;
+  border: 3px solid #883c0f;
+  border-radius: 22px;
+  box-shadow: 0 3px #67330b;
+  padding: 6px 10px;
+  font: inherit;
+  font-weight: 900;
+  cursor: pointer;
+}

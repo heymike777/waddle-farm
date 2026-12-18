@@ -95,9 +95,10 @@ test('wheat follows the bag across zones, grass has its own slots, helpers keep 
   assert.equal(s.fields[4].stock[0], 0)
   assert.equal(s.fields[3].stock[0], 10)
   assert.throws(() => visit(0, plotAt(0)))
-  const hand = act(11, { zone: 2, op: 14, arg: 0, ...plotAt(0), at: 1010000 })
-  assert.ok(hand.jobs[1] > 0)
-  assert.equal(hand.stock[0], 10)
+  assert.throws(
+    () => act(11, { zone: 2, op: 14, arg: 0, ...plotAt(0), at: 1010000 }),
+    /Wrong production zone/,
+  )
   assert.equal(visit(1, feeder).stalls[0], 10)
   assert.equal(act(7, 6).stock[0], 0)
 })

@@ -1,3 +1,5 @@
+import { south } from './roads.js'
+import { depotArt } from './depot.js'
 import { shopper } from './shoppers.js'
 import { beaver, workCap } from './beaver.js'
 import * as T from 'three'
@@ -30,8 +32,8 @@ export function district(i, field) {
     actors = new T.Group()
   const autumn = [1, 4, 8].includes(i)
   let sails
-  if (autumn) sails = windmill(world, -3.32, -11.48, actors)
-  else {
+  if (!south(i) && autumn) sails = windmill(world, -3.32, -11.48, actors)
+  else if (!south(i)) {
     const home = group(world)
     barn(home, -3.32, -11.48)
     if (i > 1)
@@ -71,7 +73,7 @@ export function district(i, field) {
     [5.84, 6.24],
   ])
     clump(world, x, z, 0.83)
-  const plots = garden(world)
+  const plots = [0, 1, 3, 7, 8].includes(i) ? garden(world) : []
   stall(world, i === 1, colors[i] || undefined)
   if (i < 2) {
     const table = group(world, counter.x, 0, counter.z)
@@ -96,20 +98,18 @@ export function district(i, field) {
   else fence(world, -0.04, -9.82, 6.85, -9.35, 5)
   fence(world, -edge, -8.35, -edge, -3.84, 3)
   fence(world, -edge, 3.18, -edge, 7.66, 3)
-  fence(world, -edge, 8.86, -1.72, 9.02, 5)
+  fence(world, -4.65, 8.86, -1.72, 9.02, 3)
   fence(world, 4.58, 7.4, 7.12, 6.6, 2)
   for (const [x, z, r] of [
     [0.56, -10.46, 0.84],
     [-edge, -7.52, 0.92],
     [-edge, 7.98, 0.88],
     i === 0 ? [4.96, -3.48, 0.84] : [5.66, -10.39, 1.08],
-    [-4.25, 12.35, 0.83],
+
     ...(i ? [[2.65, -13, 1.3]] : []),
     [-2.08, -14, 1.2],
-    [1, 15, 1.5],
-    [-6.68, 13.42, 1.15],
   ])
-    tree(world, x, z, r, autumn)
+    if (!south(i) || z > -9) tree(world, x, z, r, autumn)
   for (const [x, z] of [
     [-0.66, -8.112],
     [2.5, -5.11],
@@ -161,7 +161,8 @@ export function district(i, field) {
       p.model.position.set(p.x, 0.554, p.z)
       p.model.rotation.set(0.16 * Math.sin(j), j * 0.54, 0.21 * Math.cos(j))
     })
+  const depot = field?.depot && depotArt(world, actors, i)
   bake(world, scene)
   const sync = bake(actors, scene, true)
-  return { scene, plots, line, chapter, shoppers, hire, helper, pickup, sails, sync }
+  return { depot, scene, plots, line, chapter, shoppers, hire, helper, pickup, sails, sync }
 }

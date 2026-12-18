@@ -22,9 +22,11 @@ export function terrain(scene, hills, linked = false) {
   const time = { value: 0 }
   const bounds = { value: new T.Vector2() }
   time.bounds = bounds
+  time.creek = { value: 0 }
   mat.onBeforeCompile = (s) => {
     s.uniforms.clock = time
     s.uniforms.bounds = bounds
+    s.uniforms.creek = time.creek
     s.vertexShader =
       'varying vec3 pos;\n' +
       s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n pos=position;')
@@ -32,6 +34,7 @@ export function terrain(scene, hills, linked = false) {
       `varying vec3 pos;
       uniform float clock;
       uniform vec2 bounds;
+      uniform float creek;
       float hash(vec2 p){vec3 p3=fract(vec3(p.xyx)*.1031);p3+=dot(p3,p3.yzx+33.33);return fract((p3.x+p3.y)*p3.z);}
       float noise(vec2 p){
         vec2 i=floor(p),u=fract(p);u=u*u*(3.-2.*u);
@@ -56,6 +59,11 @@ export function terrain(scene, hills, linked = false) {
       dist=min(dist,length((p-vec2(-2.01,-5.5))*vec2(1.,1.16))-1.61);
       dist=max(dist,-p.y-5.77);
       ${linked ? `p=world;dist=min(dist,max(abs(p.y-${laneZ})-${laneHalfWidth},max(bounds.x*spacing-p.x,p.x-bounds.y*spacing)));` : ''}
+      if(creek!=0.){
+        float depth=creek*world.y;
+        bank=max(bank,2.15-abs(depth-11.)+.12*n);
+        dist=min(dist,max(abs(world.x+5.95)-.95,-depth));
+      }
       dist+=.175*n+.123*(noise(p*10.)-.5)+.063*(noise(19.*p)-.5)+.024*grain;
       vec3 grass=mix(vec3(.242,.451,.023),vec3(.407,.585,.048),noise(p*.74));
       vec3 sand=vec3(.948,.44,.162)*(.926+.086*noise(p*1.1));

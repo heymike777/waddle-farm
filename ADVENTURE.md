@@ -1,19 +1,21 @@
 # Pocket Harvest • One growing farm
 
-## Baking and farmhands
+## Supply routes
 
-Walk through wheat. Take six wheat to the mill in Honeybread Village, Golden Acres or Harvest Festival. Wait five seconds and collect two flour. Bring the flour to the brick oven, then collect one loaf after five seconds. Deliver it at the bread stall. The Festival stall needs two or four loaves per order. In Honeybread Village, follow the oven recipe for each new order. Deliver wheat to the trough and walk over eggs in the nests. Deliver two wheat at the milk cans and return for milk.
+Follow the lane west through Carrot Valley, Potato Hills, Wheat Fields, Sunny Coop and Woolly Meadows. Cross the creek to Windmill Fields. The return lane runs east through Milk Creek, Honeybread Village, Blossom Orchard and Harvest Festival. Each new pair of zones opens a shortcut across the creek. Purchased zones also support fast travel via Adventure.
 
-Every zone has a cap platform. Outside the gardens, dedicated animal pens and Golden Acres, a single beaver follows the whole production chain for the next order. The beaver has its own basket and uses the same harvests, machines and orders as the player. All [shift prices and upgrade tiers](ECONOMY.md) are in coins.
+Walk over crops to gather them. Carry six wheat from Wheat Fields to the mill in Windmill Fields, then pick up two sacks after ten seconds. Bring both sacks to the brick oven in Honeybread Village and return for one loaf after five seconds. Follow the oven recipe for later orders. Take wheat to Sunny Coop for eggs. Bring two wheat and one carrot to Milk Creek for milk. Harvest Festival accepts deliveries from other zones.
+
+Use **Store** and **Take** on the teal-roofed depot to transfer compatible goods between your bag and storage. **Keep 10** and **Keep all** reserve local output for pickup, for example to fill the daily truck. **Send surplus** releases the reserve. Hire a **Transporter** in the receiving zone to move goods from source depots. Hire local staff if you also want automated production. A Wheat Fields harvester fills the depot. Other suppliers divert their output to storage when a transporter requests it or when filling a reserve. Timed workers operate while the game runs. The current cart load and arrival time survive reloads.
 
 ## Integration plan
 
 - [x] Connect all ten existing Adventure zones with a walkable lane. Open each new stretch at its [listed price](ECONOMY.md) on the western platform. Save partial deposits and keep the player in place on purchase. All three goals award stars and XP independently. Map shortcuts only visit purchased land. Render adjacent sections on demand.
 - [x] Give the farm one coin balance and one overall player level. Preserve earlier order histories, helpers, partial baskets, earnings and bag upgrades. Keep Weekly Harvest practice and cosmetic ownership separate.
 - [x] Give carrots and potatoes separate gardens, buyers and counters. Give each product its own capacity across zones, accept partial deliveries and support paid bag and local farmhand platforms.
-- [x] Keep previously started timers running. Let the coop fill its nests, crops regrow, production jobs mature and the Golden Acres crew work within their ten-minute contracts.
+- [x] Keep previously started timers running. Let the coop fill its nests, crops regrow, production jobs mature and the Wheat Fields crew work within their ten-minute contracts.
 - [x] Mow grass by walking through it, feed sheep, pick up wool from the shelves or basket and sell it at the teal stall.
-- [x] Add paid storage tiers for eggs and wool, a second dairy cow and separate wheat yield upgrades at the mill and bakery. Keep feed in the trough when output storage fills.
+- [x] Add paid storage tiers for eggs and wool, a second dairy cow and shared depot and cart upgrades. Keep feed in the trough when output storage fills.
 - [x] Use walking for harvests, station input and pickup, sales and priced construction platforms in every zone. Keep all task shortcuts off the bottom of the screen.
 - [x] Show the same backpack in every Adventure zone. The counter shows exact quantities and the stack includes each carried product, grouping eggs and wool into trays and bundles.
 - [x] Simulate ten minutes per zone and share land prices, upgrade tiers and paid shifts between local play and Devnet.
@@ -23,13 +25,13 @@ Every zone has a cap platform. Outside the gardens, dedicated animal pens and Go
 | --- | --- | --- |
 | Carrot Valley | 50 carrots | Farmhand and bag upgrade · 20 customers |
 | Potato Hills | 20 potato orders | 50 potatoes · Farmhand and 9 orders |
+| Wheat Fields | 60 orders | Both workers · 100 wheat |
 | Sunny Coop | 40 eggs | 5 hens · 30 customers |
 | Woolly Meadows | 60 wool | 8 sheep · Max pasture |
 | Windmill Fields | 50 flour | Second mill · 200 wheat processed |
-| Milk Creek | 25 mixed orders | 80 milk · Max barn and milking speed |
+| Milk Creek | 25 milk orders | 80 milk · Max barn and milking speed |
 | Honeybread Village | 40 pastries | Four recipes · 10 cakes |
 | Blossom Orchard | 60 honey | 6 hives · All three prime sites occupied |
-| Golden Acres | 60 orders | 5 workers · Automated bread sale |
 | Harvest Festival | 100 orders | 10 special orders · Upgrade all four stalls |
 
 

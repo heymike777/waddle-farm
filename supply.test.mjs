@@ -1,0 +1,219 @@
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { localFarm } from './src/local-farm.js'
+import { sitesAt, source, couriers, imports, journey, cargo, limit, bins } from './src/supply.js'
+import { route, rank, unlocked } from './src/estate.js'
+import { station, plots, buildSites } from './src/work-sites.js'
+import { backpackContents } from './src/backpack.js'
+import { itinerary, bridgeX, south, across, offset, adjacent } from './src/roads.js'
+import { sale } from './src/rules.js'
+import { feeder, nests } from './src/coop.js'
+
+function game(t) {
+  let at = 1900000000000,
+    raw = null
+  t.mock.method(Date, 'now', () => at)
+  const db = { getItem: () => raw, setItem: (_, v) => (raw = v) }
+  const load = () => localFarm(db, { demo: true })
+  let g = load(),
+    s = g.state
+  const send = (kind, a) => (s = g.update(s.rev, kind, a))
+  const edit = (fn) => {
+    const p = JSON.parse(raw)
+    fn(p)
+    raw = JSON.stringify(p)
+    g = load()
+    return (s = g.state)
+  }
+  return {
+    get s() {
+      return s
+    },
+    get now() {
+      return at / 1000
+    },
+    skip(sec) {
+      at += sec * 1000
+    },
+    edit,
+    reload: () => edit(() => {}),
+    go: (i) => send(7, i),
+    visit(
+      zone,
+      op,
+      id = 0,
+      point = sitesAt(op === 6 ? source(id) : zone)[[0, 1, 2, 3, 4, 5, 0, 1, 0, 1, 0, 0, 1, 0][op]],
+    ) {
+      return send(16, { zone, op, id, ...point, at })
+    },
+    work(op, point = station(s.active, op), arg = 0) {
+      return send(10, { op, arg, ...point, at })
+    },
+  }
+}
+test('walk wheat to the mill and bake bread with its flour, keeping other bag contents', (t) => {
+  const g = game(t)
+  g.go(8)
+  g.work(0, plots[0])
+  g.skip(2)
+  assert.equal(g.work(0, plots[19]).stock[0], 6)
+  g.go(4)
+  assert.throws(() => g.work(0, plots[10]))
+  assert.equal(g.work(2).stock[0], 0)
+  g.skip(10)
+  assert.equal(g.work(2).stock[4], 2)
+  g.go(6)
+  assert.throws(() => g.work(0, plots[10]))
+  assert.throws(() => g.work(3))
+  assert.equal(g.work(4).stock[4], 0)
+  g.skip(5)
+  assert.equal(g.work(4).stock[6], 1)
+  g.go(9)
+  const bag = backpackContents(g.s.fields, 9)
+  assert.equal(bag[1], 4)
+  assert.equal(bag[6], 1)
+  assert.throws(() => g.work(4))
+})
+test('grain from Wheat Fields feeds the hens and carrots from home help make milk', (t) => {
+  const g = game(t)
+  g.go(8)
+  g.work(0, plots[0])
+  g.skip(2)
+  g.work(0, plots[19])
+  g.go(5)
+  assert.equal(g.work(3).stock[1], 3)
+  g.skip(15)
+  assert.ok(g.work(3).stock[5] > 0)
+  g.go(2)
+  assert.throws(() => g.work(0, plots[0]))
+  g.work(1, feeder)
+  g.skip(8)
+  assert.equal(g.work(12, nests[0]).stock[2], 1)
+  assert.equal(g.go(6).stock[5] > 0, true)
+})
+test('paid upgrades require a visit, cap at tier two, and do not touch unrelated inventory', (t) => {
+  const g = game(t)
+  assert.throws(() => g.visit(0, 2, 0, sale))
+  assert.throws(() => g.visit(1, 2))
+  for (const n of [50, 100]) {
+    g.skip(3)
+    assert.equal(limit(g.visit(0, 2).depot), n)
+  }
+  assert.throws(() => g.visit(0, 2))
+  assert.equal(g.s.coins, 50000 - 180 - 480)
+  g.skip(1)
+  assert.equal(g.visit(0, 0).inventory, 0)
+  g.skip(1)
+  assert.equal(g.visit(0, 1).inventory, 4)
+  assert.throws(() => g.visit(0, 4))
+})
+for (const i of couriers)
+  test('transport to zone ' + i + ' only consumes surplus, resumes once and finishes expired shifts', (t) => {
+    const g = game(t)
+    const ids = imports(i)
+    g.edit((p) => {
+      for (const id of ids) {
+        const d = p.fields[source(id)].depot
+        d.stock[id] = 17
+        d.policy = 1
+      }
+    })
+    g.go(i)
+    const start = backpackContents(g.s.fields, i)
+    assert.throws(() => g.visit(i, 6, ids[0]))
+    g.visit(i, 4)
+    g.skip(1)
+    g.visit(i, 5)
+    assert.equal(g.s.coins, 50000 - 260 - 320)
+    for (const id of ids) {
+      const req = cargo(g.s.fields, i, g.now)
+      assert.deepEqual(req, { id, n: 7 })
+      assert.equal(g.visit(i, 6, id).fields[source(id)].depot.stock[id], 10)
+      assert.equal(g.reload().depot.load, 7)
+      assert.throws(() => g.visit(i, 6, id))
+      assert.throws(() => g.visit(i, 7))
+      g.skip(id === ids.at(-1) ? 601 : journey(i, id))
+      assert.equal(g.visit(i, 7).depot.stock[id], 7)
+      assert.throws(() => g.visit(i, 7))
+      g.skip(journey(i, id))
+    }
+    assert.deepEqual(backpackContents(g.s.fields, i), start)
+    assert.ok(!cargo(g.s.fields, i, g.now))
+    assert.equal(g.reload().depot.load, 0)
+  })
+test('a full depot defers unloading without destroying a shipment', (t) => {
+  const g = game(t)
+  g.edit((p) => (p.fields[8].depot.stock[0] = 10))
+  g.go(2)
+  g.visit(2, 4)
+  g.visit(2, 6)
+  g.edit((p) => (p.fields[2].depot.stock[0] = 19))
+  g.skip(8)
+  assert.equal(g.visit(2, 7).depot.load, 4)
+  g.visit(2, 1)
+  g.visit(2, 7)
+  assert.equal(g.s.depot.load, 0)
+  assert.equal(g.s.depot.stock[0] + g.s.stock[0], 24)
+})
+test('paid wheat workers harvest, stock and sell from their own baskets', (t) => {
+  const g = game(t)
+  g.go(8)
+  assert.throws(() => g.visit(8, 10, 0, plots[0]))
+  for (const k of [0, 4]) g.work(8, buildSites[8][k], k)
+  const coins = g.s.coins
+  g.skip(3)
+  g.visit(8, 10, 0, plots[0])
+  g.skip(2)
+  g.visit(8, 10, 0, plots[19])
+  g.skip(2)
+  g.visit(8, 11)
+  assert.equal(g.s.depot.stock[0], 6)
+  g.visit(8, 12)
+  g.skip(2)
+  g.visit(8, 13, 0, sale)
+  assert.ok(g.s.coins > coins)
+  assert.equal(g.s.stock[0], 0)
+  assert.equal(g.s.depot.loads[1], 2)
+})
+test('old saves keep purchased land, deposits, stock and best facility tiers exactly once', (t) => {
+  const g = game(t)
+  const m = g.edit((p) => {
+    delete p.supply
+    p.frontier = 7
+    p.paid = 607
+    p.fields[6].upgrades[2] = 2
+    p.fields[9].upgrades[4] = 1
+    p.fields[6].stored = 23
+    p.fields[5].delivered = [1, 1, 2]
+  })
+  assert.equal(m.frontier, 8)
+  assert.equal(m.paid, 0)
+  assert.equal(m.coins, 50607)
+  assert.equal(m.fields[2].stalls[1], 23)
+  assert.equal(m.fields[2].upgrades[0], 2)
+  assert.equal(m.fields[5].upgrades[0], 1)
+  assert.equal(m.inventory, 6)
+  assert.deepEqual(g.reload(), m)
+})
+test('new land is reachable at each unlock and all routes cross only open bridges', () => {
+  for (const [index, i] of route.entries()) {
+    assert.ok(bins[i].length)
+    const prev = route[index - 1]
+    if (index) assert.ok([adjacent(prev, true), adjacent(prev, false), across(prev)].includes(i))
+    assert.equal(across(across(i)), i)
+    for (const id of imports(i)) {
+      const j = source(id)
+      assert.ok(rank(j) < rank(i))
+      const p = sitesAt(j)[0],
+        q = sitesAt(i)[1],
+        delta = offset(j, i)
+      const path = itinerary(j, i, p, q)
+      assert.ok(Math.abs(path(1).x - delta.x - q.x) < 1e-6)
+      if (south(i) !== south(j)) {
+        const cross = Array.from({ length: 200 }, (_, k) => path(k / 200)).find((v) => v.z > 10 && v.z < 12)
+        assert.ok(Math.abs(cross.x - delta.x - bridgeX) < 1e-6)
+        assert.ok(unlocked({ fields: route, frontier: index }, across(i)) || across(i) === 0)
+      }
+    }
+  }
+})

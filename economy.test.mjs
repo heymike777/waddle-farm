@@ -6,7 +6,7 @@ import { pads } from './src/estate.js'
 import { plotAt } from './src/rules.js'
 import { buildSites } from './src/work-sites.js'
 import { feeder } from './src/coop.js'
-import { crewReady, jobPoint } from './src/chapter.js'
+import { jobPoint } from './src/chapter.js'
 
 function setup(zone, modify = () => {}) {
   let value = null
@@ -51,7 +51,7 @@ for (const zone of [0, 1])
     assert.equal(s.hand.cargo, 1)
     assert.equal(s.until[0], 2600)
   })
-for (const zone of [2, 3])
+for (const zone of [3])
   test('pen ' + zone + ' keeps separate contracts for feed and sales', () => {
     const { act, buy } = setup(zone)
     buy(zone, 1000)
@@ -69,16 +69,19 @@ for (const zone of [2, 3])
     assert.equal(renewed.jobs[1], s.jobs[1])
     assert.equal(visit(15, feeder, 1605).jobs[1], 0)
   })
-test('Golden Acres cannot harvest after expiry, including overnight catch-up', () => {
+test('Wheat Fields has no catch-up after expiry', (t) => {
+  let at = 1000000
+  t.mock.method(Date, 'now', () => at)
   const { act, buy } = setup(8)
   buy(0, 1000)
-  const shift = (t) => act(10, { op: 9, arg: 0, at: t * 1000 })
-  const s = shift(1010)
-  assert.equal(s.stock[0], 9)
-  assert.equal(activeCrew(s, 1600), 0)
-  assert.equal(crewReady(s, 1600), false)
-  assert.equal(shift(1600).stock[0], 9)
-  assert.equal(act(7, 7).fields[8].stock[0], 9)
+  const pick = () => act(16, { zone: 8, op: 10, ...plotAt(0), at })
+  at += 3000
+  const s = pick()
+  assert.ok(s.depot.loads[0] > 0)
+  assert.equal(s.stock[0], 0)
+  at = 1600000
+  assert.throws(pick)
+  assert.deepEqual(act(7, 7).fields[8].depot, s.depot)
   assert.equal(act(7, 8).coins, 4700)
   assert.equal(buy(0, 50000).coins, 4400)
 })

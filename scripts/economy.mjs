@@ -1,6 +1,9 @@
 // Reproducible baseline, not a forecast of player behaviour. Run with node scripts/economy.mjs.
 // Use the actual wallet and routes, no network. Start each 10-minute run with ripe crops,
-// empty stock and no coins. Treat installed upgrades as sunk costs.
+// one stocked depot per importing zone and no coins. Treat installed upgrades as sunk costs.
+import { grainShift, detour } from '../src/depot-workers.js'
+import { imports, sitesAt } from '../src/supply.js'
+import { route, landCost } from '../src/estate.js'
 import { mock } from 'node:test'
 import { assistant, stepAssistant } from '../src/assistant.js'
 import { capacity } from '../src/backpack.js'
@@ -11,11 +14,11 @@ import { penHand, stepPenHand } from '../src/pen-hands.js'
 import { penAt, penPlots, feeder, basket, nests } from '../src/coop.js'
 import { penRoute, penObstacles } from '../src/pen-fences.js'
 import { orderSize, queueDelay } from '../src/market.js'
-import { upgrades, farms, jobsFor, jobPoint } from '../src/chapter.js'
+import { openPad, upgrades, farms, jobsFor, jobPoint } from '../src/chapter.js'
 import { plots, cropAt, plotEnd, station } from '../src/work-sites.js'
 import { sale } from '../src/rules.js'
 import { millAt } from '../src/mill.js'
-import { isHire, helperSlot, gardenHire, land, shiftSeconds } from '../src/economy.js'
+import { isHire, helperSlot, gardenHire, shiftSeconds } from '../src/economy.js'
 const start = 1e6,
   end = start + shiftSeconds * 1000
 function run(z, max, staff) {
@@ -28,6 +31,8 @@ function run(z, max, staff) {
   p.active = z
   p.fields[0].bag = max ? bag.length : 0
   const f = p.fields[z]
+  f.depot.level = 2
+  for (const id of imports(z)) f.depot.stock[id] = 100
   let wages = 0
   if (z < 2) {
     f.ready.fill(0)
@@ -39,6 +44,7 @@ function run(z, max, staff) {
     }
   } else {
     for (const [j, [, limit, cost]] of upgrades[z].entries()) {
+      if (!openPad(z, j)) continue
       if (isHire(z, j)) {
         if (staff) {
           wages += cost
@@ -47,7 +53,7 @@ function run(z, max, staff) {
       } else if (max) f.upgrades[j] = limit
     }
     if (z === 7 && max) f.site = 63
-    if (z === 8 && staff) f.flags = 31
+    if (z === 8 && staff) f.flags = 17
   }
   f.handTimes = [0, 0]
   const general = staff && helperSlot[z] >= 0
@@ -63,8 +69,10 @@ function run(z, max, staff) {
     s = g.update(s.rev, op, a)
     if (wages && !breakEven && s.coins >= wages) breakEven = Math.ceil((at - start) / 1000)
   }
+  const clock = mock.method(Date, 'now', () => at)
   if (staff) {
-    const clock = mock.method(Date, 'now', () => at)
+    const grain = []
+    const send = (h, zone, op) => update(16, { zone, op, at, x: h.x, z: h.z })
     const worker = assistant()
     const h = farmhand(s),
       pair = [penHand(0), penHand(1)]
@@ -75,15 +83,17 @@ function run(z, max, staff) {
         update(1, [{ type: 'hand', zone: z, x: h.x, z: h.z, at, plot }])
         handAction(h, plot)
       } else if (general) {
+        if (detour(worker, z, s.fields, 0.05, null, send)) continue
         const a = stepAssistant(worker, s, z, 0.05, at)
         if (a) {
           update(11, a)
           worker.wait = 0.52
         }
       } else if (z === 8) {
-        if (at % 1000 === 0) update(10, { op: 9, arg: 0, at })
+        grainShift(grain, s, 0.05, null, send)
       } else
         for (const w of pair) {
+          if (detour(w, z, s.fields, 0.05, null, send)) continue
           const a = stepPenHand(w, s, z, 0.05, at)
           if (a) {
             update(11, a)
@@ -139,6 +149,12 @@ function run(z, max, staff) {
       } else at = Math.min(...s.ready)
       continue
     }
+    if (imports(z).some((id) => s.depot.stock[id] && s.stock[id] < 4)) {
+      const q = sitesAt(z)[1]
+      walk(q)
+      update(16, { zone: z, op: 1, x: q.x, z: q.z, at })
+      continue
+    }
     if (z < 4) {
       const r = penAt(s, t, z),
         crop = nearest(penPlots(s, z), (j) => !(r.cut & (1 << j)))
@@ -154,17 +170,15 @@ function run(z, max, staff) {
       continue
     }
     if (z === 4) {
-      const r = millAt(s, t),
-        crop = nearest(plots, (j) => plotEnd(s, j) <= t)
+      const r = millAt(s, t)
       if (s.stock[4]) work(7, 0, sale)
-      else if (s.stock[0] < Math.min(18, capacity(s)) && crop) work(0, 0, crop.q)
       else if (r.load || r.ready >= 4 || (r.ready && !r.batch)) work(2, 0, station(z, 2))
       else at += 250
       continue
     }
     const k = z === 9 ? s.sales % 4 : 0
     const j = jobsFor(z, s, t, k).next
-    if (j.disabled) {
+    if (!j || j.disabled) {
       at += 250
       continue
     }
@@ -177,16 +191,18 @@ function run(z, max, staff) {
       work(j.op, 0, crop.q)
     } else work(j.op, j.arg, jobPoint(z, s, j, t))
   }
+  clock.mock.restore()
   return Math.round((s.coins * 60) / shiftSeconds)
 }
 console.table(
-  farms.map((farm, i) => {
+  route.map((i) => {
+    const farm = farms[i]
     const base = run(i, false, false),
       max = run(i, true, false)
     const crew = run(i, false, true)
     return {
       farm,
-      land: land[i],
+      land: landCost(i),
       base,
       max,
       ...crew,

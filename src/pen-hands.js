@@ -41,6 +41,7 @@ function task(h, s, zone, t, player) {
   if (!h.role) {
     if (room <= 0) return
     if (load) return { op: 15, arg: 0, point: troughStop }
+    if (zone === 2) return
     const plots = penPlots(s, zone)
     if (h.plot === undefined || cut & (1 << h.plot) || occupied(plots[h.plot])) h.plot = nearest(plots, ~cut)
     if (h.plot < 0) {

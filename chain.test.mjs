@@ -157,12 +157,12 @@ test('v3 reads the original route once, then respects only confirmed land deposi
   data.set(bs58.decode(wallet), 1)
   data[476] = data[477] = data[486 + 86] = 1
   data[174] = 1 // part of an old absolute timer, unless FD1 is set
-  assert.equal(decodeFarm(data, wallet).frontier, 3)
+  assert.equal(decodeFarm(data, wallet).frontier, 4)
   data.write('FD1', 273)
   data[175] = 1
   data.writeUInt16LE(3245, 176)
   const state = decodeFarm(data, wallet)
-  assert.equal(state.frontier, 2)
+  assert.equal(state.frontier, 3)
   assert.equal(state.paid, 0)
   assert.equal(state.coins, 2045)
   data[475] = 2
@@ -192,4 +192,47 @@ test('FD1 decodes eleven independent shift deadlines without changing account si
     ],
     Array.from({ length: 11 }, (_, j) => 99 + j),
   )
+})
+
+test('linked farm wire layout restores stocks, flags and a loaded cart without touching crops or orders', () => {
+  const { wallet } = sessionSigner()
+  const row = Buffer.alloc(1190)
+  row[0] = 3
+  row.set(bs58.decode(wallet), 1)
+  row.write('FD1', 273)
+  row.write('FD1', 472)
+  row[174] = 3
+  row[175] = 3
+  row[475] = 2
+  row[486 + 12] = 14 // carrot depot
+  row[486 + 14] = 7 // eggs
+  row[486 + 15] = 12 // incoming grain
+  row.writeUInt32LE(1900000010, 486 + 42) // active coop timer
+  row.writeUInt16LE(33, 486 + 65)
+  const packed = Buffer.alloc(96)
+  packed[0] = 14
+  packed[2] = 7
+  packed[3] = 12
+  packed[23] = 0x19 // level 1, cart 2, reserve 10
+  packed.writeUInt32LE(1900000600, 31)
+  packed.writeUInt32LE(1900000006, 35)
+  packed[40] = 5
+  let at = 0
+  const { depots } = JSON.parse(readFileSync(new URL('./src/economy.json', import.meta.url)))
+  for (const [zone, start, n] of depots) {
+    row.set(packed.subarray(at, at + n), 486 + (zone - 2) * 88 + start)
+    at += n
+  }
+  assert.equal(at, 96)
+  const before = Buffer.from(row)
+  const s = decodeFarm(row, wallet)
+  assert.equal(s.fields[0].depot.stock[1], 14)
+  assert.equal(s.depot.stock[2], 7)
+  assert.equal(s.depot.stock[0], 12)
+  assert.deepEqual([s.depot.level, s.depot.cart, s.depot.policy], [1, 2, 1])
+  assert.deepEqual([s.depot.until, s.depot.arrival, s.depot.load], [1900000600, 1900000006, 5])
+  assert.equal(s.extra, 0)
+  assert.equal(s.ready[1], 1900000010)
+  assert.equal(s.stalls[0], 33)
+  assert.deepEqual(row, before)
 })

@@ -1,6 +1,6 @@
-import { fits, capacity } from './backpack.js'
-import { costs, activeCrew, roundBonus, henSlot, cowSlot } from './economy.js'
-import { mixedAt, mixedNests, eggBin, dairy } from './mixed-pen.js'
+import { capacity } from './backpack.js'
+import { costs, roundBonus, henSlot } from './economy.js'
+import { dairy } from './mixed-pen.js'
 import { millAt } from './mill.js'
 import { sale } from './rules.js'
 import { ripe, plots, station, buildSites, nearSite } from './work-sites.js'
@@ -13,19 +13,19 @@ export const farms = [
   'Milk Creek',
   'Honeybread Village',
   'Blossom Orchard',
-  'Golden Acres',
+  'Wheat Fields',
   'Harvest Festival',
 ]
 export const hints = [
   'Stand on the coin platform to the left to open Potato Hills. Each star gives 250 XP.',
   'Deliver potatoes to the purple stall. Walk right to visit the carrot stand. Each product has its own limit. Upgrade all limits at the backpack pad.',
-  'Bring wheat to the trough. Collect eggs from the nests. Buy three more nests, then a basket for 600 extra eggs.',
+  'Bring wheat from Wheat Fields to the trough. Collect eggs from the nests. Buy three more nests, then a basket for 600 extra eggs.',
   'Fill the trough with grass. Collect wool at the shelves and sell it at the teal stall. Expand the shelves, then buy a big basket.',
-  'Bring wheat to the mill. Every 3 wheat makes 1 sack of flour. Pick up the sacks and sell them at the purple stall.',
-  'Walk over carrots and wheat. Feed the hens and cow to collect eggs and milk. Deliver in parts and get paid for the full basket.',
-  'Take 6 wheat to the mill. Collect 2 flour and bring it to the brick oven. Pick up the bread and sell it at the pink stall. Later recipes need milk or eggs.',
+  'Bring grain from Wheat Fields to the mill. Every 3 wheat makes 1 sack of flour. Pick up the sacks and sell them at the purple stall.',
+  'Feed cows 2 wheat from Wheat Fields and 1 carrot from Carrot Valley. Collect milk and bring it to the blue stall.',
+  'Bring flour from Windmill Fields to the oven. Other recipes need milk from Milk Creek and eggs from Sunny Coop.',
   'Bring apples to the hive. Stand on a pad to add a hive. Blossom sites speed up production. Tap a built hive to move it.',
-  'Stand on a cap to hire. Tap a hired role to pause or resume it. Shifts share the oven timer. Bake by hand until you hire a baker.',
+  'Walk over wheat. Use Store or hire a harvester. Hire a transporter at the coop, mill or dairy to collect wheat from here.',
   '+' + roundBonus + ' coins for each round of four stalls. Every tenth order at each stall pays double.',
 ]
 export const markets = ['Vegetables', 'Dairy', 'Bakery', 'Honey']
@@ -69,7 +69,10 @@ export const recipes = [
 const counters = [sale, { x: -1.6, z: 3.45 }, { x: 1, z: 0.7 }, { x: -2.15, z: -2.4 }]
 export const sites = ['Apple grove', 'Creek', 'Flower lane', 'Hill', 'Barn', 'Rose garden']
 export const prime = [0, 2, 5]
-export const workers = ['Farmer', 'Rancher', 'Carrier', 'Baker', 'Seller']
+export const workers = ['Harvester', 'Rancher', 'Carrier', 'Baker', 'Seller']
+// Preserve original purchase indices in saved farms.
+export const openPad = (i, j) =>
+  !{ 4: [1], 5: [3, 4, 5], 6: [1, 2, 3, 4, 5, 6, 7], 8: [1, 2, 3, 5, 6, 7], 9: [4, 5, 6] }[i]?.includes(j)
 const coopLabels = ['Add a hen', 'Faster feeding', 'Add 3 nests']
 const dairyLabels = ['Expand dairy barn', 'Faster milking', 'Add a cow']
 const upgradeLabels = [
@@ -116,7 +119,7 @@ export function stageProgress(i, s = {}) {
       ['Process wheat', extra, 200],
     ],
     [
-      ['Fill mixed orders', sales, 25],
+      ['Fill milk orders', sales, 25],
       ['Sell milk', units, 80],
       ['Improve the barn and milking', u[0] + u[1], 4],
     ],
@@ -132,8 +135,8 @@ export function stageProgress(i, s = {}) {
     ],
     [
       ['Fill orders', sales, 60],
-      ['Hire workers', u.slice(0, 5).filter(Boolean).length, 5],
-      ['Automate a bread sale', extra, 1],
+      ['Hire both workers', Number(!!u[0]) + Number(!!u[4]), 2],
+      ['Sell wheat', units, 100],
     ],
     [
       ['Serve customers', sales, 100],
@@ -152,17 +155,13 @@ export function orderFor(i, s, k = 0) {
     [[2, q]],
     [[3, q + 1]],
     [[4, 2 + (s.sales % 2)]],
-    [
-      [5, q],
-      [2, 2],
-      [1, 3],
-    ],
+    [[5, q]],
     [[6 + (s.sales % 4), 1]],
     [
       [11, q],
       [10, 2],
     ],
-    s.sales % 4 === 3 ? [[2, 2]] : [[6, 1]],
+    [[0, q + 2]],
     festival,
   ][i]
     .map(([item, n], j) => [item, n - s.delivered[j]])
@@ -215,25 +214,7 @@ export function jobsFor(i, s, now, stall = 0) {
       disabled: !!(wait || missing || full),
     })
   }
-  job(0, 0, i === 7 ? 10 : 0, i === 7 ? 'Pick apples' : 'Gather wheat', 1)
-  if ([5, 9].includes(i)) job(6, 0, 1, 'Pick carrots', 1, [], 0)
-  if (henSlot[i] >= 0) {
-    const coop = mixedAt(s, i, now)
-    const full = stock[2] >= capacity(s)
-    const base = { slot: 1, product: 2, coop, icon: icons[2], amount: 1, wait: 0, inputs: [], full }
-    for (const [arg] of mixedNests.entries())
-      if (coop.eggs & (1 << arg)) list.push({ ...base, op: 12, arg, verb: 'Collect egg', disabled: full })
-    if (coop.stored) list.push({ ...base, op: 13, arg: 0, verb: 'Collect eggs', disabled: full })
-    list.push({
-      ...base,
-      op: 1,
-      arg: 0,
-      verb: 'Feed hens',
-      inputs: [[0, 1]],
-      missing: !stock[0] && !coop.next ? [0, 1] : null,
-      disabled: !stock[0] || coop.room <= 0,
-    })
-  }
+  if (i === 7 || i === 8) job(0, 0, i === 7 ? 10 : 0, i === 7 ? 'Pick apples' : 'Gather wheat', 1)
   if (i === 4) {
     const mill = millAt(s, now)
     const { pickup, load, batch, wait } = mill
@@ -255,13 +236,15 @@ export function jobsFor(i, s, now, stall = 0) {
       full,
       disabled,
     })
-  } else if ([6, 8, 9].includes(i)) job(2, 0, 4, 'Mill flour', 2, [[0, 6]])
-  if (cowSlot[i] >= 0) job(3, 0, 5, 'Feed cows', dairy(s, i).amount, [[0, 2]])
-  if ([6, 8, 9].includes(i))
-    for (let k = 0; k < (i === 6 ? 4 : 1); k++)
-      job(4, k, 6 + k, 'Bake ' + labels[6 + k].toLowerCase(), 1, recipes[k])
-  if ([7, 9].includes(i))
-    job(5, 0, 11, 'Make honey', i === 7 ? 1 + count(s.site) : 3, i === 7 ? [[10, 1]] : [], 4)
+  }
+  if (i === 5)
+    job(3, 0, 5, 'Feed cows', dairy(s, i).amount, [
+      [0, 2],
+      [1, 1],
+    ])
+  if (i === 6)
+    for (let k = 0; k < 4; k++) job(4, k, 6 + k, 'Bake ' + labels[6 + k].toLowerCase(), 1, recipes[k])
+  if (i === 7) job(5, 0, 11, 'Make honey', 1 + count(s.site), [[10, 1]], 4)
   const missing = order.filter(([id, n]) => stock[id] < n)
   const ship = {
     op: 7,
@@ -273,36 +256,17 @@ export function jobsFor(i, s, now, stall = 0) {
   }
   function supply(id) {
     // A shared oven can have a different recipe queued. Empty it first.
-    const action = list.find((x) => x.product === id) ?? list.find((x) => x.slot === 4)
-    if (!action) throw Error('Missing production station')
+    const action = list.find((x) => x.product === id) ?? list.find((x) => x.slot === 4 && s.jobs[3])
+    if (!action || (action.product !== id && !s.jobs[3])) return
     return action.missing ? supply(action.missing[0]) : action
   }
-  const paths = missing.map(([id]) => supply(id))
+  const paths = missing.map(([id]) => supply(id)).filter(Boolean)
   const next = paths.find((x) => !x.disabled) ?? (!ship.disabled ? ship : paths[0])
   return { order, list: [...list, ship], next }
 }
-export function crewReady(s, t) {
-  if (!s.flags || s.jobs[3] || s.ready[4] > t) return false
-  const [w, , egg, , flour, , bread] = s.stock
-  const f = activeCrew(s, t)
-  const coop = f & 2 ? mixedAt(s, 8, t) : null
-  // The crew and oven share a cooldown. Leave the oven available when
-  // the current order needs bread and only the player can bake it.
-  if (!(f & 8) && !bread && flour >= 2 && s.sales % 4 !== 3) return false
-  return !!(
-    (f & 1 && fits(s, 0) && s.ready[0] <= t) ||
-    (coop && ((w && coop.room > 0) || ((coop.eggs || coop.stored) && fits(s, 2)))) ||
-    (f & 4 && w >= 6 && fits(s, 4, 2)) ||
-    (f & 8 && flour >= 2 && fits(s, 6)) ||
-    (f & 16 && (s.sales % 4 === 3 ? egg >= 2 : bread >= 1))
-  )
-}
-
 export function jobPoint(i, s, job, now) {
   const { op, arg } = job
   if (op === 0 || op === 6) return plots[ripe(i, s, now, job.product)]
-  if (op === 12) return mixedNests[arg]
-  if (op === 13) return eggBin
   if (op === 8 || op === 10 || op === 11) return buildSites[i][arg]
   if (op === 7) return counters[arg]
   return station(i, op)
@@ -310,18 +274,13 @@ export function jobPoint(i, s, job, now) {
 export function atJob(i, s, job, p) {
   const q = jobPoint(i, s, job, Math.floor(p.at / 1000))
   return (
-    (q &&
-      nearSite(
-        p,
-        q,
-        job.op === 12 ? 445 : job.op === 13 ? 925 : job.op >= 8 ? 620 : job.op === 7 ? 930 : 760,
-      )) ||
+    (q && nearSite(p, q, job.op >= 8 ? 620 : job.op === 7 ? 930 : 760)) ||
     (i === 4 && job.op === 2 && !!s.upgrades[0] && nearSite(p, buildSites[4][0], 760))
   )
 }
 
 // A shared oven completes its pending batch before taking the current order.
-// A festival hive shares that timer but has its own pickup point.
+
 export function worldJobs(i, s, t) {
   const list = jobsFor(i, s, t).list.filter(
     (j) => j.op !== 0 && j.op !== 6 && (j.op !== 4 || i !== 6 || s.jobs[3] || j.arg === s.sales % 4),

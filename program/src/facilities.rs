@@ -41,7 +41,7 @@ impl Stage {
             fields[1].reserved.as_flattened_mut()[p..p + 4].copy_from_slice(&self.annex);
         }
     }
-    pub(super) fn level(&self, k: usize) -> u8 {
+    pub(crate) fn level(&self, k: usize) -> u8 {
         if k < 6 {
             self.upgrades[k]
         } else {

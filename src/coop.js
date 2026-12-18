@@ -10,7 +10,7 @@ export const nests = Array.from({ length: 6 }, (_, j) => ({
 export const pastureRows = [-3.32, -4.15].map((z) => [-5.06, -4.24].map((x) => ({ x, z })))
 const plots = Array.from({ length: 20 }, (_, j) => plotAt(j))
 const fields = [plots, plots.concat(pastureRows[0]), plots.concat(...pastureRows)]
-export const penPlots = (s, zone) => fields[zone === 3 ? s.upgrades[1] : 0]
+export const penPlots = (s, zone) => (zone === 3 ? fields[s.upgrades[1]] : [])
 export const flockSize = (s, zone) => (zone === 3 ? 3 : 2) + s.upgrades[0]
 export const cycleSeconds = (s, zone) => (zone === 3 ? 8 - s.upgrades[1] - s.upgrades[2] : 6 - s.upgrades[1])
 const mm = (x) => Math.round(1000 * x)

@@ -1,6 +1,6 @@
 import { capacity } from './backpack.js'
-import { mixedNests, eggBin, dairy } from './mixed-pen.js'
-import { isHire, onShift, timeLeft, shiftLabel, cowSlot } from './economy.js'
+import { dairy } from './mixed-pen.js'
+import { isHire, onShift, timeLeft, shiftLabel } from './economy.js'
 import {
   worldJobs,
   jobPoint,
@@ -11,7 +11,7 @@ import {
   icons,
   labels,
   markets,
-  crewReady,
+  openPad,
   sites,
   festivalStalls,
 } from './chapter.js'
@@ -104,7 +104,7 @@ export function production({ account, player, walk, destination, changed, upgrad
       const rental = isHire(i, j)
       const owned = rental ? onShift(s, j, last) : s.upgrades[j] >= max
       const hive = i === 7 && !rental
-      el.hidden = owned && !rental && !(hive && s.upgrades.slice(0, 6).includes(0))
+      el.hidden = !openPad(i, j) || (owned && !rental && !(hive && s.upgrades.slice(0, 6).includes(0)))
       if (el.hidden) return
       const title = hive
         ? sites[j] + (prime.includes(j) ? ' ✿' : '')
@@ -191,7 +191,7 @@ export function production({ account, player, walk, destination, changed, upgrad
                     : 'Hens are laying'
                   : sheep
                     ? 'Walk through grass'
-                    : 'Walk through wheat'
+                    : 'Bring wheat from Wheat Fields'
       return
     }
     $('work-stock').textContent =
@@ -203,9 +203,11 @@ export function production({ account, player, walk, destination, changed, upgrad
             : 'Walk to an apple tree'
         : i === 9
           ? 'Deliver to the matching stall'
-          : i === 5 && s.stock[0]
-            ? 'Feed the hens or cows'
-            : 'Walk through wheat'
+          : i === 5
+            ? 'Bring wheat and carrots to the cows'
+            : i === 4
+              ? 'Bring wheat from Wheat Fields'
+              : 'Walk through wheat'
     for (const el of badges.values()) el.hidden = true
     available = worldJobs(i, s, last)
     for (const job of available) {
@@ -219,20 +221,6 @@ export function production({ account, player, walk, destination, changed, upgrad
       }
       const el = badges.get(id)
       el.hidden = false
-      if (job.coop) {
-        const { feed, full, next, stored } = job.coop
-        el.classList.toggle('done', op === 13 || full)
-        el.textContent =
-          op === 13
-            ? '🥚 ' + stored + ' · Collect'
-            : full
-              ? 'Collect eggs'
-              : next
-                ? '🌾 ' + feed + ' · ' + Math.max(0, next - last) + 's'
-                : 'Feed hens · 🌾'
-        el.setAttribute('aria-label', el.textContent)
-        continue
-      }
       if (job.mill) {
         const { ready, pickup, batch, queue, load, wait } = job.mill
         const [wheat, , , , flour] = s.stock
@@ -266,7 +254,7 @@ export function production({ account, player, walk, destination, changed, upgrad
                 ? 'Next flour in ' + wait + 's'
                 : wheat
                   ? 'Wheat ' + wheat + '/' + limit + ' · Need 3'
-                  : 'Walk through wheat'
+                  : 'Bring wheat from Wheat Fields'
         continue
       }
       const queued = slot && s.jobs[slot - 1]
@@ -292,32 +280,16 @@ export function production({ account, player, walk, destination, changed, upgrad
       }
       el.setAttribute('aria-label', (op === 7 ? markets[arg] : labels[product]) + ' · ' + el.textContent)
     }
-    if (i === 6 || i === 8 || i === 9) {
+    if (i === 6) {
       const oven = available.find((j) => j.op === 4)
-      if (oven && (i !== 8 || s.jobs[3] || s.sales % 4 !== 3)) {
-        const name = labels[oven.product].toLowerCase()
-        const mill = available.find((j) => j.op === 2)
-        const hint = s.jobs[3]
-          ? oven.wait
-            ? 'Baking ' + name + ' · ' + oven.wait + 's'
-            : 'Collect ' + name + ' at the oven'
-          : s.stock[oven.product] && i !== 9
-            ? 'Take ' + name + ' to the stall'
-            : !oven.missing
-              ? 'Take ' + text(oven.inputs) + ' to the oven'
-              : oven.missing[0] === 4
-                ? s.jobs[1]
-                  ? mill.wait
-                    ? 'Milling flour · ' + mill.wait + 's'
-                    : 'Collect flour at the mill'
-                  : s.stock[0] >= 6
-                    ? 'Take 6 wheat to the mill'
-                    : 'Gather wheat · ' + s.stock[0] + '/6'
-                : oven.missing[0] === 5
-                  ? 'Bring 2 wheat to the cows'
-                  : 'Feed hens and collect eggs'
-        if (i !== 9 || (oven.product === 6 && (s.jobs[3] || s.stock[4]))) $('work-stock').textContent = hint
-      }
+      $('work-stock').textContent = oven?.missing
+        ? 'Bring ' +
+          labels[oven.missing[0]].toLowerCase() +
+          ' from ' +
+          { 4: 'Windmill Fields', 5: 'Milk Creek', 2: 'Sunny Coop' }[oven.missing[0]]
+        : s.jobs[3]
+          ? 'Collect at the oven'
+          : 'Bring ingredients to the oven'
     }
   }
   async function submit(job, point = player, at = Date.now()) {
@@ -344,7 +316,7 @@ export function production({ account, player, walk, destination, changed, upgrad
       latched = j
       hold = 0
     }
-    if (j < 0 || waiting || busy) return
+    if (j < 0 || !openPad(i, j) || waiting || busy) return
     const [label, limit, cost] = upgradeOffer(i, j, s)
     if (isHire(i, j) ? onShift(s, j) : s.upgrades[j] >= limit) {
       hold = 1
@@ -406,7 +378,6 @@ export function production({ account, player, walk, destination, changed, upgrad
         return
       }
     }
-    if (i === 8 && crewReady(s, last)) void submit({ op: 9, arg: 0 })
   }
   function walkToCow() {
     // Stay inside the feeding radius, clear of the cow's head.
@@ -546,7 +517,7 @@ export function production({ account, player, walk, destination, changed, upgrad
       }
       if (
         !selected &&
-        cowSlot[i] >= 0 &&
+        i === 5 &&
         dairy(s, i).second &&
         Math.hypot(x - secondCow.x, z - secondCow.z + 0.95) < 1.05
       ) {
@@ -563,18 +534,6 @@ export function production({ account, player, walk, destination, changed, upgrad
         return true
       }
       if (!selected) {
-        const egg = available
-          .filter((j) => j.op === 12)
-          .map((j) => mixedNests[j.arg])
-          .find((p) => Math.hypot(p.x - x, p.z - z - 0.42) < 0.51)
-        if (egg) {
-          walk(egg.x, egg.z)
-          return true
-        }
-        if (available.some((j) => j.op === 13) && Math.hypot(eggBin.x - x, eggBin.z - z - 0.4) < 0.9) {
-          walk(eggBin.x + 0.89, eggBin.z)
-          return true
-        }
         for (const op of [2, 4]) {
           if (i === 4 || !available.some((j) => j.op === op)) continue
           const p = station(i, op)
@@ -587,8 +546,7 @@ export function production({ account, player, walk, destination, changed, upgrad
       }
       if (selected) {
         const p = selected.el === pasture ? grassTarget : selected.point
-        if (p === eggBin) walk(p.x + 0.89, p.z)
-        else walk(p.x, p.z)
+        walk(p.x, p.z)
         return true
       }
       if (pen) return penTap(x, z, market)

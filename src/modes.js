@@ -1,4 +1,4 @@
-import { unlocked, landCost } from './estate.js'
+import { unlocked, landCost, rank, route, neighbour } from './estate.js'
 import { farms, hints, stageProgress } from './chapter.js'
 import { island } from './island.js'
 import { adventure, challenge, formatTime, practicePoints, practiceSeconds } from './progression.js'
@@ -106,7 +106,7 @@ export function modes({ account, roster, stopMovement, enterPractice, leavePract
     const button = document.createElement('button')
     button.textContent = 2 * i + 1 + '–' + (2 * i + 2)
     button.onclick = () => {
-      selected = i * 2
+      selected = route[i * 2]
       map()
     }
     return button
@@ -122,10 +122,10 @@ export function modes({ account, roster, stopMovement, enterPractice, leavePract
           ? stageProgress(i, field)
           : adventure(field?.sales ?? 0, !!field?.worker, account.offline, i, field)
     })
-    const page = Math.floor(selected / 2)
+    const page = Math.floor(rank(selected) / 2)
     const lockedAt = (i) => !unlocked(state, i)
     pages.forEach((b, i) => b.setAttribute('aria-pressed', String(i === page)))
-    const pair = islands.slice(2 * page, 2 * page + 2)
+    const pair = route.slice(2 * page, 2 * page + 2).map((i) => islands[i])
     if ($('mode-art').firstChild !== pair[0]) $('mode-art').replaceChildren(...pair)
     for (const [i, button] of islands.entries()) {
       if (!pair.includes(button)) continue
@@ -137,7 +137,8 @@ export function modes({ account, roster, stopMovement, enterPractice, leavePract
     const mask = state?.stars?.[selected]
     const here = selected === active
     const locked = !here && lockedAt(selected)
-    $('mode-stage').textContent = 'Zone ' + (selected + 1) + (here ? ' · Here' : locked ? ' · Locked' : '')
+    $('mode-stage').textContent =
+      'Zone ' + (rank(selected) + 1) + (here ? ' · Here' : locked ? ' · Locked' : '')
     $('mode-stat').textContent = (state?.xp ?? progress.xp).toLocaleString('en-US') + ' XP'
     $('mode-title').textContent = farms[selected]
     rows(
@@ -148,14 +149,17 @@ export function modes({ account, roster, stopMovement, enterPractice, leavePract
       ]),
     )
     const issue = !here && travelIssue(selected)
-    const remaining = landCost(selected) - (selected === state?.frontier + 1 ? state.paid : 0)
+    const remaining = landCost(selected) - (rank(selected) === state?.frontier + 1 ? state.paid : 0)
     let note = hints[selected]
     if (account.demo && selected === 0)
       note =
-        'Tap an open zone to visit it. Try feeding the hens in Sunny Coop or baking bread in Honeybread Village.'
+        'Start in Wheat Fields. Carry wheat to Sunny Coop or store it and hire a transporter at the coop.'
     if (current.stars === 3) note = 'All three stars earned!'
     if (locked)
-      note = 'Stand on the coin platform on the left of ' + farms[selected - 1] + '. Deposits are saved.'
+      note =
+        'Stand on the coin platform on the left of ' +
+        farms[neighbour(selected, -1)] +
+        '. Deposits are saved.'
     if (issue) note = issue
     $('mode-note').textContent = note
     go.disabled = locked || !!issue

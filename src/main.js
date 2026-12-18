@@ -1,3 +1,8 @@
+import './depot.css'
+import { rowDepth, bridgeX, south, column, across, adjacent, offset, bridgeBounds } from './roads.js'
+import { detour } from './depot-workers.js'
+import { logistics, depotSigns } from './depot.js'
+import { sitesAt, quote, couriers, limit } from './supply.js'
 import { assistant, stepAssistant } from './assistant.js'
 import {
   capacity as bagCapacity,
@@ -22,7 +27,7 @@ import { freightPanel } from './freight.js'
 import { dock, cargoDue, canUnloadAt } from './truck.js'
 import { catalog } from './catalog.js'
 import { landMarker, landPlatform } from './land.js'
-import { pads, padPrice, unlocked, landPad, onLandPad, landCost } from './estate.js'
+import { rank, neighbour, pads, padPrice, unlocked, landPad, onLandPad, landCost } from './estate.js'
 import { farms, icons, orderFor, deliveredCarrots } from './chapter.js'
 import { cargoModels, showBag } from './bag-display.js'
 import { improvement } from './improvements.js'
@@ -43,7 +48,7 @@ import {
 import { sparkles, trails } from './sparkle.js'
 import { copy } from './en.js'
 import * as T from 'three'
-import { group, ball, cyl, ring, bake, PI, disposeModel } from './toys.js'
+import { group, box, ball, cyl, ring, bake, PI, disposeModel } from './toys.js'
 import { softLight } from './light.js'
 import { farmBounds, laneZ, shore, span } from './grounds.js'
 import { farm, bed, counter, sale, terrain } from './farm.js'
@@ -200,6 +205,10 @@ function updateCamera(dt) {
     count.style.top = ((1 - anchor.y) * height) / 2 + 'px'
   }
   if (saved) projectSigns()
+  depotUI?.project(!gameModes.active && !atWorkshop() ? account.state : null, player, (point, h) => {
+    const p = pos.set(point.x, h, point.z).project(camera)
+    return { x: ((1 + p.x) * width) / 2, y: ((1 - p.y) * height) / 2 }
+  })
   if (producing())
     work.project((point, h) => {
       const p = pos.set(point.x, h, point.z).project(camera)
@@ -291,7 +300,7 @@ function particles(x, y, z, n, smoke = false) {
 const badges = [$('bag-pad'), $('hire-pad')]
 const drawShiftClock = saved && shiftClock(scene, pads[1])
 const routes = [$('west'), $('east')]
-const signs = ['🥕', '🥔', '🥚', '🐑', '🌾', '🥛', '🥐', '🍯', '🍞', '🎉']
+const signs = ['🥕', '🥔', '🥚', '🐑', '🥣', '🥛', '🥐', '🍯', '🌾', '🎉']
 let hold = 0,
   latched = pads.findIndex((p) => player.distanceTo(new T.Vector3(p.x, 0, p.z)) < 0.75),
   walkTarget
@@ -327,7 +336,7 @@ async function travelTo(next, crossing = false) {
     enableControls(true)
     return
   }
-  const offset = (next - stage) * span
+  const shift = offset(next, stage)
   saved = state
   stage = next
   hills = stage === 1
@@ -335,9 +344,14 @@ async function travelTo(next, crossing = false) {
   zone.line = market(customers.length, saved.sales, saved.received, hills)
   selectZone(zone)
   if (crossing) {
-    player.x += offset
-    focus.x += offset
-    if (target) target.x += offset
+    player.x += shift.x
+    player.z += shift.z
+    focus.x += shift.x
+    focus.z += shift.z
+    if (target) {
+      target.x += shift.x
+      target.z += shift.z
+    }
   } else {
     // A rapid map round trip must respect the last confirmed movement origin.
     const last = saved.position
@@ -346,7 +360,10 @@ async function travelTo(next, crossing = false) {
     focus.set(0.22, 0, -1.49)
     velocity.set(0, 0)
   }
-  if (crossing && walkTarget !== undefined) aim(-0.2, laneZ)
+  if (crossing && walkTarget !== undefined) {
+    if (shift.z) aim(bridgeX, laneZ, { x: -0.2, z: laneZ })
+    else aim(-0.2, laneZ)
+  }
   latched = pads.findIndex((p) => distance(p) < 0.75)
   hold = latched < 0 ? 0 : 1
   depositTime = 0
@@ -367,13 +384,20 @@ async function travelTo(next, crossing = false) {
   movingZone = false
   toast(farms[stage])
 }
+const riverBridge = group(actors, bridgeX, -60, 0)
+for (let n = -7; n <= 7; n++) {
+  box(riverBridge, n % 2 ? 0xfbaf48 : 0xe98b37, 0, 0.065, n * 0.38, 2.38, 0.16, 0.37, 0.045)
+  for (const side of [-1, 1])
+    if (n % 3 === 0) cyl(riverBridge, 0x964719, side * 1.08, 0.32, n * 0.38, 0.115, 0.72)
+}
+for (const side of [-1, 1]) box(riverBridge, 0xffc460, side * 1.08, 0.58, 0, 0.14, 0.15, 5.25)
 const land = landPlatform(actors)
 const landCenter = new T.Vector3(landPad.x, 0.27, landPad.z)
 let depositTime = 0,
   landLatched = onLandPad(player)
 function hasPlot() {
   const s = account.state
-  return !gameModes.active && s.version === 3 && stage === s.frontier && stage + 1 < farms.length
+  return !gameModes.active && s.version === 3 && rank(stage) === s.frontier && neighbour(stage) !== undefined
 }
 function walkToPlot() {
   if (paused() || purchasing || !hasPlot()) return
@@ -520,7 +544,7 @@ for (const [i, el] of routes.entries()) {
     if (atWorkshop()) return leaveWorkshop()
     if (stage === 0 && i === 1) return void visitWorkshop()
     stopMovement()
-    walkTarget = stage + (i ? -1 : 1)
+    walkTarget = adjacent(stage, i)
     const sign = i ? 1 : -1
     // Approach the lane from beyond the pen before crossing the zone boundary.
     const exit = { x: sign * (span / 2 + 1), z: laneZ }
@@ -530,9 +554,24 @@ for (const [i, el] of routes.entries()) {
     else aim(sign * 4.65, laneZ, exit)
   }
 }
+const bridgeSign = document.createElement('button')
+bridgeSign.className = 'cross-river'
+bridgeSign.hidden = true
+document.body.append(bridgeSign)
+bridgeSign.onclick = () => {
+  if (paused() || purchasing || work?.busy) return
+  stopMovement()
+  walkTarget = across(stage)
+  aim(bridgeX, laneZ, { x: bridgeX, z: (south(stage) ? -1 : 1) * (rowDepth / 2 + 0.8) })
+}
 function projectSigns() {
   const practice = gameModes.active
   const east = atWorkshop()
+  bridgeSign.hidden = practice || east || !unlocked(account.state, across(stage))
+  if (!bridgeSign.hidden) {
+    bridgeSign.textContent = (south(stage) ? '↑ ' : '↓ ') + signs[across(stage)]
+    bridgeSign.setAttribute('aria-label', 'Cross bridge to ' + farms[across(stage)])
+  }
   orderUI.hidden = !!east
   const p = pos.set(landPad.x, 1.55 + 1.6 * squash(2.5 - distance(landPad)), landPad.z).project(camera)
   // The land sign and the pasture price share the same column in the pens.
@@ -551,7 +590,7 @@ function projectSigns() {
       el.setAttribute('aria-label', east ? 'Return to Carrot Valley' : 'Walk to Gear Workshop')
       continue
     }
-    const next = stage + (i ? -1 : 1)
+    const next = adjacent(stage, i)
     el.hidden = practice || !unlocked(account.state, next)
     if (el.hidden) continue
     el.textContent = i ? signs[next] + ' ›' : '‹ ' + signs[next]
@@ -658,6 +697,89 @@ function animatePayment(point, hold) {
       o.rotation.set(PI * u, 0, u * 6)
     }
 }
+const depotUI = saved?.depot && depotSigns(aim)
+const routesAI = saved?.depot && logistics(actors)
+let onDepot = -1,
+  depotHold = 0,
+  depotStage = -1
+function canSupply() {
+  return (
+    !purchasing &&
+    !penSaving &&
+    !settlingHand &&
+    !movingZone &&
+    !work?.busy &&
+    !payout &&
+    !delivery.some((f) => f.age < 1)
+  )
+}
+async function sendSupply(h, zone, op, id) {
+  if (!canSupply() || h.busy) return
+  penSaving = true
+  const manual = op <= 5
+  if (manual) purchasing = true
+  else h.busy = true
+  try {
+    const before = account.state
+    const state = await account.supply({ zone, op, id, x: h.x, z: h.z, at: account.frameTime(previous) })
+    if (!state) return
+    const f = state.fields[zone]
+    if (zone < 2 && op === 8) h.cargo = f.hand.cargo
+    if (manual) {
+      if (zone < 2) inventory = f.inventory
+      const moved = f.depot.stock.reduce((n, v, k) => n + Math.abs(v - before.depot.stock[k]), 0)
+      toast(
+        [
+          moved ? 'Stored × ' + moved : 'Nothing to store',
+          moved ? 'Collected × ' + moved : 'Nothing to collect',
+          'Storage · ' + limit(f.depot) + ' each',
+          ['Share surplus', 'Reserve 10 for you', 'Reserve all for you'][f.depot.policy],
+          'Transporter · 10 min',
+          'Cart upgraded',
+        ][op],
+      )
+      particles(player.x, 0.65, player.z, 10)
+      note(720)
+    }
+    if (op === 13 && f.sales > before.fields[zone].sales) {
+      zones.get(zone)?.line.advance(clock)
+      toast('Wheat +' + (state.coins - before.coins) + ' coins')
+      updateLevel()
+    }
+    roster.syncCoins()
+    work?.syncBalance()
+  } finally {
+    penSaving = false
+    if (manual) purchasing = false
+    else h.busy = false
+  }
+}
+function updateDepots(dt) {
+  const s = account.state
+  const j = sitesAt(stage).findIndex((p, k) => (k < 4 || couriers.includes(stage)) && distance(p) < 0.57)
+  if (depotStage !== stage || j !== onDepot) {
+    depotHold = depotStage !== stage ? 1 : 0
+    depotStage = stage
+    onDepot = j
+  }
+  if (j >= 0 && depotHold < 1 && walkTarget === undefined && !target && canSupply()) {
+    const cost = quote(stage, s.depot, j, Math.floor(Date.now() / 1000))
+    if (cost || [0, 1, 3].includes(j)) {
+      depotHold = Math.min(1, depotHold + dt / (cost ? 1.26 : 0.45))
+      if (cost && s.coins < cost) {
+        toast('Earn ' + (cost - s.coins) + ' more coins')
+        depotHold = 1
+      } else {
+        if (cost) {
+          const p = sitesAt(stage)[j]
+          animatePayment(pos.set(p.x, 0.2, p.z), depotHold)
+        }
+        if (depotHold === 1) void sendSupply(player, stage, j)
+      }
+    }
+  }
+  routesAI.tick(s, dt, clock, player, sendSupply)
+}
 const hands = []
 let settlingHand = false
 function updateHands(dt) {
@@ -670,6 +792,8 @@ function updateHands(dt) {
     }
     const h = (hands[i] ??= farmhand(s))
     const here = stage === i
+    if (routesAI && !h.busy && detour(h, i, account.state.fields, dt, here ? player : null, sendSupply))
+      continue
     const due = here ? line.remaining : orderSize(s.sales) - s.received
     const now = account.frameTime(previous)
     const plot = stepHand(
@@ -747,6 +871,12 @@ function updatePenHands(dt) {
       }
       const pair = (staff[zone] ??= [])
       const h = (pair[role] ??= general ? assistant() : penHand(role))
+      if (
+        routesAI &&
+        !h.busy &&
+        detour(h, zone, account.state.fields, dt, stage === zone ? player : null, sendSupply)
+      )
+        continue
       const action = (general ? stepAssistant : stepPenHand)(
         h,
         field,
@@ -833,7 +963,7 @@ async function deposit() {
   purchasing = true
   enableControls(false)
   try {
-    const next = stage + 1
+    const next = neighbour(stage)
     const state = await account.expand({
       plot: next,
       x: player.x,
@@ -849,7 +979,11 @@ async function deposit() {
     if (open) {
       note(1046, 0.12)
       note(1318, 0.24)
-      toast(farms[next] + ' is open! Walk left')
+      toast(
+        farms[next] +
+          ' is open! ' +
+          (next === across(stage) ? 'Cross the bridge' : south(stage) ? 'Walk right' : 'Walk left'),
+      )
     } else if (!state.coins) {
       landLatched = true
       toast('Deposit saved · ' + (landCost(next) - state.paid).toLocaleString('en-US') + ' coins left')
@@ -871,6 +1005,7 @@ function updateLand(dt) {
     return
   }
   if (
+    walkTarget !== undefined ||
     landLatched ||
     movingZone ||
     settlingHand ||
@@ -886,7 +1021,7 @@ function updateLand(dt) {
   if (!account.state.coins && !purchasing) {
     landLatched = true
     depositTime = 0
-    toast('Earn coins to open ' + farms[stage + 1])
+    toast('Earn coins to open ' + farms[neighbour(stage)])
     return
   }
   for (const [i, o] of payment.entries()) {
@@ -918,18 +1053,31 @@ function updateEstate(dt) {
     const charge = producing() && work.payment
     if (charge) animatePayment(pos.set(charge.point.x, 0.21, charge.point.z), charge.hold)
   }
+  if (routesAI && !practiceMode) updateDepots(dt)
   updateLand(dt)
   if (truck) updateTruck(dt)
-  time.bounds.value.set(!practiceMode && unlocked(state, stage + 1) ? -1 : 0, practiceMode ? 0 : stage)
-  if (!practiceMode) for (const i of [stage + 1, stage - 1]) if (unlocked(state, i)) ensureZone(i)
+  const cross = !practiceMode && unlocked(state, across(stage))
+  time.bounds.value.set(
+    !practiceMode && unlocked(state, adjacent(stage, 0)) ? -1 : 0,
+    practiceMode ? 0 : Math.max(column(stage), Number(south(stage))),
+  )
+  time.creek.value = cross ? (south(stage) ? -1 : 1) : 0
+  riverBridge.position.set(bridgeX, cross ? 0 : -60, south(stage) ? -rowDepth / 2 : rowDepth / 2)
+  if (!practiceMode)
+    for (const i of [adjacent(stage, 0), adjacent(stage, 1), across(stage)])
+      if (unlocked(state, i)) ensureZone(i)
   for (const [i, z] of zones) {
-    if (Math.abs(i - stage) > 1) {
+    if (i !== stage && ![adjacent(stage, 0), adjacent(stage, 1), across(stage)].includes(i)) {
       disposeModel(z.scene)
       zones.delete(i)
       continue
     }
-    z.scene.position.x = (stage - i) * span
-    z.scene.visible = !practiceMode && Math.abs(z.scene.position.x - focus.x) < viewW / 2 + span / 2 + 1.5
+    const delta = offset(stage, i)
+    z.scene.position.set(delta.x, 0, delta.z)
+    z.scene.visible =
+      !practiceMode &&
+      Math.abs(delta.z - focus.z) < 18 &&
+      Math.abs(z.scene.position.x - focus.x) < viewW / 2 + span / 2 + 1.5
     if (!z.scene.visible) continue
     const s = state.fields[i]
     if (z.sails) z.sails.rotation.z = 0.62 - clock * 0.48
@@ -948,6 +1096,7 @@ function updateEstate(dt) {
       z.hire.item.position.y = 0.57 + 0.062 * Math.sin(clock * 3 + 1)
       z.hire.item.rotation.y = 0.28 * Math.sin(clock * 2 + 1)
     }
+    z.depot?.(routesAI.grain, clock)
     z.sync()
   }
   if (practiceMode) {
@@ -1061,7 +1210,7 @@ canvas.onpointerup = (e) => {
         }
       }
     }
-    if (saved && !gameModes.active && aimSign(e, x, z)) {
+    if (saved && !gameModes.active && (depotUI?.hit(e, x, z) || aimSign(e, x, z))) {
       inputEnd()
       return
     }
@@ -1173,6 +1322,7 @@ function localXZ(obj, point = player) {
   return [x * c - z * s, x * s + z * c]
 }
 function bedHeight(point) {
+  if (chapter && ![3, 7, 8].includes(stage)) return 0
   const [px, pz] = localXZ(bed, point)
   return 0.543 * squash((2.61 - Math.abs(px)) * 2.4) * squash((2.23 - Math.abs(pz)) * 2.4)
 }
@@ -1211,21 +1361,30 @@ function walk(dt) {
   if (saved && !gameModes.active) {
     const fences = penObstacles(stage, account.state)
     resolveFences(player, fences)
-    farmBounds(player, oldX, stage, unlocked(account.state, stage + 1))
+    const vertical = unlocked(account.state, across(stage))
+    bridgeBounds(player, oldZ, stage, vertical)
+    farmBounds(
+      player,
+      oldX,
+      stage,
+      unlocked(account.state, adjacent(stage, 0)),
+      unlocked(account.state, adjacent(stage, 1)),
+      vertical,
+    )
     if (stage === 0) {
       workshopBounds(player, oldX, !!truck)
       if (oldX < bridge.x && onIsland(player)) toast('Gear Workshop')
     }
-    const workers = stage < 2 ? [hands[stage]] : (staff[stage] ?? chapter?.crew)
+    const workers = stage === 8 && routesAI ? routesAI.grain : stage < 2 ? [hands[stage]] : staff[stage]
     if (workers?.length) resolveWorkers(player, workers, fences, { x: oldX, z: oldZ }, dt * speedLimit)
     if (
-      (player.x < -span / 2 || (stage > 0 && player.x > span / 2)) &&
+      (Math.abs(player.z) > rowDepth / 2 || player.x < -span / 2 || (stage > 0 && player.x > span / 2)) &&
       !payout &&
       !work?.busy &&
       !purchasing &&
       !delivery.some((f) => f.age < 1)
     ) {
-      void travelTo(stage - Math.sign(player.x), true)
+      void travelTo(Math.abs(player.z) > rowDepth / 2 ? across(stage) : adjacent(stage, player.x > 0), true)
     }
   } else {
     player.z = T.MathUtils.clamp(player.z, -8.22, 7.36)

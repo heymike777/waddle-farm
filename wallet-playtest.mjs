@@ -3,10 +3,10 @@ import {
   getTransactionEncoder,
   getCompiledTransactionMessageDecoder,
 } from '@solana/kit'
-import { land } from './src/economy.js'
+import { landCost, neighbour, rank } from './src/estate.js'
 import { penVisit, basketBody, atBasket } from './src/coop.js'
 import { base, rollup, chapterSize, readStage, stageSize, farmFor, storeFor, program } from './src/chain.js'
-import { farms, hints, upgrades } from './src/chapter.js'
+import { farms, hints, upgrades, openPad } from './src/chapter.js'
 import { catalog } from './src/catalog.js'
 import { useTestWallet } from './src/wallets.js'
 import { chromium } from 'playwright'
@@ -286,7 +286,7 @@ try {
           p.fields[p.active].coins += cost
           localStorage[key] = JSON.stringify(p)
         },
-        land[zone + 1],
+        landCost(neighbour(zone)),
       )
       await page.reload()
       await page.locator('#land-pad').waitFor()
@@ -295,7 +295,7 @@ try {
       await page.locator('#west').waitFor()
       const p = await page.evaluate(() => JSON.parse(localStorage['pocket-harvest.local.v1']))
       assert.equal(p.active, zone)
-      assert.equal(p.frontier, zone + 1)
+      assert.equal(p.frontier, rank(zone) + 1)
       assert.equal(p.paid, 0)
       await tap('#west')
     }
@@ -344,6 +344,8 @@ try {
     // The second purchase extends the lane across map pages.
     await finishOrder(19, 4)
     await fundAndExpand(1)
+    await wait('mode-progress', '0 / 60')
+    await fundAndExpand(8)
     await wait('mode-progress', '0 / 40')
     assert.ok(await page.locator('#modes').isHidden())
     // An unattended coop can finish the whole trough. Only take the eggs that fit.
@@ -381,7 +383,8 @@ try {
       const profile = JSON.parse(localStorage.getItem(key))
       profile.fields[2].mask = 1
       profile.fields[2].stock[2] = 0
-      profile.frontier = profile.active = 3
+      profile.frontier = 4
+      profile.active = 3
       localStorage.setItem(key, JSON.stringify(profile))
     })
     await page.reload()
@@ -440,9 +443,10 @@ try {
     await page.evaluate(() => {
       const key = 'pocket-harvest.local.v1',
         p = JSON.parse(localStorage[key])
-      p.active = p.frontier = 4
+      p.active = 8
+      p.frontier = 5
       for (const field of p.fields) field.coins = 0
-      const mill = p.fields[4]
+      const mill = p.fields[8]
       mill.position = { x: -1.35, z: 0.81, at: 0 }
       mill.coins = 520
       localStorage[key] = JSON.stringify(p)
@@ -451,9 +455,14 @@ try {
     await wait('work-stock', 'Walk through wheat')
     await page.keyboard.down('w')
     await page.waitForFunction(
-      () => JSON.parse(localStorage['pocket-harvest.local.v1']).fields[4].stock[0] >= 6,
+      () => JSON.parse(localStorage['pocket-harvest.local.v1']).fields[8].stock[0] >= 6,
     )
     await page.keyboard.up('w')
+    await tap('#mode-button')
+    await tap('#map-pages button:nth-child(3)')
+    await tap('.destination[aria-label="Windmill Fields"]')
+    await tap('#mode-go')
+    await page.locator('[data-site="station-2"].mill').waitFor()
     const pad = '[data-site="pad-0"]'
     await page.waitForTimeout(800)
     await tap(pad)
@@ -517,7 +526,7 @@ try {
       const key = 'pocket-harvest.local.v1',
         profile = JSON.parse(localStorage[key])
       profile.active = 3
-      profile.frontier = 4
+      profile.frontier = 5
       const sheep = profile.fields[3]
       sheep.position = { x: 0, z: 0.81 }
       // Fill the grass slots so walking through ripe grass cannot add to them.
@@ -531,7 +540,7 @@ try {
     const bag = page.locator('#bag-count')
     await bag.filter({ hasText: /🥕 8.*🥔 7.*🌿 15/ }).waitFor()
     const packed = await bag.getAttribute('aria-label')
-    await tap('#west')
+    await tap('.cross-river')
     await page.locator('[data-site="station-2"].mill').waitFor()
     assert.equal(await bag.getAttribute('aria-label'), packed)
     // On wake the wall clock can advance while animation time stands still.
@@ -595,6 +604,7 @@ try {
   await page.locator('#settings').waitFor({ state: 'hidden' })
   await tap('#mode-button')
   await page.locator('#map-pages button:nth-child(4)').tap()
+  await tap('.destination[aria-label="Honeybread Village"]')
   await wait('mode-go', 'Visit Honeybread Village')
   await page.locator('#mode-go').tap()
   await page.locator('#modes').waitFor({ state: 'hidden' })
@@ -858,10 +868,12 @@ try {
   farm[87] = 0
   farm.writeUInt32LE(20, 280)
   farm[477] = 1
+  farm[486 + 20] = 3 // Imported wheat in this mock wallet fixture.
   await page.reload()
   await page.locator('#wallet.linked').waitFor({ state: 'visible' })
   await page.locator('#mode-button').tap()
   await page.locator('#map-pages button:nth-child(2)').tap()
+  await tap('.destination[aria-label="Sunny Coop"]')
   await wait('mode-go', 'Visit Sunny Coop')
   await page.screenshot({ path: 'test-results/coop-map.png', animations: 'disabled' })
   await tap('#mode-go')
@@ -870,7 +882,6 @@ try {
   assert.ok(await page.locator('#work-next').isHidden())
   assert.ok(await page.locator('#work-list').isHidden())
   await page.waitForTimeout(600)
-  await page.touchscreen.tap(102, 207)
   await page.locator('#bag-count').filter({ hasText: '🌾' }).waitFor()
   await page.waitForTimeout(1500)
   await tap('#trough-label')
@@ -907,7 +918,7 @@ try {
       await page.reload()
       await page.locator('#wallet.linked').waitFor({ state: 'visible' })
       await page.locator('#mode-button').tap()
-      await page.locator('#map-pages button:nth-child(' + (Math.floor(i / 2) + 1) + ')').tap()
+      await page.locator('#map-pages button:nth-child(' + (Math.floor(rank(i) / 2) + 1) + ')').tap()
       await page.locator('.destination[aria-label="' + farms[i] + '"]').tap()
       await wait('mode-go', 'Visit ' + farms[i])
       await tap('#mode-go')
@@ -930,6 +941,10 @@ try {
       )
       assert.equal(await page.locator('.site-tag.build').count(), upgrades[i].length)
       for (const [j, [, , price]] of upgrades[i].entries()) {
+        if (!openPad(i, j)) {
+          assert.ok(await page.locator('[data-site="pad-' + j + '"]').isHidden())
+          continue
+        }
         assert.match(
           await page.locator('[data-site="pad-' + j + '"]').getAttribute('aria-label'),
           new RegExp(price + ' coins$'),

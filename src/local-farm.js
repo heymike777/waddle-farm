@@ -1,9 +1,9 @@
+import { applySupply, migrateSupply } from './supply.js'
 import { encodeOutfit } from './outfits.js'
 import { unload } from './truck.js'
-import { capacity, upgradePad, crewOutside, fits } from './backpack.js'
+import { capacity, upgradePad } from './backpack.js'
 import {
   activeCrew,
-  henSlot,
   helperSlot,
   costs,
   isHire,
@@ -16,19 +16,29 @@ import {
   festivalPrices,
   roundBonus,
 } from './economy.js'
-import { settleCoop, visitCoop, restartCoop, dairy, mixedAt } from './mixed-pen.js'
+import { dairy } from './mixed-pen.js'
 import { applyMill } from './mill.js'
 import { applyCut } from './work-sites.js'
 import { home } from './farmhand.js'
-import { joinEstate, padPrice, pads, legacyFrontier, unlocked, landCost, onLandPad } from './estate.js'
+import {
+  rank,
+  neighbour,
+  joinEstate,
+  padPrice,
+  pads,
+  legacyFrontier,
+  unlocked,
+  landCost,
+  onLandPad,
+} from './estate.js'
 // Browser-only test wallet. Its identifier, inventory and saves are never sent
 // to Solana. Reuse the game's order and production previews for local play.
 import { penVisit, resumePen } from './coop.js'
 import { readStage, stageSize } from './chain.js'
-import { farms, jobsFor, atJob, orderFor, stageProgress, upgradeOffer, crewReady, prime } from './chapter.js'
+import { farms, jobsFor, atJob, orderFor, stageProgress, upgradeOffer, openPad, prime } from './chapter.js'
 import { adventure } from './progression.js'
 import { largestOrder, price, potatoPrice, orderSize, queueDelay } from './market.js'
-import { plotAt, sale, saleRadius, gardenDelayMs, regrow, harvestDelay, throwDelay } from './rules.js'
+import { plotAt, sale, saleRadius, gardenDelayMs, harvestDelay, throwDelay } from './rules.js'
 
 export const demoKey = 'pocket-harvest.demo.v1'
 
@@ -163,42 +173,6 @@ function deliver(s, i, stall) {
   s.stageXp += 10 + Math.floor(value / 2)
 }
 
-function shift(s, t) {
-  if (!crewReady(s, t)) return
-  const stock = s.stock,
-    flags = activeCrew(s, t)
-  if (flags & 1 && fits(s, 0) && s.ready[0] <= t) {
-    stock[0] += Math.min(9, capacity(s) - stock[0] - (s.outside?.[0] ?? 0))
-    s.ready[0] = t + regrow.wheat
-    delete s.plotEnds
-  }
-  if (flags & 2) {
-    settleCoop(s, 8, t)
-    for (let k = 0; k < 6 && fits(s, 2); k++) if (s.site & (1 << k)) visitCoop(s, 8, 12, k)
-    const n = Math.min(s.stored, Math.max(0, capacity(s) - stock[2] - (s.outside?.[2] ?? 0)))
-    s.stored -= n
-    stock[2] += n
-    const load = Math.min(3, stock[0], mixedAt(s, 8, t).room)
-    s.feed += load
-    stock[0] -= load
-    restartCoop(s, 8, t)
-  }
-  if (flags & 4 && stock[0] >= 6 && fits(s, 4, 2)) {
-    stock[0] -= 6
-    stock[4] += 2
-  }
-  if (flags & 8 && stock[4] >= 2 && fits(s, 6)) {
-    stock[4] -= 2
-    stock[6]++
-  }
-  const [[item, amount]] = orderFor(8, s)
-  if (flags & 16 && stock[item] >= amount) {
-    deliver(s, 8, 0)
-    if (item === 6 && (flags & 13) === 13) s.extra = 1
-  }
-  s.ready[4] = t + 8
-}
-
 function duration(i, s, { op, arg }) {
   const u = s.upgrades
   if (op === 3) return dairy(s, i).seconds
@@ -255,13 +229,21 @@ function tendPen(s, zone, { op, arg, x, z, at }) {
 function production(s, i, { op, arg, at, x, z }) {
   const t = Math.floor(at / 1000)
   const u = s.upgrades
+  if (
+    (op === 8 && !openPad(i, arg)) ||
+    (i === 2 && [0, 14].includes(op)) ||
+    op === 9 ||
+    (op === 10 && !openPad(i, arg)) ||
+    (i >= 4 &&
+      [0, 1, 2, 3, 4, 5, 6, 12, 13].includes(op) &&
+      !{ 0: [7, 8], 2: [4], 3: [5], 4: [6], 5: [7] }[op]?.includes(i))
+  )
+    throw Error('Wrong production zone')
   if (i === 8) s.flags = activeCrew(s, t)
   const pen = i === 2 || i === 3
   if (op === 8 || op === 10 || op === 11 || (!pen && op !== 0 && op !== 6 && op !== 9)) {
     if (!atJob(i, s, { op, arg }, { x, z, at })) throw Error('Out of reach')
   }
-  const coop = i >= 4 && henSlot[i] >= 0 && [1, 8, 12, 13].includes(op)
-  if (coop) settleCoop(s, i, t)
   if (pen) {
     if (op >= 14) tendPen(s, i, { op, arg, at, x, z })
     else penVisit(s, { op, arg, at, x, z }, i)
@@ -289,14 +271,10 @@ function production(s, i, { op, arg, at, x, z }) {
     if (i === 8 && rental) s.flags |= 1 << arg
   } else if (i === 2 || i === 3) {
     if (op === 7) deliver(s, i, 0)
-  } else if (coop) {
-    visitCoop(s, i, op, arg)
-    s.position = { x, z, at }
   } else if (op === 0 || op === 6) {
     applyCut(i, s, { op, arg, at, x, z })
     s.position = { x, z, at }
-  } else if (op === 9 && i === 8) shift(s, t)
-  else if (op === 10 && i === 8 && arg < 5 && onShift(s, arg, t)) s.flags ^= 1 << arg
+  } else if (op === 10 && i === 8 && arg < 5 && onShift(s, arg, t)) s.flags ^= 1 << arg
   else if (op === 11 && i === 7 && arg < 6 && u[arg] && u.slice(0, 6).includes(0)) {
     const free = u.indexOf(0)
     u[free] = 1
@@ -309,7 +287,6 @@ function production(s, i, { op, arg, at, x, z }) {
     if (job.mill) applyMill(s, t)
     else runJob(s, i, job, t)
   }
-  if (coop) restartCoop(s, i, t)
   stageProgress(i, s).goals.forEach(({ value, target }, j) => {
     if (value >= target) s.mask |= 1 << j
   })
@@ -348,7 +325,7 @@ export function localFarm(storage, { demo = false } = {}) {
       rev: 0,
       economy: 2,
       active: 0,
-      frontier: demo ? 6 : 0,
+      frontier: demo ? 9 : 0,
       paid: 0,
       fields: farms.map((_, i) => freshField(i)),
     }
@@ -363,6 +340,10 @@ export function localFarm(storage, { demo = false } = {}) {
   if (profile.economy !== 2) {
     migrateDeposit(profile)
     profile.economy = 2
+    save(profile)
+  }
+  if (!profile.supply) {
+    migrateSupply(profile)
     save(profile)
   }
   const { wallet } = profile
@@ -401,25 +382,12 @@ export function localFarm(storage, { demo = false } = {}) {
           play(current.fields[zone], zone, action)
         }
       } else if (op === 7 && Number.isInteger(payload) && payload !== i && unlocked(current, payload)) {
-        const crew = current.fields[8]
-        crew.outside = crewOutside(current.fields)
-        crew.flags = activeCrew(crew, now)
-        if (crew.flags && !crew.jobs[3]) {
-          if (!crew.ready[4]) crew.ready[4] = now + 8
-          for (let n = 0; n < 8 && crewReady(crew, now); n++) {
-            // Skip idle time while the farmer waits for the next harvest.
-            const shiftAt = crewReady(crew, crew.ready[4]) ? crew.ready[4] : crew.ready[0]
-            production(crew, 8, { op: 9, arg: 0, at: shiftAt * 1000 })
-          }
-          if (crew.ready[4] <= now) crew.ready[4] = now + 8
-        }
-        delete crew.outside
         current.active = payload
       } else if (op === 12) {
         const { plot, x, z, at } = payload
         if (
-          i !== current.frontier ||
-          plot !== i + 1 ||
+          rank(i) !== current.frontier ||
+          plot !== neighbour(i) ||
           !current.fields[plot] ||
           !onLandPad(payload) ||
           !s.coins
@@ -430,16 +398,17 @@ export function localFarm(storage, { demo = false } = {}) {
         s.position = { x, z, at }
         current.paid += amount
         if (current.paid === landCost(plot)) {
-          current.frontier = plot
+          current.frontier++
           current.paid = 0
         }
-      } else if (op === 15) unload(current, payload, Date.now())
+      } else if (op === 16) applySupply(current, payload, now, deliver)
+      else if (op === 15) unload(current, payload, Date.now())
       else if (op === 10 && i >= 2 && payload.op < 14) production(s, i, payload)
-      else if (op === 11 && payload.zone <= current.frontier && helperSlot[payload.zone] >= 0)
+      else if (op === 11 && unlocked(current, payload.zone) && helperSlot[payload.zone] >= 0)
         assist(current.fields[payload.zone], payload.zone, payload, now)
       else if (
         op === 11 &&
-        payload.zone <= current.frontier &&
+        unlocked(current, payload.zone) &&
         [2, 3].includes(payload.zone) &&
         [14, 15, 16, 17].includes(payload.op)
       )
