@@ -318,6 +318,7 @@ try {
       const key = 'pocket-harvest.local.v1'
       const profile = JSON.parse(localStorage.getItem(key))
       const coop = profile.fields[2]
+      coop.upgrades[4] = 2
       coop.site = 63
       coop.stalls[0] = 60
       coop.ready[1] = Math.floor(Date.now() / 1000) - 200
@@ -353,7 +354,7 @@ try {
     await page.waitForTimeout(1100)
     await tap('#trough-label')
     await wait('work-stock', 'Sheep are grazing')
-    await wait('basket-label', '🧶 3 · Collect')
+    await wait('basket-label', '🧶 3/16 · Collect')
     await tap('#basket-label')
     await wait('work-stock', '🧶 3')
     await page.waitForTimeout(1000)

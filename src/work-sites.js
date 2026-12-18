@@ -11,6 +11,7 @@ export const buildSites = [
     [-4.56, -2],
     [1.55, -2.8],
     [1.57, 1.02],
+    [-0.48, -2.35],
   ]),
   points([
     [-4.56, 2.1],
@@ -18,13 +19,21 @@ export const buildSites = [
     [-3.13, 4.6],
     [1.55, -2.8],
     [1.57, 1.02],
+    [-0.48, -2.35],
   ]),
-  points([[1.55, -2.02]]),
+  points([
+    [1.55, -2.02],
+    [-0.8, -2.35],
+  ]),
   points([
     [1.8, -1.05],
     [-2.85, 1.8],
+    [1.8, -5.3],
   ]),
-  points([[-2.46, 4.6]]),
+  points([
+    [-2.46, 4.6],
+    [-0.48, -2.48],
+  ]),
   points([
     [-3.35, -2.35],
     [-1.42, -2.35],
@@ -50,15 +59,16 @@ export const buildSites = [
 export const buildIcons = [
   [],
   [],
-  ['🐔', '⚡', '🌾', '🥚'],
-  ['🐑', '🌿', '✂️', '🌿', '🧶'],
-  ['⚒️'],
-  ['🏠', '⚡'],
-  ['🔥'],
+  ['🐔', '⚡', '🌾', '🥚', '🥚'],
+  ['🐑', '🌿', '✂️', '🌿', '🧶', '🧶'],
+  ['⚒️', '🌾'],
+  ['🏠', '⚡', '🐄'],
+  ['🔥', '🌾'],
   Array(6).fill('🐝'),
   ['🌾', '🐔', '🥣', '🍞', '🪙'],
   ['🥕', '🥛', '🍞', '🍯'],
 ]
+export const secondCow = { x: 2.76, z: -5.05, size: 1.44 }
 // The cow stands behind the feeding point so its muzzle reaches the player.
 export const dairyCow = { x: 2.18, z: -3.1, size: 1.5 }
 export const stations = points([
@@ -114,7 +124,8 @@ export function applyCut(i, s, p) {
     const id = cropAt(i, j)
     if (s.stock[id] >= 255) continue
     const blossom = id === 10 && s.site & 37 & (1 << (Math.floor(j / 4) + (j % 4) / 2))
-    s.stock[id] = Math.min(255, s.stock[id] + (blossom ? 2 : 1))
+    const doubleWheat = (i === 4 || i === 6) && s.upgrades[1]
+    s.stock[id] = Math.min(255, s.stock[id] + (blossom || doubleWheat ? 2 : 1))
     s.plotEnds[j] = end
   }
   s.ready[0] = end

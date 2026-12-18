@@ -5,7 +5,17 @@ import { atJob, jobPoint, upgrades, worldJobs } from './src/chapter.js'
 import { applyCut, buildSites, gather, plots, station } from './src/work-sites.js'
 import { penObstacles, penRoute, resolveFences } from './src/pen-fences.js'
 import { localFarm } from './src/local-farm.js'
-import { pastureRows, penAt, penVisit, penPlots, feeder, contact } from './src/coop.js'
+import {
+  pastureRows,
+  penAt,
+  penVisit,
+  penPlots,
+  feeder,
+  contact,
+  basket,
+  basketBody,
+  nests,
+} from './src/coop.js'
 import { improvement } from './src/improvements.js'
 import { penHand, stepPenHand } from './src/pen-hands.js'
 
@@ -206,4 +216,91 @@ test('Windmill Fields accepts 37 wheat alongside an old batch and runs unattende
   assert.equal(collected.stock[4], 14)
   assert.equal(collected.extra, 42)
   assert.throws(() => visit(2, 131), /Task unavailable/)
+})
+
+function visitZone(i, coins, grain = 0) {
+  let value = null
+  const store = {
+    getItem: () => value,
+    setItem: (_, v) => {
+      value = v
+    },
+  }
+  localFarm(store)
+  const profile = JSON.parse(value)
+  profile.active = profile.frontier = i
+  const field = profile.fields[i]
+  field.coins = coins
+  field.stock[0] = grain
+  value = JSON.stringify(profile)
+  return (t, op, point, arg = 0) => {
+    const farm = localFarm(store)
+    return farm.update(farm.state.rev, 10, { op, arg, ...point, at: t * 1000 })
+  }
+}
+
+test('pen storage is bought in two steps, with no lost feed or instant catch-up when space opens', () => {
+  for (const zone of [2, 3]) {
+    const coop = zone === 2
+    const visit = visitZone(zone, 320, 60)
+    const slot = zone + 2
+    const buy = (t) => visit(t, 8, buildSites[zone][slot], slot)
+    const initial = visit(10, 1, feeder)
+    assert.equal(penObstacles(zone, initial).includes(basketBody), !coop)
+    const full = penAt(initial, 900, zone)
+    assert.deepEqual([full.eggs, full.stored, full.feed, full.next], coop ? [7, 0, 57, 0] : [0, 15, 55, 0])
+    const expanded = buy(900)
+    assert.equal(expanded.coins, 240)
+    assert.equal(expanded.ready[1], coop ? 906 : 908)
+    assert.equal(penObstacles(zone, expanded).includes(basketBody), !coop)
+    assert.throws(() => visit(1000, 8, basket, slot), /Out of reach/)
+    const final = buy(1800)
+    assert.equal(final.coins, 0)
+    assert.equal(final.upgrades[slot], 2)
+    assert.equal(penObstacles(zone, final).includes(basketBody), true)
+    assert.deepEqual([final.site, final.stalls[1], final.stalls[0]], coop ? [63, 0, 54] : [0, 48, 44])
+    const picked = visit(2700, 13, basket)
+    assert.equal(picked.stock[zone], coop ? 54 : 180)
+    assert.equal(picked.stalls[0], 0)
+    assert.throws(() => buy(2800), /Upgrade unavailable/)
+    const short = visitZone(zone, 319)
+    short(10, 8, buildSites[zone][slot], slot)
+    assert.throws(() => short(15, 8, buildSites[zone][slot], slot), /Upgrade unavailable/)
+  }
+})
+
+test('old overflow stays collectible and clearing a full starter pen restarts its timer', () => {
+  for (const zone of [2, 3]) {
+    const s = readStage(new Uint8Array(stageSize), 0, zone)
+    s.stalls[1] = 87
+    s.stalls[0] = 10
+    if (zone === 2) s.site = 63
+    assert.ok(penObstacles(zone, s).includes(basketBody))
+    penVisit(s, { ...basket, at: 1e6, op: 13, arg: 0 }, zone)
+    assert.equal(s.stock[zone], 87)
+    if (zone === 2) {
+      assert.ok(!penObstacles(zone, s).includes(basketBody))
+      penVisit(s, { ...nests[5], at: 2e6, op: 12, arg: 5 })
+      assert.equal(s.ready[1], 0)
+      penVisit(s, { ...nests[0], at: 3e6, op: 12, arg: 0 })
+      assert.equal(s.ready[1], 3006)
+    } else assert.equal(s.ready[1], 1008)
+    assert.equal(s.stalls[0], 10)
+  }
+})
+
+test('purchased cow affects the next batch, and both wheat upgrades double actual harvests', () => {
+  const milk = visitZone(5, 160, 4)
+  const cow = station(5, 3)
+  milk(10, 3, cow)
+  assert.equal(milk(11, 8, buildSites[5][2], 2).coins, 0)
+  assert.equal(milk(17, 3, cow).stock[5], 3)
+  milk(18, 3, cow)
+  assert.equal(milk(25, 3, cow).stock[5], 9)
+  for (const zone of [4, 6]) {
+    const wheat = visitZone(zone, 96)
+    assert.equal(wheat(10, 8, buildSites[zone][1], 1).coins, 0)
+    assert.equal(wheat(20, 0, plots[0]).stock[0], 6)
+    assert.throws(() => wheat(21, 0, plots[0]), /No ripe crop/)
+  }
 })

@@ -67,7 +67,7 @@ export function stepPenHand(h, s, zone, dt, at, player) {
   const job = task(h, s, zone, t, player)
   if (!job) return
   const { point, op, arg } = job
-  if (!walkWorker(h, dt, 3.1, point, player, penObstacles(zone))) return
+  if (!walkWorker(h, dt, 3.1, point, player, penObstacles(zone, s))) return
   if (t < s.handTimes[h.role] + 2) return
   return { zone, op, arg, at, x: h.x, z: h.z }
 }

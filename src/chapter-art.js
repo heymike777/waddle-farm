@@ -7,8 +7,8 @@ import { penFences } from './pen-fences.js'
 import { penScene } from './coop-art.js'
 import { carrot } from './animals.js'
 import { windmill, fence, counter } from './farm.js'
-import { buildSites, station, cropAt, plotEnd, nearSite, dairyCow } from './work-sites.js'
-import { prime, festivalStalls, orderFor, upgrades } from './chapter.js'
+import { buildSites, station, cropAt, plotEnd, nearSite, dairyCow, secondCow } from './work-sites.js'
+import { prime, festivalStalls, orderFor, upgrades, storagePad } from './chapter.js'
 const sides = [-1, 1],
   ivory = 0xfff9df,
   ink = 0x39211f,
@@ -213,7 +213,7 @@ function millDeck(parent, point) {
 }
 function constructionPad(parent, i, j, point) {
   const base = group(parent, point.x, 0, point.z)
-  const hire = i === 8 || (i <= 3 && j >= i)
+  const hire = i === 8 || (i <= 3 && j >= i && j < i + 2)
   shade(base, 0, 0, 1.96, 1.7)
   if (hire) {
     cyl(base, 0x854020, 0, 0.06, 0, 0.76, 0.12)
@@ -231,7 +231,19 @@ function constructionPad(parent, i, j, point) {
   }
   const item = group(base)
   if (hire) workCap(item).rotation.x = -0.26
-  else if ((i === 2 || i === 3) && j === 0) {
+  else if (storagePad(i, j)) {
+    cyl(item, 0xa55521, 0, -0.15, 0, 0.36, 0.32, 1.32)
+    ring(item, 0xffc450, 0, 0, 0, 0.45, 0.06)
+    for (const n of [-1, 0, 1])
+      ball(item, i === 2 ? ivory : 0xeb6b24, n * 0.24, 0.08, 0, 0.27, i === 2 ? 0.4 : 0.28, 0.28)
+  } else if (i === 5 && j === 2) {
+    const calf = critter(item, 5)
+    calf.base.scale.setScalar(0.82)
+    calf.base.position.y = -0.38
+    calf.base.rotation.y = -0.6
+  } else if ((i === 4 || i === 6) && j === 1) {
+    grain(item, false).position.y = -0.24
+  } else if ((i === 2 || i === 3) && j === 0) {
     const miniature = critter(item, i)
     miniature.base.scale.setScalar(0.78)
     miniature.base.position.y = -0.38
@@ -318,7 +330,8 @@ function workshops(root, i, plots) {
   tick.push((s, t, now) =>
     plants.forEach(({ o, j }) => {
       const left = plotEnd(s, j) - now
-      o.scale.setScalar(left > 0 ? Math.max(0.035, 0.48 - left * 0.022) : 1)
+      const double = (i === 4 || i === 6) && s.upgrades[1]
+      o.scale.setScalar(left > 0 ? Math.max(0.035, 0.48 - left * 0.022) : double ? 1.35 : 1)
       o.rotation.z = 0.12 * Math.sin(t * 2.3 + j)
     }),
   )
@@ -346,6 +359,12 @@ function workshops(root, i, plots) {
     const a = critter(g, 5)
     here(a.base, dairyCow.x, dairyCow.z, dairyCow.size).rotation.y = -0.83
     tick.push((s, t, now) => a.pose(t, s.ready[3] > now, true))
+    if (i === 5) {
+      const other = critter(g, 5)
+      here(other.base, secondCow.x, secondCow.z, secondCow.size).rotation.y = -0.52
+      show(other.base, (s) => s.upgrades[2])
+      tick.push((s, t, now) => other.pose(t + 0.38, s.ready[3] > now, true))
+    }
   }
   if ([4, 6, 8, 9].includes(i)) {
     const mills = group(g, 2.2, 0, -4.58)

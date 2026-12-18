@@ -4,9 +4,9 @@ import { home } from './farmhand.js'
 import { joinEstate, padPrice, pads, legacyFrontier, unlocked, landCost, onLandPad } from './estate.js'
 // Browser-only test wallet. Its identifier, inventory and saves are never sent
 // to Solana. Reuse the game's order and production previews for local play.
-import { penVisit } from './coop.js'
+import { penVisit, resumePen } from './coop.js'
 import { readStage, stageSize } from './chain.js'
-import { farms, jobsFor, atJob, orderFor, stageProgress, upgrades, crewReady, prime } from './chapter.js'
+import { farms, jobsFor, atJob, orderFor, stageProgress, upgradeOffer, crewReady, prime } from './chapter.js'
 import { adventure } from './progression.js'
 import { largestOrder, price, potatoPrice, orderSize, queueDelay } from './market.js'
 import { plotAt, sale, saleRadius, gardenDelayMs, regrow, harvestDelay, throwDelay } from './rules.js'
@@ -232,12 +232,13 @@ function production(s, i, { op, arg, at, x, z }) {
   }
   if (op === 8 || op === 10 || op === 11) s.position = { x, z, at }
   if (op === 8) {
-    const [, limit, cost] = upgrades[i][arg]
+    const [, limit, cost] = upgradeOffer(i, arg, s)
     if (u[arg] >= limit || s.coins < cost) throw Error('Upgrade unavailable')
     if (i === 4) applyMill(s, t, true)
     s.coins -= cost
     u[arg]++
-    if (pen && arg >= i) {
+    if (pen) resumePen(s, i, t)
+    if (pen && arg >= i && arg < i + 2) {
       s.handTimes ??= [0, 0]
       s.handTimes[arg - i] = t
       s.jobs[arg - i + 1] = 0

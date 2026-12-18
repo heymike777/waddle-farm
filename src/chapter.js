@@ -16,8 +16,8 @@ export const farms = [
 export const hints = [
   'Stand on the coin platform to the left to open Potato Hills. Each star gives 250 XP.',
   'Deliver potatoes to the purple stall. Walk right to visit the carrot stand. Both crops share your bag.',
-  'Walk through wheat, fill the trough, then collect eggs from the nests and overflow basket for the egg stand.',
-  'Walk through grass, fill the trough, then collect wool from the basket and take it to the teal stand.',
+  'Bring wheat to the trough. Collect eggs from the nests. Buy three more nests, then a basket for 600 extra eggs.',
+  'Fill the trough with grass. Collect wool at the shelves and sell it at the teal stall. Expand the shelves, then buy a big basket.',
   'Bring wheat to the mill. Every 3 wheat makes 1 sack of flour. Pick up the sacks and sell them at the purple stall.',
   'Walk over carrots and wheat. Feed the hens and cow to collect eggs and milk. Deliver in parts and get paid for the full basket.',
   'Bring wheat to the mill, cow and hens. The oven bakes the pastry in the current order.',
@@ -75,6 +75,7 @@ export const upgrades = [
     ['Faster feeding', 2, 40],
     ['Feed keeper', 1, 32],
     ['Egg seller', 1, 48],
+    ['Add 3 nests', 2, 80],
   ],
   [
     ['Add a sheep', 5, 24],
@@ -82,17 +83,30 @@ export const upgrades = [
     ['Sharper shears', 2, 32],
     ['Feed keeper', 1, 32],
     ['Wool seller', 1, 48],
+    ['More shelves', 2, 80],
   ],
-  [['Build second mill', 1, 60]],
+  [
+    ['Build second mill', 1, 60],
+    ['Double wheat', 1, 96],
+  ],
   [
     ['Expand dairy barn', 2, 48],
     ['Faster milking', 2, 48],
+    ['Add a cow', 1, 160],
   ],
-  [['Faster oven', 2, 60]],
+  [
+    ['Faster oven', 2, 60],
+    ['Double wheat', 1, 96],
+  ],
   sites.map((name, i) => [name + (prime.includes(i) ? ' ✿' : ''), 1, 36]),
   workers.map((name) => [name, 1, 48]),
   markets.map((name) => [name + ' stall', 2, 48]),
 ]
+export const storagePad = (i, j) => (i === 2 || i === 3) && j === i + 2
+export function upgradeOffer(i, j, s) {
+  if (storagePad(i, j) && s.upgrades[j] === 1) return ['Big basket', 2, 240]
+  return upgrades[i][j]
+}
 const count = (n) => n.toString(2).split('1').length - 1
 export function stageProgress(i, s = {}) {
   const { sales = 0, units = 0, extra = 0, flags = 0, site = 0, mask = 0, upgrades: u = [0, 0] } = s
@@ -117,7 +131,7 @@ export function stageProgress(i, s = {}) {
     [
       ['Fill mixed orders', sales, 25],
       ['Sell milk', units, 80],
-      ['Upgrade both barns', u[0] + u[1], 4],
+      ['Improve the barn and milking', u[0] + u[1], 4],
     ],
     [
       ['Sell pastries', units, 40],
@@ -231,7 +245,7 @@ export function jobsFor(i, s, now, stall = 0) {
       disabled,
     })
   } else if ([6, 8, 9].includes(i)) job(2, 0, 4, 'Mill flour', 2, [[0, 6]])
-  if ([5, 6, 9].includes(i)) job(3, 0, 5, 'Feed cows', i === 5 ? 3 + u[0] : 3, [[0, 2]])
+  if ([5, 6, 9].includes(i)) job(3, 0, 5, 'Feed cows', i === 5 ? 3 + u[0] + 3 * u[2] : 3, [[0, 2]])
   if ([6, 8, 9].includes(i))
     for (let k = 0; k < (i === 6 ? 4 : 1); k++)
       job(4, k, 6 + k, 'Bake ' + labels[6 + k].toLowerCase(), 1, recipes[k])

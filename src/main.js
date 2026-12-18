@@ -373,7 +373,7 @@ for (const [i, el] of routes.entries()) {
     const sign = i ? 1 : -1
     // Approach the lane from beyond the pen before crossing the zone boundary.
     const exit = { x: sign * 7, z: 0.34 }
-    if (!penObstacles(stage).length) aim(Math.max(-4, Math.min(1, player.x)), 0.34, exit)
+    if (!penObstacles(stage, account.state).length) aim(Math.max(-4, Math.min(1, player.x)), 0.34, exit)
     else if (sign > 0 && player.z > 1.1 && player.x < 2) aim(1.24, 1.1, exit)
     else aim(sign * 4.65, 0.34, exit)
   }
@@ -789,7 +789,7 @@ let press = null,
   target = null
 function aim(x, z, next) {
   const goal = { x, z, next }
-  target = gameModes.active ? goal : penRoute(player, goal, penObstacles(stage))
+  target = gameModes.active ? goal : penRoute(player, goal, penObstacles(stage, account.state))
 }
 function inputEnd() {
   press = null
@@ -859,6 +859,7 @@ canvas.onpointerup = (e) => {
         ['trough-label', feeder],
         ['basket-label', basket],
       ]) {
+        if ($(id).hidden) continue
         const r = $(id).getBoundingClientRect()
         if (e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom) {
           work.penTap(point.x, point.z, false)
@@ -1006,7 +1007,7 @@ function walk(dt) {
     player.z = customerSpot.z + ((player.z - customerSpot.z) * 1.01) / d
   }
   if (saved && !gameModes.active) {
-    const fences = penObstacles(stage)
+    const fences = penObstacles(stage, account.state)
     resolveFences(player, fences)
     const road = Math.abs(player.z - 0.34) < 1.36
     const left = unlocked(account.state, stage + 1),

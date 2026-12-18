@@ -2,7 +2,17 @@ import { group, ball, box, cyl, ring, line, shade, PI } from './toys.js'
 import { beaver } from './beaver.js'
 import { yarn } from './animals.js'
 import { counter } from './farm.js'
-import { penAt, basket, feeder, nests, pastureRows, flockSize } from './coop.js'
+import {
+  penAt,
+  basket,
+  feeder,
+  nests,
+  pastureRows,
+  flockSize,
+  storageLevel,
+  nestCount,
+  hasBasket,
+} from './coop.js'
 
 function egg(parent, x, y, z, size = 1) {
   const o = group(parent, x, y, z)
@@ -72,6 +82,29 @@ export function woolBundle(parent) {
   }
 }
 
+function woolShelves(g) {
+  const root = group(g, basket.x, 0, basket.z)
+  shade(root, 0, 0, 2.7, 1.94)
+  const rows = Array.from({ length: 3 }, (_, j) => {
+    const row = group(root, 0, 0.08 + j * 0.49, 0.28 - j * 0.28)
+    box(row, 0xe29243, 0, 0, 0, 2.15, 0.14, 0.92)
+    box(row, 0xffc362, 0, 0.08, 0.43, 2.18, 0.11, 0.1)
+    for (const d of [-1, 1]) {
+      box(row, 0x98501e, d, 0.2, 0, 0.13, 0.53, 0.92)
+      ball(row, 0xffcf41, d, 0.23, 0.47, 0.09)
+    }
+    const balls = Array.from({ length: 4 }, (_, k) => yarn(row, (k - 1.5) * 0.46, 0.29, 0.19))
+    return (level, count) => {
+      row.position.y = j === 0 || level ? 0.08 + j * 0.49 : -60
+      balls.forEach((b, k) => b.scale.setScalar(count > 16 * j + 4 * k ? 0.92 : 0.001))
+    }
+  })
+  return (level, count) => {
+    root.position.y = level === 2 ? -60 : 0
+    rows.forEach((update) => update(level, count))
+  }
+}
+
 function produceBasket(g, sheep) {
   const base = group(g, basket.x, 0, basket.z)
   shade(base, 0, 0, 2.82, 1.94)
@@ -118,7 +151,8 @@ function produceBasket(g, sheep) {
   })
   let last = 0,
     bounce = -1
-  return (count, t) => {
+  return (count, t, visible) => {
+    base.position.y = visible ? 0 : -60
     if (count > last) bounce = t
     last = count
     const a = Math.min(1, (t - bounce) * 2.8)
@@ -163,6 +197,7 @@ export function penScene(root, plots, grain, critter, zone) {
     for (const k of [-1, 1]) ball(trough, 0x91512d, 0.76 * k, 0.34, d * 0.39, 0.09)
   }
   const fillBasket = produceBasket(g, sheep)
+  const shelves = sheep ? woolShelves(g) : null
   const bundles = [0, -1, 1, -2, 2, 0, -1, 1, -2, 2].map((x, j) => {
     const o = sheaf(trough, grain, sheep)
     const back = j >= 5
@@ -355,7 +390,8 @@ export function penScene(root, plots, grain, critter, zone) {
         )
         f.blade.rotation.z = angle + age * 7
       }
-      fillBasket(stored, t)
+      fillBasket(stored, t, hasBasket(s, zone))
+      shelves?.(storageLevel(s, zone), stored)
       let visible = feed
       if (unloading) {
         const { start, amount, flights } = unloading
@@ -366,6 +402,7 @@ export function penScene(root, plots, grain, critter, zone) {
       bundles.forEach((o, j) => o.scale.setScalar(j < visible ? 0.91 + Math.min(50, visible) * 0.004 : 0.001))
       beds.forEach((o, j) => {
         const bit = 1 << j
+        o.parent.position.y = j < nestCount(s) || eggs & bit ? 0 : -60
         if (eggs & bit && !(lastEggs & bit)) born[j] = t
         const age = Math.min(1, (t - born[j]) * 3.6)
         o.scale.setScalar(eggs & bit ? 1.26 * (age + 0.51 * Math.sin(PI * age)) : 0.001)

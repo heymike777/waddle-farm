@@ -7,7 +7,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { localFarm } from './src/local-farm.js'
 import { useTestWallet, gameLink } from './src/wallets.js'
-import { jobsFor, upgrades, crewReady, jobPoint } from './src/chapter.js'
+import { jobsFor, upgrades, upgradeOffer, crewReady, jobPoint } from './src/chapter.js'
 import { orderSize } from './src/market.js'
 import { penAt, basket, feeder, nests, contact } from './src/coop.js'
 import { plotAt, sale } from './src/rules.js'
@@ -144,7 +144,9 @@ test('local Adventure plays through all ten islands, with saved hires, stock and
     for (let n = 0; s.mask !== 7 && n < 1500; n++) {
       at += 10000
       const now = Math.floor(at / 1000)
-      const buy = upgrades[i].findIndex(([, max, cost], arg) => s.upgrades[arg] < max && s.coins >= cost)
+      const buy = upgrades[i].findIndex(
+        ([, max], arg) => s.upgrades[arg] < max && s.coins >= upgradeOffer(i, arg, s)[2],
+      )
       if (i === 3 && buy < 0) {
         const { stored } = penAt(s, now, i)
         const point = s.stock[3] ? sale : stored ? basket : s.stock[0] ? feeder : { x: -2.1, z: -5.3 }

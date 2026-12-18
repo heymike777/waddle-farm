@@ -24,17 +24,24 @@ const PRICES: [u32; 12] = [2, 4, 8, 9, 10, 12, 24, 36, 40, 74, 6, 14];
 const RECIPES: [[u8; 3]; 4] = [[2, 0, 0], [2, 1, 0], [1, 1, 1], [3, 2, 2]];
 fn build_site(zone: u8, k: usize) -> Option<(i16, i16)> {
     let sites: &[(i16, i16)] = match zone {
-        2 => &[(-4560, 2100), (-4560, -2000), (1550, -2800), (1570, 1020)],
+        2 => &[
+            (-4560, 2100),
+            (-4560, -2000),
+            (1550, -2800),
+            (1570, 1020),
+            (-480, -2350),
+        ],
         3 => &[
             (-4560, 2100),
             (-4560, -2000),
             (-3130, 4600),
             (1550, -2800),
             (1570, 1020),
+            (-480, -2350),
         ],
-        4 => &[(1550, -2020)],
-        5 => &[(1800, -1050), (-2850, 1800)],
-        6 => &[(-2460, 4600)],
+        4 => &[(1550, -2020), (-800, -2350)],
+        5 => &[(1800, -1050), (-2850, 1800), (1800, -5300)],
+        6 => &[(-2460, 4600), (-480, -2480)],
         7 => &[
             (-3350, -2350),
             (-1420, -2350),
@@ -117,6 +124,9 @@ impl Stage {
     fn buy(&mut self, i: u8, k: usize) -> ProgramResult {
         check(k < 6)?;
         let (limit, price) = match i {
+            2 | 3 if k == usize::from(i) + 2 => (2, if self.upgrades[k] == 0 { 80 } else { 240 }),
+            4 | 6 if k == 1 => (1, 96),
+            5 if k == 2 => (1, 160),
             2 => [(3, 24), (2, 40), (1, 32), (1, 48), (0, 0), (0, 0)][k],
             3 => [(5, 24), (2, 40), (2, 32), (1, 32), (1, 48), (0, 0)][k],
             4 if k == 0 => (1, 60),
@@ -298,7 +308,7 @@ impl Stage {
                 self.take(GRAIN, 2)?;
                 (
                     MILK,
-                    if i == 5 { 3 + u[0] } else { 3 },
+                    if i == 5 { 3 + u[0] + 3 * u[2] } else { 3 },
                     if i == 5 { 7 - u32::from(u[1]) } else { 5 },
                 )
             }
@@ -412,6 +422,33 @@ impl Stage {
         let start = 4 + 4 * role;
         self.stock[start..start + 4].copy_from_slice(&t.to_le_bytes());
     }
+    fn pen_delay(&self, sheep: bool) -> u32 {
+        if sheep {
+            8 - u32::from(self.upgrades[1] + self.upgrades[2])
+        } else {
+            6 - u32::from(self.upgrades[1])
+        }
+    }
+    // Number of whole feed portions whose output fits. Existing goods above
+    // the new limits remain collectible. The next cycle waits for space.
+    fn pen_space(&self, sheep: bool, pending: u16) -> u16 {
+        if sheep {
+            let capacity: u16 = match self.upgrades[5] {
+                0 => 16,
+                1 => 48,
+                _ => 600,
+            };
+            capacity.saturating_sub(self.stalls[1] + pending) / (3 + u16::from(self.upgrades[0]))
+        } else {
+            let nests = if self.upgrades[4] == 0 { 7 } else { 63 };
+            let room = if self.upgrades[4] == 2 {
+                600u16.saturating_sub(self.stalls[1])
+            } else {
+                0
+            };
+            (room + (nests & !self.site).count_ones() as u16).saturating_sub(pending)
+        }
+    }
     // Pens use extra for cut plots, site for occupied nests and stalls for feed and output.
     fn pen(&mut self, i: u8, a: &super::Action, k: usize, t: u32) -> ProgramResult {
         const LIMIT: u16 = 60;
@@ -456,12 +493,8 @@ impl Stage {
             }
             self.flags = 1;
         }
-        let delay = if sheep {
-            8 - u32::from(self.upgrades[1] + self.upgrades[2])
-        } else {
-            6 - u32::from(self.upgrades[1])
-        };
-        if self.ready[1] == 0 && self.stalls[0] > 0 {
+        let delay = self.pen_delay(sheep);
+        if self.ready[1] == 0 && self.stalls[0] > 0 && self.pen_space(sheep, 0) > 0 {
             // Previous full pens paused the clock. Resume from the last visit.
             let start = if !sheep && self.site == 63 && self.last >= 1000 {
                 u32::try_from(self.last / 1000).map_err(|_| INVALID)?
@@ -481,7 +514,9 @@ impl Stage {
                 } else {
                     2 + u32::from(self.upgrades[0])
                 })
-                .min(u32::from(self.stalls[0])) as u16;
+                .min(u32::from(
+                    self.stalls[0].min(self.pen_space(sheep, u16::from(legacy))),
+                )) as u16;
             self.stalls[0] -= used;
             let mut output =
                 used * (if sheep {
@@ -489,7 +524,8 @@ impl Stage {
                 } else {
                     1
                 }) + u16::from(legacy);
-            for j in 0..6 {
+            let nests = if self.upgrades[4] == 0 { 3 } else { 6 };
+            for j in 0..nests {
                 if !sheep && output > 0 && self.site & (1 << j) == 0 {
                     self.site |= 1 << j;
                     output -= 1;
@@ -502,6 +538,9 @@ impl Stage {
             } else {
                 0
             };
+        }
+        if self.pen_space(sheep, 0) == 0 && self.jobs[0] == 0 {
+            self.ready[1] = 0;
         }
         match kind {
             0 if k == 0 => {
@@ -595,7 +634,7 @@ impl Stage {
             }
             8 => {
                 self.buy(i, k)?;
-                if k >= hire {
+                if (hire..hire + 2).contains(&k) {
                     self.jobs[k - hire + 1] = 0;
                     self.set_hand_time(k - hire, t);
                 }
@@ -605,8 +644,10 @@ impl Stage {
         if hand {
             std::mem::swap(&mut self.stock[item], &mut self.jobs[role + 1]);
         }
-        if self.ready[1] == 0 && self.stalls[0] > 0 {
-            self.ready[1] = t.checked_add(delay).ok_or(INVALID)?;
+        if self.pen_space(sheep, 0) == 0 && self.jobs[0] == 0 {
+            self.ready[1] = 0;
+        } else if self.ready[1] == 0 && self.stalls[0] > 0 {
+            self.ready[1] = t.checked_add(self.pen_delay(sheep)).ok_or(INVALID)?;
         }
         Ok(())
     }
@@ -730,7 +771,9 @@ impl Stage {
                 }
                 picked |= (op == 6) == (item == ROOT);
                 let bonus = item == APPLE && self.site & 37 & (1 << (j / 4 + j % 4 / 2)) != 0;
-                self.stock[item] = self.stock[item].saturating_add(1 + u8::from(bonus));
+                self.stock[item] = self.stock[item].saturating_add(
+                    1 + u8::from(bonus || (matches!(i, 4 | 6) && self.upgrades[1] > 0)),
+                );
                 0
             };
             next[j / 2] = (next[j / 2] & !(15 << shift)) | (offset << shift);
@@ -912,11 +955,11 @@ mod tests {
     #[test]
     fn production_upgrades_require_their_own_platform_and_funds() {
         for (zone, count) in [
-            (2, 4),
-            (3, 5),
-            (4, 1),
-            (5, 2),
-            (6, 1),
+            (2, 5),
+            (3, 6),
+            (4, 2),
+            (5, 3),
+            (6, 2),
             (7, 6),
             (8, 5),
             (9, 4),
@@ -925,11 +968,11 @@ mod tests {
                 let mut s = Stage::default();
                 let p = build_site(zone, j).unwrap();
                 assert!(pen_visit(&mut s, zone, 8, j as u8, p, 5).is_err());
-                s.coins = 100;
+                s.coins = 200;
                 assert!(pen_visit(&mut s, zone, 8, j as u8, (0, 810), 5).is_err());
                 pen_visit(&mut s, zone, 8, j as u8, p, 5).unwrap();
                 assert_eq!(s.upgrades[j], 1);
-                assert!(s.coins < 100);
+                assert!(s.coins < 200);
                 assert_eq!(s.position, p);
             }
         }
@@ -1236,8 +1279,65 @@ mod tests {
         }
     }
     #[test]
+    fn paid_storage_preserves_waiting_feed_and_worker_clocks() {
+        for zone in [2, 3] {
+            let mut s = Stage::default();
+            let slot = usize::from(zone) + 2;
+            let pad = build_site(zone, slot).unwrap();
+            s.coins = 320;
+            s.stock[GRAIN] = 60;
+            s.jobs[2] = 2;
+            s.set_hand_time(1, 8);
+            pen_visit(&mut s, zone, 1, 0, FEED, 10).unwrap();
+            pen_visit(&mut s, zone, 8, slot as u8, pad, 900).unwrap();
+            assert_eq!(s.coins, 240);
+            assert_eq!((s.jobs[2], s.hand_time(1)), (2, 8));
+            if zone == 2 {
+                assert_eq!(
+                    (s.site, s.stalls[1], s.stalls[0], s.ready[1]),
+                    (7, 0, 57, 906)
+                );
+            } else {
+                assert_eq!((s.stalls[1], s.stalls[0], s.ready[1]), (15, 55, 908));
+            }
+            pen_visit(&mut s, zone, 8, slot as u8, pad, 1800).unwrap();
+            assert_eq!(s.coins, 0);
+            if zone == 2 {
+                assert_eq!((s.site, s.stalls[1], s.stalls[0]), (63, 0, 54));
+            } else {
+                assert_eq!((s.stalls[1], s.stalls[0]), (48, 44));
+            }
+            pen_visit(&mut s, zone, 13, 0, BASKET_POINT, 2700).unwrap();
+            assert_eq!(s.stock[usize::from(zone)], if zone == 2 { 54 } else { 180 });
+            assert_eq!(s.stalls[0], 0);
+            s.coins = 1000;
+            assert!(pen_visit(&mut s, zone, 8, slot as u8, pad, 2800).is_err());
+        }
+    }
+    #[test]
+    fn extra_cow_and_wheat_only_boost_future_work() {
+        let mut s = Stage::default();
+        s.coins = 160;
+        s.stock[GRAIN] = 4;
+        s.act(5, 3, 0, 10).unwrap();
+        s.act(5, 8, 2, 11).unwrap();
+        s.act(5, 3, 0, 17).unwrap();
+        assert_eq!(s.stock[MILK], 3);
+        s.act(5, 3, 0, 18).unwrap();
+        s.act(5, 3, 0, 25).unwrap();
+        assert_eq!(s.stock[MILK], 9);
+        for zone in [4, 6] {
+            let mut field = Stage::default();
+            field.coins = 96;
+            field.act(zone, 8, 1, 1).unwrap();
+            pen_visit(&mut field, zone, 0, 0, super::super::PLOTS[0], 10).unwrap();
+            assert_eq!(field.stock[GRAIN], 6);
+        }
+    }
+    #[test]
     fn coop_full_pen_fills_basket_and_collects_only_once() {
         let mut s = Stage::default();
+        s.upgrades[4] = 2;
         let basket = (-1200, 3730);
         s.stock[GRAIN] = 65;
         visit(&mut s, 1, 0, FEED, 3).unwrap();
@@ -1256,6 +1356,7 @@ mod tests {
     #[test]
     fn coop_legacy_clock_reservation_and_partial_pickup() {
         let mut s = Stage::default();
+        s.upgrades[4] = 2;
         s.site = 63;
         s.last = 10000;
         s.stalls[0] = 12;

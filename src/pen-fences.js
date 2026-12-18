@@ -1,4 +1,4 @@
-import { basketBody } from './coop.js'
+import { basketBody, hasBasket } from './coop.js'
 
 // Endpoints and number of rail sections, shared with the scene builders.
 const rail = (x, z, endX, endZ, sections) => ({
@@ -12,7 +12,8 @@ const pens = [
   rail(1.24, -1.72, 1.24, 0.3, 2),
 ]
 const penWithBasket = [...pens, basketBody]
-export function penObstacles(stage) {
+export function penObstacles(stage, state) {
+  if (stage === 2 && state && !hasBasket(state, stage)) return pens
   return stage === 2 || stage === 3 ? penWithBasket : penFences(stage)
 }
 const smallPen = [rail(-3.69, -2.8, -3.69, 1.21, 4)]

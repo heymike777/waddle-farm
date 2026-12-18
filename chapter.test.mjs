@@ -172,6 +172,7 @@ test('walk through wheat, deposit it at the trough, pick up a single egg at its 
 })
 test('a full trough keeps producing into the basket while away, including a partial final cycle', () => {
   const s = empty()
+  s.upgrades[4] = 2
   s.stock[0] = 65
   penVisit(s, { ...feeder, at: 10000, op: 1, arg: 0 })
   assert.equal(s.stock[0], 5)
@@ -191,6 +192,7 @@ test('a full trough keeps producing into the basket while away, including a part
 })
 test('old paused pens catch up, reserve room for feed and keep excess eggs or grain', () => {
   const s = empty()
+  s.upgrades[4] = 2
   s.site = 63
   s.position.at = 10000
   s.stalls[0] = 12
@@ -252,6 +254,7 @@ test('walking cuts only the touched grass, leaving stubble until regrowth', () =
 })
 test('sheep graze through stored grass and old paid jobs finish exactly once', () => {
   const s = empty()
+  s.upgrades[5] = 2
   s.stock[0] = 62
   s.jobs[0] = 0x34
   s.ready[1] = 12

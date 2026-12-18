@@ -28,6 +28,27 @@ export function atBasket(p) {
 }
 export const feedLimit = 60
 export const basketLimit = 600
+// The two slots immediately after the workers used to be unused in each pen.
+export const storageLevel = (s, zone) => s.upgrades[zone + 2] ?? 0
+export const nestCount = (s) => (storageLevel(s, 2) ? 6 : 3)
+export const woolCapacity = [16, 48, basketLimit]
+export const hasBasket = (s, zone) => storageLevel(s, zone) === 2 || (zone === 2 && s.stalls[1] > 0)
+
+// Older saves can have products beyond their new limit. They stay collectible.
+// An unfinished sheep batch always needs room for the entire flock.
+function space(s, zone, eggs, stored) {
+  const level = storageLevel(s, zone)
+  if (zone === 3) return Math.max(0, Math.floor((woolCapacity[level] - stored) / flockSize(s, zone)))
+  let slots = level === 2 ? basketLimit - stored : 0
+  for (let j = 0; j < nestCount(s); j++) if (!(eggs & (1 << j))) slots++
+  return slots
+}
+
+export function resumePen(s, zone, now) {
+  if (!space(s, zone, s.site, s.stalls[1]) && !s.jobs[0]) s.ready[1] = 0
+  else if (!s.ready[1] && s.stalls[0]) s.ready[1] = now + cycleSeconds(s, zone)
+}
+
 export const eggOrder = (s) => 2 + (s.sales % 3)
 const legacyCarrots = (s) => (!s.flags && s.sales % 3 === 2 ? s.delivered[0] : 0)
 export const eggsDue = (s) => eggOrder(s) - (legacyCarrots(s) ? 0 : s.delivered[0])
@@ -74,15 +95,21 @@ export function penAt(s, now, zone = 2) {
   let pending = s.jobs[0] & 15
   const delay = cycleSeconds(s, zone)
   // A legacy full pen paused its clock. Resume from its last confirmed visit.
-  if (!next && feed) next = (!sheep && eggs === 63 ? Math.floor(s.position.at / 1000) || now : now) + delay
+  if (!next && feed && space(s, zone, eggs, stored))
+    next = (!sheep && eggs === 63 ? Math.floor(s.position.at / 1000) || now : now) + delay
   if (next && now >= next) {
     // Settle all elapsed cycles in constant time, including prepaid legacy jobs.
     const cycles = 1 + Math.floor((now - next) / delay)
-    const used = Math.min(feed, (cycles - Number(!!pending)) * (sheep ? 1 : flockSize(s, zone)))
+    const capacity = space(s, zone, eggs, stored + (sheep ? pending : 0))
+    const used = Math.min(
+      feed,
+      Math.max(0, capacity - (sheep ? 0 : pending)),
+      (cycles - Number(!!pending)) * (sheep ? 1 : flockSize(s, zone)),
+    )
     feed -= used
     let amount = pending + used * (sheep ? flockSize(s, zone) : 1)
     pending = 0
-    for (let j = 0; !sheep && j < nests.length && amount; j++) {
+    for (let j = 0; !sheep && j < nestCount(s) && amount; j++) {
       if (eggs & (1 << j)) continue
       eggs |= 1 << j
       amount--
@@ -90,11 +117,14 @@ export function penAt(s, now, zone = 2) {
     stored += amount
     next = feed ? next + cycles * delay : 0
   }
-  // Reserve space even if no one visits the pen before the last cycle.
+  const full = !space(s, zone, eggs, stored)
+  if (full && !pending) next = 0
+  // At the last tier every accepted portion has guaranteed storage.
   // A portion feeds the whole flock. Reserve for up to eight sheep after upgrades.
   const room = Math.min(feedLimit, Math.floor((basketLimit - stored - pending) / (sheep ? 8 : 1))) - feed
   return {
     feed,
+    full,
     eggs,
     stored,
     room,
@@ -133,7 +163,7 @@ export function contact(s, player, now, zone = 2) {
 export function penVisit(s, action, zone = 2, hand = false) {
   const { op, arg, x, z, at } = action
   const now = Math.floor(at / 1000)
-  const { feed, eggs, stored, room, next, delay, pending, cut } = penAt(s, now, zone)
+  const { feed, eggs, stored, room, next, pending, cut } = penAt(s, now, zone)
   if (op !== 8) {
     const expected = contact(s, action, now, zone)
     if (expected?.op !== op || expected.arg !== arg) throw Error('Invalid pen contact')
@@ -168,5 +198,5 @@ export function penVisit(s, action, zone = 2, hand = false) {
     s.stock[zone] += n
     s.stalls[1] -= n
   }
-  if (!s.ready[1] && s.stalls[0]) s.ready[1] = now + delay
+  resumePen(s, zone, now)
 }

@@ -3,7 +3,8 @@ import {
   jobPoint,
   atJob,
   prime,
-  upgrades,
+  upgradeOffer,
+  storagePad,
   icons,
   labels,
   markets,
@@ -11,7 +12,19 @@ import {
   sites,
   festivalStalls,
 } from './chapter.js'
-import { contact, penAt, basket, feeder, nests, penPlots, flockSize } from './coop.js'
+import {
+  contact,
+  penAt,
+  basket,
+  feeder,
+  nests,
+  penPlots,
+  flockSize,
+  hasBasket,
+  nestCount,
+  storageLevel,
+  woolCapacity,
+} from './coop.js'
 import { improvement } from './improvements.js'
 import { sale } from './rules.js'
 import {
@@ -24,6 +37,7 @@ import {
   cropAt,
   gather,
   dairyCow,
+  secondCow,
 } from './work-sites.js'
 const $ = (id) => document.getElementById(id)
 const seconds = () => Math.floor(Date.now() / 1000)
@@ -77,11 +91,12 @@ export function production({ account, player, walk, changed, upgradeNotice }) {
     document.body.classList.add('pen', sheep ? 'pasture' : 'coop')
     $('trough-label').hidden = $('basket-label').hidden = false
   }
+  const pickupOpen = () => sheep || hasBasket(s, i)
   function draw() {
     last = seconds()
     const stock = s.stock.flatMap((n, id) => (n ? [[id, n]] : []))
     prices.forEach((el, j) => {
-      const [label, max, cost] = upgrades[i][j]
+      const [label, max, cost] = upgradeOffer(i, j, s)
       const owned = s.upgrades[j] >= max
       el.hidden = owned && i !== 8 && !(i === 7 && s.upgrades.includes(0))
       if (el.hidden) return
@@ -91,7 +106,11 @@ export function production({ account, player, walk, changed, upgradeNotice }) {
           : label.replace('Build second mill', 'Second mill').replace('Expand dairy barn', 'Dairy barn')
 
       el.firstChild.textContent =
-        i === 7 ? (prime.includes(j) ? '✿ Hive' : 'Hive') : buildIcons[i][j] + ' ' + title
+        i === 7
+          ? prime.includes(j)
+            ? '✿ Hive'
+            : 'Hive'
+          : (storagePad(i, j) && s.upgrades[j] ? '🧺' : buildIcons[i][j]) + ' ' + title
       el.lastChild.textContent = owned
         ? i === 8
           ? s.flags & (1 << j)
@@ -107,7 +126,7 @@ export function production({ account, player, walk, changed, upgradeNotice }) {
       )
     })
     if (pen) {
-      const { feed, eggs, stored, next, room, delay, cut } = penAt(s, last, i)
+      const { feed, eggs, stored, next, room, delay, cut, full } = penAt(s, last, i)
       if (pasture) {
         const extra = penPlots(s, i).slice(20)
         const ready = extra.filter((_, n) => !(cut & (1 << (20 + n))))
@@ -117,12 +136,27 @@ export function production({ account, player, walk, changed, upgradeNotice }) {
         pasture.textContent = '🌿 ' + ready.length + '/' + extra.length
         pasture.setAttribute('aria-label', ready.length + ' of ' + extra.length + ' extra grass plots ready')
       }
-      $('basket-label').textContent = icons[i] + ' ' + stored + (stored ? ' · Collect' : '')
+      $('basket-label').hidden = !pickupOpen()
+      const shelf = sheep && !hasBasket(s, i)
+      $('basket-label').textContent =
+        icons[i] +
+        ' ' +
+        stored +
+        (shelf ? '/' + woolCapacity[storageLevel(s, i)] : '') +
+        (stored ? ' · Collect' : '')
       $('basket-label').classList.toggle('basket-empty', !stored)
       $('trough-label').textContent =
         (sheep ? '🌿 ' : '🌾 ') +
         feed +
-        (next ? ' · ' + Math.max(0, next - last) + 's' : room ? ' · Feed' : ' · Basket full')
+        (full
+          ? sheep
+            ? ' · Collect wool'
+            : ' · Collect eggs'
+          : next
+            ? ' · ' + Math.max(0, next - last) + 's'
+            : room
+              ? ' · Feed'
+              : ' · Trough full')
       const stats = $('pen-rate')
       stats.hidden = !s.upgrades.slice(0, i).some(Boolean)
       stats.textContent =
@@ -130,7 +164,9 @@ export function production({ account, player, walk, changed, upgradeNotice }) {
       $('work-stock').textContent =
         text(stock) ||
         (stored
-          ? 'Collect from the basket'
+          ? shelf
+            ? 'Collect wool from the shelf'
+            : 'Collect from the basket'
           : eggs
             ? 'Walk over eggs'
             : next
@@ -231,7 +267,7 @@ export function production({ account, player, walk, changed, upgradeNotice }) {
       hold = 0
     }
     if (j < 0 || waiting || busy) return
-    const [, limit, cost] = upgrades[i][j]
+    const [label, limit, cost] = upgradeOffer(i, j, s)
     if (s.upgrades[j] >= limit) {
       // A built hive or hired crew member only changes state on an explicit visit.
       if (j !== intent) return
@@ -244,11 +280,11 @@ export function production({ account, player, walk, changed, upgradeNotice }) {
     hold = Math.min(1, hold + dt / 1.26)
     if (hold < 0.22) return
     if (s.coins < cost) {
-      upgradeNotice(upgrades[i][j][0], 'Earn ' + (cost - s.coins) + ' more coins', 'short')
+      upgradeNotice(label, 'Earn ' + (cost - s.coins) + ' more coins', 'short')
       hold = 1
       return
     }
-    if (start) upgradeNotice(upgrades[i][j][0] + ' · ' + cost + ' coins', improvement(i, j, s)[1], 'preview')
+    if (start) upgradeNotice(label + ' · ' + cost + ' coins', improvement(i, j, s)[1], 'preview')
     prices[j].style.setProperty('--paid', hold * 100 + '%')
     if (hold >= 1) {
       path.length = 0
@@ -289,7 +325,7 @@ export function production({ account, player, walk, changed, upgradeNotice }) {
     if (market) point = sale
     else if (Math.hypot(x - feeder.x, z - feeder.z + 0.38) < 1.02)
       point = { x: feeder.x + 0.82, z: feeder.z + 0.1 }
-    else if (Math.hypot(x - basket.x, z - basket.z + 0.42) < 1.07)
+    else if (pickupOpen() && Math.hypot(x - basket.x, z - basket.z + 0.42) < 1.07)
       point = {
         x: basket.x + 1.53,
         z: basket.z + (player.z > basket.z ? 0.29 : -0.29),
@@ -300,7 +336,10 @@ export function production({ account, player, walk, changed, upgradeNotice }) {
       point = penPlots(s, i)
         .filter((p, k) => !(cut & (1 << k)) && d(p) < 1.65)
         .sort((a, b) => d(a) - d(b))[0]
-    } else if (!sheep) point = nests.find((p) => Math.hypot(x - p.x, z - p.z + 0.32) < 0.66)
+    } else if (!sheep)
+      point = nests.find(
+        (p, j) => (j < nestCount(s) || s.site & (1 << j)) && Math.hypot(x - p.x, z - p.z + 0.32) < 0.66,
+      )
     if (!point) return false
     walk(point.x, point.z)
     return true
@@ -344,7 +383,11 @@ export function production({ account, player, walk, changed, upgradeNotice }) {
               ? 0.04
               : 1.04
         const aboveCow = el.dataset.site === 'station-2' && badges.has('station-3')
-        const { x, y } = screen(point, point === dairyCow ? dairyCow.size * 1.16 : aboveCow ? 1.74 : h)
+        // Leave the second cow and its purchase sign clear of the shared milk recipe.
+        const dairy = i === 5 && point === dairyCow
+        const { x, y } = dairy
+          ? screen({ x: 0, z: station(i, 3).z }, 1.04)
+          : screen(point, point === dairyCow ? dairyCow.size * 1.16 : aboveCow ? 1.74 : h)
         if (buy) marker.icon = screen(point, 0.78)
         const lift = overHead && y > screen(player, 2.38).y && y < screen(player, 0.12).y + (base ? 0 : 22)
         const underFoot = base && nearSite(player, point, 940)
@@ -356,6 +399,14 @@ export function production({ account, player, walk, changed, upgradeNotice }) {
         // Keep a partially visible price readable at the edge of a phone.
         const margin = mill || (buy && x >= -8 && x <= innerWidth + 8) ? el.offsetWidth / 2 + 4 : 0
         const tagX = margin ? Math.max(margin, Math.min(innerWidth - margin, x)) : x
+        if (sheep && el === prices[2]) {
+          // The shears price and pickup count share a row on small screens.
+          const count = $('basket-label')
+          const right = tagX + el.offsetWidth / 2
+          if (right > 0)
+            count.style.left =
+              Math.max(parseFloat(count.style.left), right + 6 + count.offsetWidth / 2) + 'px'
+        }
         el.style.transform =
           'translate(' +
           tagX +
@@ -389,11 +440,20 @@ export function production({ account, player, walk, changed, upgradeNotice }) {
           // still, holding a finger, or tapping mid-payment cannot buy twice.
           if (latched === j && hold === 1 && !busy) hold = 0
           if (latched !== j || hold === 0) {
-            const [label, , cost] = upgrades[i][j]
+            const [label, , cost] = upgradeOffer(i, j, s)
             upgradeNotice(label + ' · ' + cost + ' coins', improvement(i, j, s)[1], 'preview')
           }
         }
         walk(buildSites[i][j].x, buildSites[i][j].z)
+        return true
+      }
+      if (
+        !selected &&
+        i === 5 &&
+        s.upgrades[2] &&
+        Math.hypot(x - secondCow.x, z - secondCow.z + 0.95) < 1.05
+      ) {
+        walkToCow()
         return true
       }
       if (
