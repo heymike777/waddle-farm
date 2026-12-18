@@ -10,6 +10,7 @@ import { phantom } from './src/phantom.js'
 import { magicblock } from './src/magicblock.js'
 import { orca } from './src/orca.js'
 import { raydium } from './src/raydium.js'
+import { claynosaurz } from './src/claynosaurz.js'
 import { ecosystemCall } from './src/ecosystem-call.js'
 import { helius } from './src/helius.js'
 import { solana } from './src/solana.js'
@@ -33,6 +34,7 @@ for (const [name, make, height] of [
   ['Helius', helius, 0.142],
   ['Solana', solana, 0.155],
   ['Solana Ecosystem Call', ecosystemCall, 0.155],
+  ['Claynosaurz', claynosaurz, 0.142],
   ['POPCAT', popcat, 0.133],
   ['Duckling', duck, 0.103],
   ['BONK Dog', bonk, 0.15],
@@ -61,6 +63,7 @@ for (const [name, make] of [
   ['Orca', orca],
   ['Raydium', raydium],
   ['Solana Ecosystem Call', ecosystemCall],
+  ['Claynosaurz', claynosaurz],
   ['Helius', helius],
   ['Solana', solana],
   ['POPCAT', popcat],
@@ -164,6 +167,24 @@ for (const [name, make] of [
         }
       }
     })
+
+test('Claynosaurz opens its jaw and fans out the frill on repeated pickups', () => {
+  for (const hats of ['none', 'straw']) {
+    const dino = claynosaurz(new Group(), { hats, backpacks: 'crate' })
+    const pose = (t) => dino.animate(t, 0, 0, 0, 0)
+    pose(0)
+    const rest = dino.jaw.position.y
+    for (const t of [1, 1.29]) {
+      dino.collect(t)
+      pose(t + 0.18)
+      assert.ok(dino.jaw.position.y < rest - 0.07)
+      assert.ok(dino.frill.scale.x > 1.1)
+    }
+    pose(2)
+    assert.equal(dino.jaw.position.y, rest)
+    assert.equal(dino.frill.scale.x, 1)
+  }
+})
 
 test('Ecosystem Call raises its microphone and broadcasts on each pickup, including with a hat', () => {
   for (const hats of ['none', 'straw']) {

@@ -8,6 +8,7 @@ import { phantom } from './phantom.js'
 import { magicblock } from './magicblock.js'
 import { orca } from './orca.js'
 import { raydium } from './raydium.js'
+import { claynosaurz } from './claynosaurz.js'
 import { ecosystemCall } from './ecosystem-call.js'
 import { helius } from './helius.js'
 import { solana } from './solana.js'
@@ -39,6 +40,7 @@ export function makeHero(id, look) {
       orca,
       raydium,
       'ecosystem-call': ecosystemCall,
+      claynosaurz,
     })[id](tree, look),
   )
 }
@@ -103,7 +105,7 @@ export function studio(renderer, canvas, cardSize = 192) {
       if (id === 'bonk') hero.base.position.x = -0.115
       hero.root.rotation.y = id === 'bonk' ? -0.4 : 0.32
       if (id === 'raydium') draw(hero, output, 216, 2.92, 1.413, 0.36, 1.25)
-      else if (id === 'magicblock' || id === 'orca' || id === 'ecosystem-call')
+      else if (id === 'magicblock' || id === 'orca' || id === 'ecosystem-call' || id === 'claynosaurz')
         draw(hero, output, 216, 2.56, 1.494, 0.39, 1.25)
       else if (valley[id]) {
         hero.root.rotation.y = id === 'oracle' ? 0.16 : 0.245
@@ -169,6 +171,7 @@ export function studio(renderer, canvas, cardSize = 192) {
       id === 'orca' ||
       id === 'raydium' ||
       id === 'ecosystem-call' ||
+      id === 'claynosaurz' ||
       (valley[id] && look.hats !== 'none') ||
       (id !== 'duck' && ['crown', 'wizard', 'beanie', 'sprout'].includes(look.hats))
     if (!frame) frame = requestAnimationFrame(tick)

@@ -600,8 +600,11 @@ button[data-item='blaze'] {
   gap: 0.14em;
 }
 .choices[data-category='characters'] button[data-collection='Danger Valley Ducks'],
-.choices[data-category='characters'] button[data-collection='Solana'] {
+.choices[data-category='characters'] button[data-collection='Solana']:nth-last-child(-n+4) {
   grid-column: span 10;
+}
+button[data-item='claynosaurz'] {
+  --card: #95edca;
 }
 button[data-item='ecosystem-call'] {
   --card: #ffba68;
@@ -729,11 +732,12 @@ button[data-item='pudgy-pink'] {
   font-size: 0.662em;
   white-space: nowrap;
 }
+.choices[data-category='characters'] button[data-item='magicblock'] span,
 .choices[data-category='characters'] button[data-item='ecosystem-call'] span {
   font-size: 0.59em;
 }
 .choices[data-category='characters'] canvas {
-  transform: scale(1.11);
+  scale: 1.11;
 }
 .choices[data-category='characters'] button {
   grid-column: span 8;

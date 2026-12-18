@@ -403,6 +403,7 @@ export function dress(root, head, look, character) {
     orca: 0.444,
     raydium: 0.447,
     'ecosystem-call': 0.526,
+    claynosaurz: 0.412,
   }
   const crownHeight = {
     duck: 0.49,
@@ -418,6 +419,7 @@ export function dress(root, head, look, character) {
     orca: 0.564,
     raydium: 0.542,
     'ecosystem-call': 0.556,
+    claynosaurz: 0.518,
   }
   const y = (look.hats === 'crown' ? crownHeight : hatHeight)[character]
   hat.rotation.y = straw ? -0.412 : 0
@@ -426,7 +428,11 @@ export function dress(root, head, look, character) {
   hat.position.z = straw ? -0.089 : -0.021
   const animateHat = accessory(group(hat), look.hats)
   const glasses = group(head, 0, duck ? 0.009 : 0.093, duck ? 0.622 : 0.61)
-  if (character === 'raydium') {
+  if (character === 'claynosaurz') {
+    glasses.position.set(0, 0.106, 0.808)
+    glasses.rotation.x = -0.18
+    glasses.scale.setScalar(1.13)
+  } else if (character === 'raydium') {
     glasses.position.set(0, -0.033, 0.756)
     glasses.scale.setScalar(1.18)
   } else if (character === 'orca') {

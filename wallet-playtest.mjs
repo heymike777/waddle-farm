@@ -716,6 +716,7 @@ try {
     ['orca', 15],
     ['raydium', 16],
     ['ecosystem-call', 17],
+    ['claynosaurz', 18],
   ]) {
     await page.locator('#gear').tap()
     await page.locator('[data-item=' + id + ']').tap()
@@ -725,7 +726,7 @@ try {
     assert.equal(farm[427], hero)
     assert.equal(await page.locator('#gear').getAttribute('data-current'), id)
   }
-  assert.deepEqual([...farm.subarray(406, 422)], Array(8).fill([0x21, 0x11]).flat())
+  assert.deepEqual([...farm.subarray(406, 424)], Array(9).fill([0x21, 0x11]).flat())
   await tap('#gear')
   await tap('[data-item=sol]')
   await tap('[data-slot=hats]')

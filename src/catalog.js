@@ -25,6 +25,7 @@ export const catalog = {
     { ...item('orca', 'Orca'), collection: 'Solana' },
     { ...item('raydium', 'Raydium'), collection: 'Solana' },
     { ...item('ecosystem-call', 'Solana Ecosystem Call'), shortName: 'Ecosystem Call', collection: 'Solana' },
+    { ...item('claynosaurz', 'Claynosaurz'), collection: 'Solana' },
   ],
   hats: [
     none,

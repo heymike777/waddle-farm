@@ -18,6 +18,7 @@ const heroes = [
   'orca',
   'raydium',
   'ecosystem-call',
+  'claynosaurz',
 ]
 const items = {
   hats: ['none', 'straw', 'sprout', 'beanie', 'wizard', 'crown'],

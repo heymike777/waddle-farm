@@ -1,7 +1,20 @@
 import * as T from 'three'
 
 // All patterns use model space so the grain follows the moving pieces.
+const clay = `
+    // Fine pressed ridges fade away at the scale of a wardrobe card.
+    float ridge=dot(localPoint,vec3(41.,118.,32.))+3.4*sin(11.*localPoint.x+7.*localPoint.z);
+    float grain=sin(ridge)*sin(89.*localPoint.x+35.*localPoint.y);
+    diffuseColor.rgb*=1.+.045*grain*(1.-smoothstep(.85,2.4,fwidth(ridge)));
+  `
 const details = {
+  clay,
+  clayBelly: `
+    float patchZ=localPoint.z-.32-.105*localPoint.y;
+    float aa=max(.002,.58*fwidth(patchZ));
+    diffuseColor.rgb=mix(diffuseColor.rgb,vec3(1.,.863,.497),smoothstep(-aa,aa,patchZ));
+    ${clay}
+  `,
   rayFace: `
     float x=abs(localPoint.x);
     float edgeY=.183+.095*sin(x*5.7)-.38*x*x;

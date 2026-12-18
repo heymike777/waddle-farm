@@ -83,6 +83,10 @@ The free **Solana Ecosystem Call** host raises its microphone on pickup. A wavef
 
 [![Solana Ecosystem Call host at rest and on air](preview/ecosystem-call.png)](preview/ecosystem-call.mp4)
 
+The free **Claynosaurz** triceratops fans out its spotted frill and gives a little roar with a burst of clay confetti on pickup. Hats replace its brow horns.
+
+[![Claynosaurz at rest and on pickup](preview/claynosaurz.png)](preview/claynosaurz.mp4)
+
 Unlocks are shared by all characters. Outfits are saved separately. Cosmetics leave carrying capacity, movement and orders unchanged.
 
 ## Solana Devnet
