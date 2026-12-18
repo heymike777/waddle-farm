@@ -45,7 +45,7 @@ import {
 const $ = (id) => document.getElementById(id)
 const seconds = () => Math.floor(Date.now() / 1000)
 
-export function production({ account, player, walk, destination, changed, upgradeNotice }) {
+export function production({ account, player, walk, destination, changed, upgradeNotice, counterReady }) {
   const i = account.state.active
   const pen = i === 2 || i === 3,
     sheep = i === 3
@@ -59,6 +59,7 @@ export function production({ account, player, walk, destination, changed, upgrad
     latched = padAt(),
     intent = -1
   const path = []
+  const canSell = (at, stall) => at >= saleAt && (stall !== 0 || counterReady())
   let available = []
   const tags = $('site-tags')
   const markers = []
@@ -400,7 +401,7 @@ export function production({ account, player, walk, destination, changed, upgrad
       // A route arrow may skirt a trough or stall on either side of the
       // border. Allow field harvests, but never transact at passing stations.
       if (p.crossing && job && job.op !== 0 && job.op !== 6) continue
-      if (job && (job.op !== 7 || p.at >= saleAt)) {
+      if (job && (job.op !== 7 || canSell(p.at, job.arg))) {
         void submit(job, p, p.at)
         return
       }
@@ -443,7 +444,7 @@ export function production({ account, player, walk, destination, changed, upgrad
     penTap,
     labelHit,
     canTend(action) {
-      return !busy && (![17, 27].includes(action.op) || action.at >= saleAt)
+      return !busy && (![17, 27].includes(action.op) || canSell(action.at, action.arg))
     },
     tend(action) {
       return submit(action, action, action.at)

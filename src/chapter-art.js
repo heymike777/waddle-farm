@@ -577,6 +577,7 @@ function workshops(root, i, plots) {
   return {
     g,
     crew,
+    helperLanding: helper?.landing,
     drawStaff([hand], s, t) {
       if (!helper) return
       if (!hand) {
@@ -595,6 +596,8 @@ function workshops(root, i, plots) {
       if (job.zone !== undefined) return
       if (i !== 4 && ![0, 6, 8, 9, 10, 11].includes(job.op)) {
         for (const [which, id] of goodsInFlight.entries()) {
+          // Sold carrots use the garden's backpack-to-basket throws.
+          if (job.op === 7 && id === 1) continue
           const delta = s.stock[id] - old.stock[id]
           const p =
             job.op === 12

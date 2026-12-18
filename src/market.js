@@ -25,6 +25,7 @@ export function soldPotatoes(sales) {
   )
 }
 export const queueDelay = approachAt + walkTime
+export const throwDuration = 1 / 2.35
 
 export function market(count, sales = 0, received = 0, hills = false) {
   const customers = Array.from({ length: count }, (_, id) => ({
@@ -50,6 +51,14 @@ export function market(count, sales = 0, received = 0, hills = false) {
   }
   return {
     advance,
+    // The farm has already recorded this delivery. Keep the buyer at the
+    // counter for the throws without calling land() or paying again.
+    confirmedBatch(now, count, complete) {
+      const customer = front()
+      const throws = Array.from({ length: count }, (_, i) => ({ customer, start: now + i * 0.12 }))
+      if (complete && throws.length) advance(throws.at(-1).start + throwDuration)
+      return throws
+    },
     customers,
     hills,
     potatoes: hills,

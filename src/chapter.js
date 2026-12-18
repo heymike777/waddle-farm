@@ -169,6 +169,15 @@ export function orderFor(i, s, k = 0) {
     .filter(([, n]) => n)
 }
 
+// The same counter can be served by the player and a helper. Read what the
+// buyer accepted, independent of which backpack supplied the order.
+export function deliveredCarrots(i, before, after) {
+  if (i !== 5 && i !== 9) return 0
+  if (i === 9 && after.stalls[0] === before.stalls[0]) return 0
+  const due = (s) => orderFor(i, s).find(([id]) => id === 1)?.[1] ?? 0
+  return due(before) - (after.sales > before.sales ? 0 : due(after))
+}
+
 // Resolve available contacts, recipes and timers. Only the program updates balances,
 // consumes inputs and decides whether a job, sale or upgrade succeeds.
 export function jobsFor(i, s, now, stall = 0) {

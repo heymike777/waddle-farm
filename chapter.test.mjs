@@ -2,9 +2,9 @@ import { plotAt } from './src/rules.js'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { chapterSize, decodeFarm, readStage } from './src/chain.js'
-import { jobsFor, orderFor, stageProgress, crewReady, jobPoint } from './src/chapter.js'
+import { jobsFor, orderFor, stageProgress, crewReady, jobPoint, deliveredCarrots } from './src/chapter.js'
 import { penAt, penVisit, basket, feeder, nests, eggsDue, contact } from './src/coop.js'
-import { market } from './src/market.js'
+import { market, throwDuration, customerSpot } from './src/market.js'
 
 const empty = () => readStage(new Uint8Array(88))
 const wallet = '1'.repeat(32)
@@ -109,6 +109,52 @@ test('festival queues have independent specials, no partial sales and one shared
   line.advance(1)
   line.advance(1.2)
   assert.equal(line.front().id, 2)
+})
+
+test('ordinary and starred vegetable sales land in the original basket before the line moves', () => {
+  for (const [sales, count] of [
+    [0, 2],
+    [9, 4],
+  ]) {
+    const s = empty()
+    s.sales = sales + 6
+    s.stalls = [sales, 3, 2, 1]
+    const line = market(6, s.sales)
+    const buyer = line.front()
+    assert.equal(deliveredCarrots(9, s, s), 0)
+    assert.equal(deliveredCarrots(9, s, { ...s, sales: s.sales + 1, stalls: [sales, 4, 2, 1] }), 0)
+    const after = { ...s, sales: s.sales + 1, stalls: [sales + 1, 3, 2, 1] }
+    const batch = line.confirmedBatch(3, deliveredCarrots(9, s, after), true)
+    assert.equal(batch.length, count)
+    for (const [i, flight] of batch.entries()) {
+      assert.equal(flight.customer, buyer)
+      if (i) assert.ok(flight.start > batch[i - 1].start)
+      const impact = flight.start + throwDuration
+      assert.equal(line.bubble(impact), buyer)
+      assert.equal(line.pose(buyer, impact).z, customerSpot.z)
+      flight.customer.received++
+    }
+    assert.equal(line.sales, after.sales)
+    assert.equal(line.pose(buyer, 4.5).received, count)
+    assert.ok(line.pose(buyer, 4.5).z > customerSpot.z)
+    assert.equal(line.bubble(4.5), line.front())
+    assert.equal(line.front().received, 0)
+  }
+})
+
+test('Milk Creek keeps partial carrots and throws only the remainder when the mixed order closes', () => {
+  const s = empty()
+  const partial = { ...s, delivered: [0, 0, 2] }
+  const line = market(6)
+  const buyer = line.front()
+  const batch = line.confirmedBatch(0, deliveredCarrots(5, s, partial), false)
+  assert.equal(batch.length, 2)
+  for (const f of batch) f.customer.received++
+  assert.equal(line.front(), buyer)
+  assert.equal(line.pose(buyer, 10).received, 2)
+  const done = { ...s, sales: 1 }
+  assert.equal(deliveredCarrots(5, partial, done), 1)
+  assert.equal(deliveredCarrots(5, { ...s, delivered: [0, 0, 3] }, done), 0)
 })
 
 test('crew respects the manual oven, shift cooldown, stock and enabled roles', () => {

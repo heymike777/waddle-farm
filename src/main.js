@@ -23,7 +23,7 @@ import { dock, cargoDue, canUnloadAt } from './truck.js'
 import { catalog } from './catalog.js'
 import { landMarker, landPlatform } from './land.js'
 import { pads, padPrice, unlocked, landPad, onLandPad, landCost } from './estate.js'
-import { farms, icons, orderFor } from './chapter.js'
+import { farms, icons, orderFor, deliveredCarrots } from './chapter.js'
 import { cargoModels, showBag } from './bag-display.js'
 import { improvement } from './improvements.js'
 import { production } from './production.js'
@@ -50,7 +50,15 @@ import { farm, bed, counter, sale, terrain } from './farm.js'
 import { characters } from './characters.js'
 import { carrotStack, cargoLayout } from './cargo.js'
 import { carrot, potato, customers } from './animals.js'
-import { orderSize, market, customerSpot, largestOrder, potatoPrice } from './market.js'
+import {
+  orderSize,
+  market,
+  customerSpot,
+  largestOrder,
+  potatoPrice,
+  queueDelay,
+  throwDuration,
+} from './market.js'
 
 const $ = (id) => document.getElementById(id)
 const account = await connectFarm()
@@ -778,6 +786,7 @@ async function tendPen(h, action, old) {
       if (queue && sale) {
         if (zone <= 3)
           queue.front().received = earned ? eggOrder(old) + Number(zone === 3) : field.delivered[0]
+        if (zone === 5 || zone === 9) queue.front().received += deliveredCarrots(zone, old, field)
         if (earned && !(zone === 9 && action.arg)) queue.advance(clock)
       }
       if (earned) {
@@ -1509,11 +1518,17 @@ function updateCustomers() {
   }
   if (producing()) {
     const s = account.state
+    const special = stage === 9 && s.stalls[0] % 10 === 9
+    const label = ([id, n]) => {
+      if (stage === 4) return 'Flour × ' + n
+      if (stage === 9 && distance(sale) <= saleRadius && s.stock[id] < n)
+        return icons[id] + ' ' + s.stock[id] + '/' + n
+      return icons[id] + ' ' + n
+    }
     const order =
-      (stage === 9 && s.stalls[0] % 10 === 9 ? '★ ' : '') +
-      orderFor(stage, s)
-        .map(([id, n]) => (stage === 4 ? 'Flour × ' + n : icons[id] + ' ' + n))
-        .join('  ')
+      (stage === 5 || stage === 9) && line.bubble(clock) !== line.front()
+        ? '✓'
+        : (special ? '★ ' : '') + orderFor(stage, s).map(label).join('  ')
     if (order !== shownOrder) {
       shownOrder = order
       $('need').textContent = order
@@ -1542,6 +1557,7 @@ function trade(hand) {
   }
   nextSale = clock + throwDelay
   showCrop(item.model, line.potatoes)
+  item.batch = null
   item.age = 0
   item.byHand = !!hand
   if (hand) {
@@ -1555,6 +1571,27 @@ function trade(hand) {
   item.rotation.copy(top.rotation)
   hide(top)
   inventory--
+}
+function deliverCarrots(count, byHand, complete) {
+  const top = items.lastIndexOf(1)
+  for (const [i, batch] of line.confirmedBatch(clock, count, complete).entries()) {
+    const f = delivery[i]
+    f.batch = batch
+    f.age = 0
+    showCrop(f.model, false)
+    if (byHand) {
+      chapter.helperLanding.getWorldPosition(f.from)
+      f.rotation.set(0, 0, 0)
+    } else if (top < 0) {
+      roster.current.rack.getWorldPosition(f.from)
+      f.rotation.set(0, 0, -PI * 0.5)
+    } else {
+      // A compact mixed stack can have fewer visible layers than carrots.
+      const source = load[Math.max(0, top - i)]
+      f.from.copy(source.position)
+      f.rotation.copy(source.rotation)
+    }
+  }
 }
 let helperReward = false
 async function receive(byHand) {
@@ -1591,17 +1628,25 @@ async function receive(byHand) {
 function effects(dt) {
   for (const f of delivery) {
     if (f.age >= 1) continue
-    f.age = Math.min(1, f.age + dt * 2.35)
+    f.age = f.batch
+      ? squash((clock - f.batch.start) / throwDuration)
+      : Math.min(1, f.age + dt / throwDuration)
     const o = f.model
-    const target = shoppers[line.front().id].landing.getWorldPosition(pos)
+    const buyer = f.batch?.customer ?? line.front()
+    const target = shoppers[buyer.id].landing.getWorldPosition(pos)
     o.position.copy(f.from).lerp(target, f.age)
+    if (f.batch) o.position.x += 0.68 * Math.sin(PI * f.age)
     o.position.y += 1.22 * Math.sin(PI * f.age)
     o.rotation.copy(f.rotation)
     o.rotation.z += f.age * 2
     o.scale.setScalar(1.384 - 0.744 * f.age)
     if (f.age >= 1) {
       hide(o)
-      receive(f.byHand)
+      if (f.batch) {
+        buyer.received++
+        note(600 + buyer.received * 80)
+        particles(target.x, target.y, target.z, 3)
+      } else receive(f.byHand)
     }
   }
   for (const [i, f] of coinFx.entries()) {
@@ -1718,9 +1763,13 @@ function mountWork() {
   if (!chapter) return
   orderUI.classList.remove('potatoes')
   if (stage === 2 || stage === 3) line.front().received = penOrder(saved) - penDue(saved)
+  if (stage === 5) line.front().received = saved.delivered[2]
   work = production({
     account,
     player,
+    counterReady: () =>
+      (stage !== 5 && stage !== 9) ||
+      (clock - line.completedAt >= queueDelay && !delivery.some((f) => f.age < 1)),
     upgradeNotice,
     destination: () => target,
     walk(x, z) {
@@ -1735,9 +1784,11 @@ function mountWork() {
         line.front().received = state.sales > old.sales ? penOrder(old) : penOrder(state) - penDue(state)
       }
       const reward = state.coins - old.coins
+      const carrots = deliveredCarrots(stage, old, state)
+      if (carrots) deliverCarrots(carrots, job.op === 27, state.sales > old.sales)
       if (job.op === 8) roster.syncCoins()
       if (state.sales > old.sales) {
-        if (line.sales < state.sales && !(stage === 9 && job.arg)) line.advance(clock)
+        if (!carrots && stage !== 9 && line.sales < state.sales) line.advance(clock)
         updateLevel()
         pop($('cash'))
       }
