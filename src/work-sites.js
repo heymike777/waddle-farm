@@ -1,83 +1,33 @@
+import { padLocations } from './economy.js'
 import { capacity } from './backpack.js'
 import { plotAt, regrow } from './rules.js'
 
-// World anchors are shared by the models, tap targets, walker and local wallet.
-// Keep these coordinates in sync with program/src/chapter.rs (millimetres).
+// Millimetre coordinates also compiled into the Devnet program.
 const points = (pairs) => pairs.map(([x, z]) => ({ x, z }))
-export const buildSites = [
-  [],
-  [],
-  points([
-    [-4.56, 2.1],
-    [-4.56, -2],
-    [1.55, -2.8],
-    [1.57, 1.02],
-    [-0.48, -2.35],
-  ]),
-  points([
-    [-4.56, 2.1],
-    [-4.56, -2],
-    [-3.13, 4.6],
-    [1.55, -2.8],
-    [1.57, 1.02],
-    [-0.48, -2.35],
-  ]),
-  points([
-    [1.55, -2.02],
-    [-0.8, -2.35],
-  ]),
-  points([
-    [1.8, -1.05],
-    [-2.85, 1.8],
-    [1.8, -5.3],
-  ]),
-  points([
-    [-2.46, 4.6],
-    [-0.48, -2.48],
-  ]),
-  points([
-    [-3.35, -2.35],
-    [-1.42, -2.35],
-    [1.18, -2.35],
-    [-3.35, 1.4],
-    [-1.42, 1.4],
-    [1.18, 1.25],
-  ]),
-  points([
-    [-4.65, -2.08],
-    [-4.65, 2.06],
-    [1.7, -1.75],
-    [-1.52, 4.52],
-    [1.6, 1.18],
-  ]),
-  points([
-    [-0.24, 5.08],
-    [-4.36, 3.54],
-    [3.75, 0.22],
-    [-4.57, -1.98],
-  ]),
-]
+export const buildSites = padLocations.map((zone) => points(zone.map(([x, z]) => [x / 1000, z / 1000])))
+const coopIcons = ['🐔', '⚡', '🥚']
+const dairyIcons = ['🏠', '⚡', '🐄']
 export const buildIcons = [
   [],
   [],
   ['🐔', '⚡', '🌾', '🥚', '🥚'],
   ['🐑', '🌿', '✂️', '🌿', '🧶', '🧶'],
-  ['⚒️', '🌾'],
-  ['🏠', '⚡', '🐄'],
-  ['🔥', '🌾'],
-  Array(6).fill('🐝'),
-  ['🌾', '🐔', '🥣', '🍞', '🪙'],
-  ['🥕', '🥛', '🍞', '🍯'],
+  ['⚒️', '🌾', '🌾'],
+  [...dairyIcons, ...coopIcons, '🥛'],
+  ['🔥', '🌾', ...coopIcons, ...dairyIcons, '🍞'],
+  [...Array(6).fill('🐝'), '🍎'],
+  ['🌾', '🐔', '🥣', '🍞', '🪙', ...coopIcons],
+  ['🥕', '🥛', '🍞', '🍯', ...dairyIcons, '🧺'],
 ]
-export const secondCow = { x: 2.42, z: -5.05, size: 1.44 }
+export const secondCow = { x: 2.14, z: -5.15, size: 1.44 }
 // The cow stands behind the feeding point so its muzzle reaches the player.
 export const dairyCow = { x: 2.18, z: -3.1, size: 1.5 }
 export const stations = points([
   [0, 0],
-  [-2.1, -0.9],
+  [-2.1, -1.84],
   [1, -4.23],
-  [0.95, -2.52],
-  [-1.95, 2.15],
+  [1.94, -2.04],
+  [-1.98, 3.18],
   [-1.95, 3.64],
 ])
 export function station(i, op) {

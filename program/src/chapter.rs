@@ -35,45 +35,11 @@ pub const ROLES: [(u8, usize, usize); 9] = [
     (8, 4, 8),
 ];
 const RECIPES: [[u8; 3]; 4] = [[2, 0, 0], [2, 1, 0], [1, 1, 1], [3, 2, 2]];
+use super::economy::{COWS, HELPERS, HENS, SITES};
+#[path = "facilities.rs"]
+mod facilities;
 fn build_site(zone: u8, k: usize) -> Option<(i16, i16)> {
-    let sites: &[(i16, i16)] = match zone {
-        2 => &[
-            (-4560, 2100),
-            (-4560, -2000),
-            (1550, -2800),
-            (1570, 1020),
-            (-480, -2350),
-        ],
-        3 => &[
-            (-4560, 2100),
-            (-4560, -2000),
-            (-3130, 4600),
-            (1550, -2800),
-            (1570, 1020),
-            (-480, -2350),
-        ],
-        4 => &[(1550, -2020), (-800, -2350)],
-        5 => &[(1800, -1050), (-2850, 1800), (1800, -5300)],
-        6 => &[(-2460, 4600), (-480, -2480)],
-        7 => &[
-            (-3350, -2350),
-            (-1420, -2350),
-            (1180, -2350),
-            (-3350, 1400),
-            (-1420, 1400),
-            (1180, 1250),
-        ],
-        8 => &[
-            (-4650, -2080),
-            (-4650, 2060),
-            (1700, -1750),
-            (-1520, 4520),
-            (1600, 1180),
-        ],
-        9 => &[(-240, 5080), (-4360, 3540), (3750, 220), (-4570, -1980)],
-        _ => return None,
-    };
-    sites.get(k).copied()
+    SITES.get(zone as usize)?.get(k).map(|p| (p[0], p[1]))
 }
 // Slot zero is the field cooldown. The other slots hold parallel production jobs.
 #[derive(BorshDeserialize, BorshSerialize, Default, Clone, Debug, PartialEq)]
@@ -99,6 +65,11 @@ pub struct Stage {
     pub bag: u8,
     #[borsh(skip)]
     pub outside: [u8; 12],
+    // Loaded from the reserved FD1 bytes for the zone being processed.
+    #[borsh(skip)]
+    pub annex: [u8; 4],
+    #[borsh(skip)]
+    pub assistant: [u8; 14],
 }
 pub fn range(i: u8) -> std::ops::Range<usize> {
     let offset = super::PROFILE_SIZE + (usize::from(i) - 2) * SIZE;
@@ -145,19 +116,23 @@ impl Stage {
         Ok(())
     }
     fn buy(&mut self, i: u8, k: usize) -> ProgramResult {
-        check(k < 6)?;
+        check(k < 8)?;
         let price = *UPGRADES
             .get(usize::from(i))
             .and_then(|zone| zone.get(k))
-            .and_then(|levels| levels.get(usize::from(self.upgrades[k])))
+            .and_then(|levels| levels.get(usize::from(self.level(k))))
             .ok_or(INVALID)?;
         if i == 7 {
             check(self.site & (1 << k) == 0)?;
             self.site |= 1 << k;
         }
         self.coins = self.coins.checked_sub(price).ok_or(INVALID)?;
-        self.upgrades[k] += 1;
-        if i == 8 {
+        if k < 6 {
+            self.upgrades[k] += 1;
+        } else {
+            self.annex[3] += 1 << ((k - 6) * 4);
+        }
+        if i == 8 && k < 5 {
             self.flags |= 1 << k;
         }
         Ok(())
@@ -332,10 +307,6 @@ impl Stage {
         }
         let u = self.upgrades;
         let (item, count, seconds) = match op {
-            1 if matches!(i, 5 | 6 | 8) => {
-                self.take(GRAIN, 1)?;
-                (EGG, 3, 5)
-            }
             2 if matches!(i, 6 | 8 | 9) => {
                 self.take(GRAIN, 6)?;
                 (FLOUR, 2, 5)
@@ -344,8 +315,9 @@ impl Stage {
                 self.take(GRAIN, 2)?;
                 (
                     MILK,
-                    if i == 5 { 3 + u[0] + 3 * u[2] } else { 3 },
-                    if i == 5 { 7 - u32::from(u[1]) } else { 5 },
+                    3 + self.level(COWS[i as usize] as usize)
+                        + 3 * self.level(COWS[i as usize] as usize + 2),
+                    7 - u32::from(self.level(COWS[i as usize] as usize + 1)),
                 )
             }
             4 if (i == 6 && k < 4) || ((i == 8 || i == 9) && k == 0) => {
@@ -424,9 +396,8 @@ impl Stage {
             self.ready[0] = t + FIELD_SECONDS;
             self.save_clocks(8, [0; 10]);
         }
-        if rancher && self.stock[GRAIN] > 0 && self.room(EGG) >= 3 {
-            self.take(GRAIN, 1)?;
-            self.add(EGG, 3)?;
+        if rancher {
+            self.mixed_coop(8, 9, 0, t)?;
         }
         if carrier && self.stock[GRAIN] >= 6 && self.room(FLOUR) >= 2 {
             self.take(GRAIN, 6)?;
@@ -485,50 +456,8 @@ impl Stage {
             (room + (nests & !self.site).count_ones() as u16).saturating_sub(pending)
         }
     }
-    // Pens use extra for cut plots, site for occupied nests and stalls for feed and output.
-    fn pen(&mut self, i: u8, a: &super::Action, k: usize, t: u32) -> ProgramResult {
-        const LIMIT: u16 = 60;
+    fn settle_pen(&mut self, sheep: bool, t: u32) -> ProgramResult {
         const BASKET: u16 = 600;
-        let sheep = i == 3;
-        let product = if sheep { WOOL } else { EGG };
-        let hand = matches!(a.kind, 14..=17);
-        let role = usize::from(a.kind >= 16);
-        let item = if role == 0 { GRAIN } else { product };
-        let hire = usize::from(i);
-        for r in 0..2 {
-            if self.upgrades[hire + r] != 0 {
-                check(t >= self.hand_time(r))?;
-            }
-        }
-        let kind = if hand {
-            check(self.upgrades[hire + role] == 1 && t.saturating_sub(self.hand_time(role)) >= 2)?;
-            let load = self.jobs[role + 1];
-            let task = match a.kind {
-                14 if load == 0 => 0,
-                15 if load > 0 => 1,
-                16 if load < 6 && k < 6 => 12,
-                16 if load < 6 && k == 6 => 13,
-                17 if load > 0 => 7,
-                _ => return Err(INVALID),
-            };
-            // Share the normal contact, stock and order checks, with only the
-            // worker's own basket available for delivery.
-            std::mem::swap(&mut self.stock[item], &mut self.jobs[role + 1]);
-            self.set_hand_time(role, t);
-            task
-        } else {
-            a.kind
-        };
-        // One grass bundle feeds the whole flock. Reserve for future sheep upgrades too.
-        let reserve = if sheep { 8 } else { 1 };
-        if self.flags == 0 {
-            // Previous carrot orders can no longer be filled. Recover partial deposits as feed.
-            if !sheep && self.sales % 3 == 2 {
-                self.stalls[0] = self.delivered[0].into();
-                self.delivered[0] = 0;
-            }
-            self.flags = 1;
-        }
         let delay = self.pen_delay(sheep);
         if self.ready[1] == 0 && self.stalls[0] > 0 && self.pen_space(sheep, 0) > 0 {
             // Previous full pens paused the clock. Resume from the last visit.
@@ -578,6 +507,53 @@ impl Stage {
         if self.pen_space(sheep, 0) == 0 && self.jobs[0] == 0 {
             self.ready[1] = 0;
         }
+        Ok(())
+    }
+    // Pens use extra for cut plots, site for occupied nests and stalls for feed and output.
+    fn pen(&mut self, i: u8, a: &super::Action, k: usize, t: u32) -> ProgramResult {
+        const LIMIT: u16 = 60;
+        const BASKET: u16 = 600;
+        let sheep = i == 3;
+        let product = if sheep { WOOL } else { EGG };
+        let hand = matches!(a.kind, 14..=17);
+        let role = usize::from(a.kind >= 16);
+        let item = if role == 0 { GRAIN } else { product };
+        let hire = usize::from(i);
+        for r in 0..2 {
+            if self.upgrades[hire + r] != 0 {
+                check(t >= self.hand_time(r))?;
+            }
+        }
+        let kind = if hand {
+            check(self.upgrades[hire + role] == 1 && t.saturating_sub(self.hand_time(role)) >= 2)?;
+            let load = self.jobs[role + 1];
+            let task = match a.kind {
+                14 if load == 0 => 0,
+                15 if load > 0 => 1,
+                16 if load < 6 && k < 6 => 12,
+                16 if load < 6 && k == 6 => 13,
+                17 if load > 0 => 7,
+                _ => return Err(INVALID),
+            };
+            // Share the normal contact, stock and order checks, with only the
+            // worker's own basket available for delivery.
+            std::mem::swap(&mut self.stock[item], &mut self.jobs[role + 1]);
+            self.set_hand_time(role, t);
+            task
+        } else {
+            a.kind
+        };
+        // One grass bundle feeds the whole flock. Reserve for future sheep upgrades too.
+        let reserve = if sheep { 8 } else { 1 };
+        if self.flags == 0 {
+            // Previous carrot orders can no longer be filled. Recover partial deposits as feed.
+            if !sheep && self.sales % 3 == 2 {
+                self.stalls[0] = self.delivered[0].into();
+                self.delivered[0] = 0;
+            }
+            self.flags = 1;
+        }
+        self.settle_pen(sheep, t)?;
         match kind {
             0 if k == 0 => {
                 // Pen format 2 keeps the 88-byte layout. Each cut plot expires
@@ -708,6 +684,9 @@ impl Stage {
         let seconds = u32::try_from(now / 1000).map_err(|_| INVALID)?;
         let op = payload[0];
         let k = usize::from(payload[13]);
+        if op >= 20 {
+            return self.assist(i, payload, now);
+        }
         if i == 8 {
             self.expire_crew(ends, seconds);
         }
@@ -722,6 +701,15 @@ impl Stage {
             // A signed move already in flight may settle under the normal timestamp window.
             let at = i64::from_le_bytes(payload[5..13].try_into().map_err(|_| INVALID)?);
             check(at / 1000 < i64::from(ends[index]) && (op != 10 || seconds < ends[index]))?;
+        }
+        if op == 8 && HELPERS[i as usize] >= 0 && k == HELPERS[i as usize] as usize {
+            let end = u32::from_le_bytes(self.assistant[..4].try_into().unwrap());
+            check(seconds >= end)?;
+            self.visit(i, payload, now)?;
+            self.assistant[..4]
+                .copy_from_slice(&seconds.checked_add(SHIFT).ok_or(INVALID)?.to_le_bytes());
+            self.assistant[4..8].copy_from_slice(&seconds.to_le_bytes());
+            return Ok(());
         }
         if op == 8 {
             if let Some(&(_, _, index)) = role {
@@ -744,7 +732,7 @@ impl Stage {
         let k = usize::from(payload[13]);
         let t = u32::try_from(a.at / 1000).map_err(|_| INVALID)?;
         check(
-            (k < 6 || (a.kind == 16 && k == 6))
+            (k < 6 || (a.kind == 8 && build_site(i, k).is_some()) || (a.kind == 16 && k == 6))
                 && a.at >= now - 20000
                 && a.at <= now + 2000
                 && a.at >= self.last,
@@ -774,7 +762,9 @@ impl Stage {
         }
         let point = match a.kind {
             0 | 6 | 8..=11 => None,
-            1 => Some((-2100, -900)),
+            1 => Some((-2100, -1840)),
+            12 if k < 6 => Some((-2950 + 920 * (k as i16 % 3), if k < 3 { -520 } else { 390 })),
+            13 => Some((-740, 1750)),
             2 if i == 4
                 && self.upgrades[0] > 0
                 && near(a.position, build_site(4, 0).ok_or(INVALID)?, 760) =>
@@ -782,16 +772,30 @@ impl Stage {
                 None
             }
             2 => Some((1000, -4230)),
-            3 => Some((950, -2520)),
+            3 => Some((1940, -2040)),
             4 if i == 9 => Some((-430, 2080)),
-            4 => Some((-1950, 2150)),
+            4 => Some((-1980, 3180)),
             5 if i == 9 => Some((-2950, 1750)),
             5 => Some((-1950, 3640)),
             7 if k < 4 => Some([super::SALE, (-1600, 3450), (1000, 700), (-2150, -2400)][k]),
             _ => return Err(INVALID),
         };
         if let Some(q) = point {
-            check(near(a.position, q, if a.kind == 7 { 930 } else { 760 }))?;
+            check(near(
+                a.position,
+                q,
+                match a.kind {
+                    7 => 930,
+                    12 => 445,
+                    13 => 925,
+                    _ => 760,
+                },
+            ))?;
+        }
+        if a.kind == 8 && HELPERS[i as usize] >= 0 && k == HELPERS[i as usize] as usize {
+            let cost = UPGRADES[i as usize][k][0];
+            self.coins = self.coins.checked_sub(cost).ok_or(INVALID)?;
+            return Ok(());
         }
         self.act(i, a.kind, k, t)
     }
@@ -869,18 +873,20 @@ impl Stage {
         Ok(())
     }
     fn act(&mut self, i: u8, op: u8, k: usize, t: u32) -> ProgramResult {
-        check((4..10).contains(&i) && k < 6)?;
-        check(k == 0 || matches!(op, 4 | 7 | 8 | 10 | 11))?;
+        check((4..10).contains(&i) && (k < 6 || (op == 8 && build_site(i, k).is_some())))?;
+        check(k == 0 || matches!(op, 4 | 7 | 8 | 10 | 11 | 12))?;
         let u = self.upgrades;
         match op {
             0 | 6 => self.harvest(i, op, t)?,
             2 if i == 4 => self.mill(t, false)?,
-            1..=5 if i != 4 => self.produce(i, op, k, t)?,
+            1 | 12 | 13 if HENS[i as usize] >= 0 => self.mixed_coop(i, op, k, t)?,
+            2..=5 if i != 4 => self.produce(i, op, k, t)?,
             8 if i == 4 => {
                 self.mill(t, true)?;
                 self.buy(i, k)?;
             }
             7 => self.ship(i, k)?,
+            8 if HENS[i as usize] >= 0 => self.mixed_coop(i, op, k, t)?,
             8 => self.buy(i, k)?,
             9 if i == 8 => self.crew(t)?,
             10 if i == 8 && k < 5 && u[k] > 0 => {
@@ -942,9 +948,22 @@ mod tests {
             let op = match item {
                 ROOT => 6,
                 GRAIN | APPLE => 0,
-                EGG | WOOL => {
-                    supply(s, i, GRAIN, 1);
-                    1
+                EGG => {
+                    if s.site == 0 && s.annex[0] == 0 {
+                        supply(s, i, GRAIN, 1);
+                        act(s, i, 1, 0);
+                    }
+                    act(
+                        s,
+                        i,
+                        12,
+                        if s.site == 0 {
+                            0
+                        } else {
+                            s.site.trailing_zeros() as usize
+                        },
+                    );
+                    continue;
                 }
                 MILK => {
                     supply(s, i, GRAIN, 2);
@@ -1582,5 +1601,94 @@ mod tests {
         crew.away(2000).unwrap();
         assert_eq!(crew.stock[GRAIN], 7);
         assert_eq!(borsh::to_vec(&crew).unwrap().len(), SIZE);
+    }
+    #[test]
+    fn mixed_egg_storage_and_barn_levels_survive_reloads() {
+        let mut fields = [crate::Field::default(), crate::Field::default()];
+        for i in [5, 6, 8] {
+            let mut s = Stage::default();
+            s.coins = 12000;
+            s.stock[GRAIN] = 10;
+            pen_visit(&mut s, i, 1, 0, (-2100, -1840), 100).unwrap();
+            assert!(pen_visit(&mut s, i, 12, 0, (-2950, -520), 105).is_err());
+            pen_visit(&mut s, i, 12, 0, (-2950, -520), 120).unwrap();
+            assert_eq!((s.stock[EGG], s.site, s.annex[0]), (1, 6, 7));
+            let k = HENS[i as usize] as usize + 2;
+            for t in [124, 128] {
+                pen_visit(&mut s, i, 8, k as u8, build_site(i, k).unwrap(), t).unwrap();
+            }
+            s.save_facilities(i, &mut fields);
+            let mut s = Stage::try_from_slice(&borsh::to_vec(&s).unwrap()).unwrap();
+            s.load_facilities(i, &fields);
+            assert_eq!(s.level(k), 2);
+            pen_visit(&mut s, i, 13, 0, (-740, 1750), 200).unwrap();
+            assert_eq!((s.stock[EGG], s.site, s.annex[0]), (4, 63, 0));
+        }
+        for i in [5, 6, 9] {
+            let mut s = Stage::default();
+            s.coins = 12000;
+            s.stock[GRAIN] = 4;
+            let k = COWS[i as usize] as usize;
+            let p = (1940, -2040);
+            pen_visit(&mut s, i, 3, 0, p, 100).unwrap();
+            for j in k..k + 3 {
+                pen_visit(
+                    &mut s,
+                    i,
+                    8,
+                    j as u8,
+                    build_site(i, j).unwrap(),
+                    105 + 5 * (j - k) as i64,
+                )
+                .unwrap();
+            }
+            pen_visit(&mut s, i, 3, 0, p, 120).unwrap();
+            assert_eq!(s.stock[MILK], 3);
+            pen_visit(&mut s, i, 3, 0, p, 121).unwrap();
+            pen_visit(&mut s, i, 3, 0, p, 127).unwrap();
+            assert_eq!(s.stock[MILK], 10);
+        }
+    }
+
+    #[test]
+    fn baker_needs_paid_shift_and_own_wheat_and_cannot_replay_or_overrun() {
+        let mut s = Stage::default();
+        s.coins = 2000;
+        s.stock[GRAIN] = 6;
+        let mut ends = [0; 9];
+        let mut run = |s: &mut Stage, kind: u8, p: (i16, i16), t: i64| {
+            let k = if kind == 8 { 8u8 } else { 0 };
+            let payload = borsh::to_vec(&(kind, p, t * 1000, k)).unwrap();
+            let mut copy = s.clone();
+            copy.timed_visit(6, &payload, t * 1000, &mut ends)?;
+            *s = copy;
+            ProgramResult::Ok(())
+        };
+        let hire = build_site(6, 8).unwrap();
+        let mill = (1000, -4230);
+        let oven = (-1980, 3180);
+        assert!(run(&mut s, 20, FIELD, 98).is_err());
+        run(&mut s, 8, hire, 100).unwrap();
+        assert_eq!(s.coins, 1300);
+        assert!(run(&mut s, 8, hire, 101).is_err());
+        assert!(run(&mut s, 22, mill, 104).is_err());
+        run(&mut s, 20, FIELD, 106).unwrap();
+        assert!(run(&mut s, 20, FIELD, 106).is_err());
+        s.assistant[8] = 6;
+        run(&mut s, 22, mill, 110).unwrap();
+        assert!(run(&mut s, 22, mill, 114).is_err());
+        run(&mut s, 22, mill, 115).unwrap();
+        assert!(run(&mut s, 24, mill, 118).is_err());
+        run(&mut s, 24, oven, 118).unwrap();
+        run(&mut s, 24, oven, 123).unwrap();
+        assert_eq!(s.assistant[11], 1);
+        assert!(run(&mut s, 27, super::super::SALE, 700).is_err());
+        run(&mut s, 27, super::super::SALE, 130).unwrap();
+        assert_eq!(
+            (s.coins, s.sales, s.stock[GRAIN], s.stock[BREAD]),
+            (1420, 1, 6, 0)
+        );
+        assert_eq!(s.position, hire);
+        run(&mut s, 8, hire, 700).unwrap();
     }
 }

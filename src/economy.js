@@ -1,6 +1,10 @@
 import economy from './economy.json' with { type: 'json' }
 export const {
   shiftSeconds,
+  henSlot,
+  cowSlot,
+  helperSlot,
+  buildSites: padLocations,
   land,
   bag,
   bagStep,
@@ -13,12 +17,12 @@ export const {
   upgrades: costs,
 } = economy
 export const shiftLabel = shiftSeconds / 60 + ' min'
-export const isHire = (zone, slot) =>
-  zone < 2
-    ? slot === 0
-    : zone === 8
-      ? slot >= 0 && slot < 5
-      : (zone === 2 || zone === 3) && (slot === zone || slot === zone + 1)
+export function isHire(zone, slot) {
+  if (zone < 2) return slot === 0
+  if (zone === 8) return slot >= 0 && slot < 5
+  if (zone === 2 || zone === 3) return slot === zone || slot === zone + 1
+  return slot >= 0 && slot === helperSlot[zone]
+}
 export function onShift(s, slot, now = Math.floor(Date.now() / 1000)) {
   const hired = s?.upgrades ? s.upgrades[slot] : s?.worker
   // A pre-shift hire gets its first timer on the first saved action.

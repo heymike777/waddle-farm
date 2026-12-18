@@ -132,8 +132,8 @@ function woolShelves(g) {
   }
 }
 
-function produceBasket(g, sheep) {
-  const base = group(g, basket.x, 0, basket.z)
+export function produceBasket(g, sheep, point = basket) {
+  const base = group(g, point.x, 0, point.z)
   shade(base, 0, 0, 2.82, 1.94)
   const weave = group(base)
   weave.scale.z = 0.72
@@ -188,6 +188,50 @@ function produceBasket(g, sheep) {
   }
 }
 
+export function feedTrough(g, grain, sheep, feeder) {
+  const trough = group(g, feeder.x, 0, feeder.z)
+  shade(trough, 0, 0, 2.34, 1.12)
+  box(trough, 0x814121, 0, 0.19, 0, 1.64, 0.27, 0.69)
+  for (const d of [-1, 1]) {
+    box(trough, 0xcf7733, 0, 0.33, d * 0.348, 1.83, 0.39, 0.09)
+    box(trough, 0xffc26a, 0, 0.53, d * 0.348, 1.9, 0.095, 0.146)
+    box(trough, 0xe68b3b, d * 0.85, 0.32, 0, 0.122, 0.49, 0.75)
+    for (const k of [-1, 1]) ball(trough, 0x91512d, 0.76 * k, 0.34, d * 0.39, 0.09)
+  }
+  const bundles = [0, -1, 1, -2, 2, 0, -1, 1, -2, 2].map((x, j) => {
+    const o = sheaf(trough, grain, sheep)
+    const back = j >= 5
+    o.position.set(x * 0.283, back ? 0.64 : 0.49, back ? -0.18 : 0.14)
+    o.rotation.set(back ? -0.32 : 0.28, 0.18 * Math.sin(j), -x * 0.18)
+    return o
+  })
+  return bundles
+}
+export function nestBeds(g, nests) {
+  return nests.map(({ x, z }, j) => {
+    const nest = group(g, x, 0, z)
+    shade(nest, 0, 0, 1.52, 1.36)
+    cyl(nest, 0xba6227, 0, 0.065, 0, 0.44, 0.11)
+    ring(nest, 0xe6942e, 0, 0.146, 0, 0.405, 0.074)
+    for (let k = 0; k < 12; k++) {
+      const a = (k * PI) / 6
+      const straw = ball(
+        nest,
+        k % 2 ? 0xffd564 : 0xf4af36,
+        Math.sin(a) * 0.393,
+        0.17 + Math.sin(k * 3) * 0.027,
+        Math.cos(a) * 0.393,
+        0.42,
+        0.103,
+        0.114,
+      )
+      straw.rotation.y = a + 0.24
+    }
+    const o = egg(nest, 0, 0.41, 0)
+    o.rotation.z = 0.19 * Math.sin(3 + j)
+    return o
+  })
+}
 export function penScene(root, plots, grain, critter, zone) {
   const sheep = zone === 3
   const pack = sheep ? woolBundle : carton
@@ -214,24 +258,9 @@ export function penScene(root, plots, grain, critter, zone) {
     beaver(g, 1, false, sheep ? 'wool' : 'egg'),
   ]
   for (const worker of keepers) worker.base.position.y = -60
-  const trough = group(g, feeder.x, 0, feeder.z)
-  shade(trough, 0, 0, 2.34, 1.12)
-  box(trough, 0x814121, 0, 0.19, 0, 1.64, 0.27, 0.69)
-  for (const d of [-1, 1]) {
-    box(trough, 0xcf7733, 0, 0.33, d * 0.348, 1.83, 0.39, 0.09)
-    box(trough, 0xffc26a, 0, 0.53, d * 0.348, 1.9, 0.095, 0.146)
-    box(trough, 0xe68b3b, d * 0.85, 0.32, 0, 0.122, 0.49, 0.75)
-    for (const k of [-1, 1]) ball(trough, 0x91512d, 0.76 * k, 0.34, d * 0.39, 0.09)
-  }
   const fillBasket = produceBasket(g, sheep)
   const shelves = sheep ? woolShelves(g) : null
-  const bundles = [0, -1, 1, -2, 2, 0, -1, 1, -2, 2].map((x, j) => {
-    const o = sheaf(trough, grain, sheep)
-    const back = j >= 5
-    o.position.set(x * 0.283, back ? 0.64 : 0.49, back ? -0.18 : 0.14)
-    o.rotation.set(back ? -0.32 : 0.28, 0.18 * Math.sin(j), -x * 0.18)
-    return o
-  })
+  const bundles = feedTrough(g, grain, sheep, feeder)
   let arrival = -10,
     newRow = -10
   const animals = sheep
@@ -248,31 +277,7 @@ export function penScene(root, plots, grain, critter, zone) {
         }
       })
     : Array.from({ length: 5 }, () => critter(g, zone))
-  const beds = sheep
-    ? []
-    : nests.map(({ x, z }, j) => {
-        const nest = group(g, x, 0, z)
-        shade(nest, 0, 0, 1.52, 1.36)
-        cyl(nest, 0xba6227, 0, 0.065, 0, 0.44, 0.11)
-        ring(nest, 0xe6942e, 0, 0.146, 0, 0.405, 0.074)
-        for (let k = 0; k < 12; k++) {
-          const a = (k * PI) / 6
-          const straw = ball(
-            nest,
-            k % 2 ? 0xffd564 : 0xf4af36,
-            Math.sin(a) * 0.393,
-            0.17 + Math.sin(k * 3) * 0.027,
-            Math.cos(a) * 0.393,
-            0.42,
-            0.103,
-            0.114,
-          )
-          straw.rotation.y = a + 0.24
-        }
-        const o = egg(nest, 0, 0.41, 0)
-        o.rotation.z = 0.19 * Math.sin(3 + j)
-        return o
-      })
+  const beds = sheep ? [] : nestBeds(g, nests)
   const stall = group(g, counter.x, 0, counter.z)
   stall.rotation.y = counter.angle
   for (const d of [-1, 1]) {

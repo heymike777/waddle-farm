@@ -1,4 +1,4 @@
-import { migrateDeposit } from './economy.js'
+import { migrateDeposit, helperSlot, costs } from './economy.js'
 import { readPlots } from './work-sites.js'
 import { joinEstate, legacyFrontier, landCost } from './estate.js'
 import {
@@ -112,7 +112,7 @@ export function readStage(data, offset = 0, zone) {
     stock,
     ...(zone >= 4 ? { plotEnds: readPlots(data, zone, stock, u32(38)) } : {}),
     ...(pen ? { handTimes: [u32(24), u32(28)] } : {}),
-    upgrades: items(32, 6),
+    upgrades: items(32, 6).concat(Array(Math.max(0, (costs[zone]?.length ?? 6) - 6)).fill(0)),
     ready: Array.from({ length: 5 }, (_, i) => (zone === 9 && i === 1 ? 0 : u32(38 + 4 * i))),
     jobs: items(58, 4),
     delivered: items(62, 3),
@@ -188,6 +188,36 @@ export function decodeFarm(data, wallet) {
     fields[0].until = [view.getUint32(185, true)]
     if (version >= 2) fields[1].until = [view.getUint32(384, true)]
     if (version === 3) {
+      // Packed into formerly reserved FD1 field bytes, leaving all v3 offsets intact.
+      for (const [zone, offset] of [
+        [5, 456],
+        [6, 460],
+        [8, 464],
+        [9, 468],
+      ]) {
+        const f = fields[zone]
+        f.feed = data[offset]
+        f.stored = view.getUint16(offset + 1, true)
+        f.upgrades[6] = data[offset + 3] & 15
+        f.upgrades[7] = data[offset + 3] >> 4
+      }
+      for (const [zone, offset] of [
+        [4, 229],
+        [5, 243],
+        [6, 257],
+        [7, 428],
+        [9, 442],
+      ]) {
+        const f = fields[zone],
+          j = helperSlot[zone]
+        f.until = Array(costs[zone].length).fill(0)
+        f.until[j] = view.getUint32(offset, true)
+        f.upgrades[j] = Number(!!f.until[j])
+        f.assistant = {
+          at: view.getUint32(offset + 4, true),
+          stock: Array.from({ length: 12 }, (_, k) => (data[offset + 8 + (k >> 1)] >> (4 * (k % 2))) & 15),
+        }
+      }
       // Matching Field.shifts slots, starting at profile byte 189.
       for (const [zone, slot, index, count] of [
         [2, 2, 0, 2],

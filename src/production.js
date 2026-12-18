@@ -1,5 +1,6 @@
 import { capacity } from './backpack.js'
-import { isHire, onShift, timeLeft, shiftLabel } from './economy.js'
+import { mixedNests, eggBin, dairy } from './mixed-pen.js'
+import { isHire, onShift, timeLeft, shiftLabel, cowSlot } from './economy.js'
 import {
   worldJobs,
   jobPoint,
@@ -44,7 +45,7 @@ import {
 const $ = (id) => document.getElementById(id)
 const seconds = () => Math.floor(Date.now() / 1000)
 
-export function production({ account, player, walk, changed, upgradeNotice }) {
+export function production({ account, player, walk, destination, changed, upgradeNotice }) {
   const i = account.state.active
   const pen = i === 2 || i === 3,
     sheep = i === 3
@@ -106,19 +107,18 @@ export function production({ account, player, walk, changed, upgradeNotice }) {
       const [label, max, cost] = upgradeOffer(i, j, s)
       const rental = isHire(i, j)
       const owned = rental ? onShift(s, j, last) : s.upgrades[j] >= max
-      el.hidden = owned && !rental && !(i === 7 && s.upgrades.includes(0))
+      const hive = i === 7 && !rental
+      el.hidden = owned && !rental && !(hive && s.upgrades.slice(0, 6).includes(0))
       if (el.hidden) return
-      const title =
-        i === 7
-          ? sites[j] + (prime.includes(j) ? ' ✿' : '')
-          : label.replace('Build second mill', 'Second mill').replace('Expand dairy barn', 'Dairy barn')
+      const title = hive
+        ? sites[j] + (prime.includes(j) ? ' ✿' : '')
+        : label.replace('Build second mill', 'Second mill').replace('Expand dairy barn', 'Dairy barn')
 
-      el.firstChild.textContent =
-        i === 7
-          ? prime.includes(j)
-            ? '✿ Hive'
-            : 'Hive'
-          : (storagePad(i, j) && s.upgrades[j] ? '🧺' : buildIcons[i][j]) + ' ' + title
+      el.firstChild.textContent = hive
+        ? prime.includes(j)
+          ? '✿ Hive'
+          : 'Hive'
+        : (storagePad(i, j) && s.upgrades[j] ? '🧺' : buildIcons[i][j]) + ' ' + title
       el.lastChild.textContent = rental
         ? owned
           ? timeLeft(s, j, last) + (i === 8 ? (s.flags & (1 << j) ? ' · Ⅱ' : ' · ▶') : '')
@@ -196,7 +196,7 @@ export function production({ account, player, walk, changed, upgradeNotice }) {
     available = worldJobs(i, s, last)
     for (const job of available) {
       const { op, arg, slot, wait, product, inputs, amount } = job
-      if (op === 7 && !arg) continue
+      if ((op === 7 && !arg) || op === 12) continue
       const id = op === 7 ? 'stall-' + arg : 'station-' + op
       if (!badges.has(id)) {
         const point = op === 3 ? dairyCow : job.mill ? millPoint : jobPoint(i, s, job, last)
@@ -205,6 +205,20 @@ export function production({ account, player, walk, changed, upgradeNotice }) {
       }
       const el = badges.get(id)
       el.hidden = false
+      if (job.coop) {
+        const { feed, full, next, stored } = job.coop
+        el.classList.toggle('done', op === 13 || full)
+        el.textContent =
+          op === 13
+            ? '🥚 ' + stored + ' · Collect'
+            : full
+              ? 'Collect eggs'
+              : next
+                ? '🌾 ' + feed + ' · ' + Math.max(0, next - last) + 's'
+                : 'Feed hens · 🌾'
+        el.setAttribute('aria-label', el.textContent)
+        continue
+      }
       if (job.mill) {
         const { ready, pickup, batch, queue, load, wait } = job.mill
         const [wheat, , , , flour] = s.stock
@@ -252,7 +266,44 @@ export function production({ account, player, walk, changed, upgradeNotice }) {
             : queued
               ? icons[product] + ' ' + amount + (wait ? ' · ' + wait + 's' : ' ✓')
               : (inputs.length ? text(inputs) + ' → ' : '') + icons[product] + ' ' + amount
+      if (op === 2 || op === 4) {
+        const name = labels[product]
+        const stationName = op === 2 ? 'Mill' : 'Oven'
+        el.textContent = queued
+          ? wait
+            ? name + ' · ' + wait + 's'
+            : 'Collect ' + name.toLowerCase() + ' × ' + amount
+          : stationName + '\n' + text(inputs) + ' → ' + icons[product] + ' ' + amount
+        if (job.full) el.textContent = name + ' full'
+      }
       el.setAttribute('aria-label', (op === 7 ? markets[arg] : labels[product]) + ' · ' + el.textContent)
+    }
+    if (i === 6 || i === 8 || i === 9) {
+      const oven = available.find((j) => j.op === 4)
+      if (oven && (i !== 8 || s.jobs[3] || s.sales % 4 !== 3)) {
+        const name = labels[oven.product].toLowerCase()
+        const mill = available.find((j) => j.op === 2)
+        const hint = s.jobs[3]
+          ? oven.wait
+            ? 'Baking ' + name + ' · ' + oven.wait + 's'
+            : 'Collect ' + name + ' at the oven'
+          : s.stock[oven.product] && i !== 9
+            ? 'Take ' + name + ' to the stall'
+            : !oven.missing
+              ? 'Take ' + text(oven.inputs) + ' to the oven'
+              : oven.missing[0] === 4
+                ? s.jobs[1]
+                  ? mill.wait
+                    ? 'Milling flour · ' + mill.wait + 's'
+                    : 'Collect flour at the mill'
+                  : s.stock[0] >= 6
+                    ? 'Take 6 wheat to the mill'
+                    : 'Gather wheat · ' + s.stock[0] + '/6'
+                : oven.missing[0] === 5
+                  ? 'Bring 2 wheat to the cows'
+                  : 'Feed hens and collect eggs'
+        if (i !== 9 || (oven.product === 6 && (s.jobs[3] || s.stock[4]))) $('work-stock').textContent = hint
+      }
     }
   }
   async function submit(job, point = player, at = Date.now()) {
@@ -286,7 +337,8 @@ export function production({ account, player, walk, changed, upgradeNotice }) {
       // A built hive or hired crew member only changes state on an explicit visit.
       if (j !== intent) return
       intent = -1
-      if (i === 8 || (i === 7 && s.upgrades.includes(0))) void submit({ op: i === 8 ? 10 : 11, arg: j })
+      if ((i === 8 && isHire(i, j)) || (i === 7 && j < 6 && s.upgrades.slice(0, 6).includes(0)))
+        void submit({ op: i === 8 ? 10 : 11, arg: j })
       return
     }
     if (intent === j) {
@@ -316,7 +368,7 @@ export function production({ account, player, walk, changed, upgradeNotice }) {
     const at = Date.now(),
       tail = path.at(-1)
     if (!tail || Math.hypot(tail.x - player.x, tail.z - player.z) > 0.18)
-      path.push({ x: player.x, z: player.z, at })
+      path.push({ x: player.x, z: player.z, at, goal: destination() })
     if (busy || waiting) return
     while (path.length) {
       const p = path.shift()
@@ -325,7 +377,13 @@ export function production({ account, player, walk, changed, upgradeNotice }) {
       const job = pen
         ? contact(s, p, t, i)
         : (gather(i, s, p) ??
-          (t === last ? available : worldJobs(i, s, t)).find((j) => !j.disabled && atJob(i, s, j, p)))
+          (t === last ? available : worldJobs(i, s, t)).find(
+            (j) =>
+              !j.disabled &&
+              atJob(i, s, j, p) &&
+              // A tap on another station must not spend ingredients on the way there.
+              (!p.goal || j.op > 5 || !j.inputs.length || atJob(i, s, j, p.goal)),
+          ))
       if (job && (job.op !== 7 || p.at >= saleAt)) {
         void submit(job, p, p.at)
         return
@@ -336,7 +394,7 @@ export function production({ account, player, walk, changed, upgradeNotice }) {
   function walkToCow() {
     // Stay inside the feeding radius, clear of the cow's head.
     const p = station(i, 3)
-    walk(p.x - 0.6, p.z + 0.17)
+    walk(p.x - 0.32, p.z + 0.17)
   }
   function penTap(x, z, market) {
     let point
@@ -369,7 +427,7 @@ export function production({ account, player, walk, changed, upgradeNotice }) {
     penTap,
     labelHit,
     canTend(action) {
-      return !busy && (action.op !== 17 || action.at >= saleAt)
+      return !busy && (![17, 27].includes(action.op) || action.at >= saleAt)
     },
     tend(action) {
       return submit(action, action, action.at)
@@ -391,7 +449,9 @@ export function production({ account, player, walk, changed, upgradeNotice }) {
         const buy = el.classList.contains('build')
         const owned = el.classList.contains('owned')
         const overHead =
-          Math.abs(player.x - point.x) < 1.02 && player.z - point.z > -0.86 && player.z - point.z < 2.1
+          Math.abs(player.x - point.x) < 1.02 &&
+          player.z - point.z > -0.86 &&
+          player.z - point.z < (i >= 5 ? 4.5 : 2.1)
         const base = buy && (!owned || pen)
         const h = base
           ? 0.08
@@ -402,10 +462,10 @@ export function production({ account, player, walk, changed, upgradeNotice }) {
               : 1.04
         const aboveCow = el.dataset.site === 'station-2' && badges.has('station-3')
         // Leave the second cow and its purchase sign clear of the shared milk recipe.
-        const dairy = i === 5 && point === dairyCow
+        const dairy = point === dairyCow
         const { x, y } = dairy
-          ? screen({ x: 0, z: station(i, 3).z }, 1.04)
-          : screen(point, point === dairyCow ? dairyCow.size * 1.16 : aboveCow ? 1.74 : h)
+          ? screen({ x: 1.16, z: station(i, 3).z }, 0.98)
+          : screen(point, aboveCow ? 0.34 : h)
         if (buy) marker.icon = screen(point, 0.78)
         const lift = overHead && y > screen(player, 2.38).y && y < screen(player, 0.12).y + (base ? 0 : 22)
         const underFoot = base && nearSite(player, point, 940)
@@ -413,7 +473,9 @@ export function production({ account, player, walk, changed, upgradeNotice }) {
         const projected = underFoot ? screen(player, -0.52).y : lift ? screen(player, 2.62).y : y
         const top = mill ? Math.max(innerHeight * 0.17 + el.offsetHeight, projected) : projected
         el.style.opacity =
-          !buy && !mill && top < innerHeight * 0.19 && !nearSite(player, point, 2400) ? '0' : '1'
+          !buy && !mill && top < innerHeight * (aboveCow ? 0.13 : 0.19) && !nearSite(player, point, 2400)
+            ? '0'
+            : '1'
         // Keep a partially visible price readable at the edge of a phone.
         const margin = mill || (buy && x >= -8 && x <= innerWidth + 8) ? el.offsetWidth / 2 + 4 : 0
         const tagX = margin ? Math.max(margin, Math.min(innerWidth - margin, x)) : x
@@ -467,8 +529,8 @@ export function production({ account, player, walk, changed, upgradeNotice }) {
       }
       if (
         !selected &&
-        i === 5 &&
-        s.upgrades[2] &&
+        cowSlot[i] >= 0 &&
+        dairy(s, i).second &&
         Math.hypot(x - secondCow.x, z - secondCow.z + 0.95) < 1.05
       ) {
         walkToCow()
@@ -483,9 +545,33 @@ export function production({ account, player, walk, changed, upgradeNotice }) {
         walkToCow()
         return true
       }
+      if (!selected) {
+        const egg = available
+          .filter((j) => j.op === 12)
+          .map((j) => mixedNests[j.arg])
+          .find((p) => Math.hypot(p.x - x, p.z - z - 0.42) < 0.51)
+        if (egg) {
+          walk(egg.x, egg.z)
+          return true
+        }
+        if (available.some((j) => j.op === 13) && Math.hypot(eggBin.x - x, eggBin.z - z - 0.4) < 0.9) {
+          walk(eggBin.x + 0.89, eggBin.z)
+          return true
+        }
+        for (const op of [2, 4]) {
+          if (i === 4 || !available.some((j) => j.op === op)) continue
+          const p = station(i, op)
+          const art = op === 2 ? { x: 1.26, z: -6.35 } : { x: p.x - 0.75, z: p.z - 1.6 }
+          if (Math.hypot(x - art.x, z - art.z) < 1.17) {
+            walk(p.x, p.z)
+            return true
+          }
+        }
+      }
       if (selected) {
         const p = selected.el === pasture ? grassTarget : selected.point
-        walk(p.x, p.z)
+        if (p === eggBin) walk(p.x + 0.89, p.z)
+        else walk(p.x, p.z)
         return true
       }
       if (pen) return penTap(x, z, market)

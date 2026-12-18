@@ -1,6 +1,8 @@
 // Reproducible baseline, not a forecast of player behaviour. Run with node scripts/economy.mjs.
 // Use the actual wallet and routes, no network. Start each 10-minute run with ripe crops,
 // empty stock and no coins. Treat installed upgrades as sunk costs.
+import { mock } from 'node:test'
+import { assistant, stepAssistant } from '../src/assistant.js'
 import { capacity } from '../src/backpack.js'
 import { bag } from '../src/economy.js'
 import { localFarm } from '../src/local-farm.js'
@@ -13,7 +15,7 @@ import { upgrades, farms, jobsFor, jobPoint } from '../src/chapter.js'
 import { plots, cropAt, plotEnd, station } from '../src/work-sites.js'
 import { sale } from '../src/rules.js'
 import { millAt } from '../src/mill.js'
-import { isHire, gardenHire, land, shiftSeconds } from '../src/economy.js'
+import { isHire, helperSlot, gardenHire, land, shiftSeconds } from '../src/economy.js'
 const start = 1e6,
   end = start + shiftSeconds * 1000
 function run(z, max, staff) {
@@ -48,7 +50,9 @@ function run(z, max, staff) {
     if (z === 8 && staff) f.flags = 31
   }
   f.handTimes = [0, 0]
-  f.until = Array(6).fill(end / 1000)
+  const general = staff && helperSlot[z] >= 0
+  if (general) f.assistant = { at: start / 1000, stock: Array(12).fill(0) }
+  f.until = Array(Math.max(6, upgrades[z].length)).fill(end / 1000)
   db = JSON.stringify(p)
   const g = localFarm(store)
   let s = g.state,
@@ -60,6 +64,8 @@ function run(z, max, staff) {
     if (wages && !breakEven && s.coins >= wages) breakEven = Math.ceil((at - start) / 1000)
   }
   if (staff) {
+    const clock = mock.method(Date, 'now', () => at)
+    const worker = assistant()
     const h = farmhand(s),
       pair = [penHand(0), penHand(1)]
     for (at = start + 50; at < end; at += 50) {
@@ -68,6 +74,12 @@ function run(z, max, staff) {
         if (plot === undefined || (plot === 20 && s.throwAt > at)) continue
         update(1, [{ type: 'hand', zone: z, x: h.x, z: h.z, at, plot }])
         handAction(h, plot)
+      } else if (general) {
+        const a = stepAssistant(worker, s, z, 0.05, at)
+        if (a) {
+          update(11, a)
+          worker.wait = 0.52
+        }
       } else if (z === 8) {
         if (at % 1000 === 0) update(10, { op: 9, arg: 0, at })
       } else
@@ -79,6 +91,7 @@ function run(z, max, staff) {
           }
         }
     }
+    clock.mock.restore()
     return { gross: s.coins, wages, net: s.coins - wages, breakEven }
   }
   // One farmer, 4.5 tiles/s, 0.45s per station interaction, no network latency.
@@ -170,7 +183,7 @@ console.table(
   farms.map((farm, i) => {
     const base = run(i, false, false),
       max = run(i, true, false)
-    const crew = [0, 1, 2, 3, 8].includes(i) ? run(i, false, true) : null
+    const crew = run(i, false, true)
     return {
       farm,
       land: land[i],

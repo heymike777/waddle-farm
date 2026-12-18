@@ -1,11 +1,20 @@
-import { isHire, shiftLabel } from './economy.js'
-import { markets, prime, sites, workers, storagePad } from './chapter.js'
+import { isHire, shiftLabel, henSlot, cowSlot, helperSlot } from './economy.js'
+import { upgrades, markets, prime, sites, workers, storagePad } from './chapter.js'
 import { cycleSeconds, flockSize, penPlots } from './coop.js'
 
 // Describe one level from the pre-purchase state. A receipt uses the same
 // comparison as its preview, only after the wallet confirms the upgrade.
 export function improvement(i, j, s) {
-  const level = s.upgrades[j]
+  const level = s.upgrades[j] ?? 0
+  if (helperSlot[i] === j) return [upgrades[i][j][0] + ' hired', shiftLabel + ' · Harvest, process & sell']
+  if (i >= 4 && henSlot[i] >= 0 && j >= henSlot[i] && j < henSlot[i] + 3) {
+    const h = henSlot[i]
+    return improvement(2, [0, 1, 4][j - h], {
+      upgrades: [s.upgrades[h], s.upgrades[h + 1], 0, 0, s.upgrades[h + 2]],
+    })
+  }
+  if (i !== 5 && cowSlot[i] >= 0 && j >= cowSlot[i] && j < cowSlot[i] + 3)
+    return improvement(5, j - cowSlot[i], { upgrades: s.upgrades.slice(cowSlot[i], cowSlot[i] + 3) })
   if (isHire(i, j)) {
     const name = i === 8 ? workers[j] : j === i ? 'Feed keeper' : i === 2 ? 'Egg seller' : 'Wool seller'
     return [name + ' hired', shiftLabel + ' · Real time · No auto-renewal']
@@ -44,7 +53,7 @@ export function improvement(i, j, s) {
   if (i === 7)
     return [
       sites[j] + ' hive',
-      increase(1 + s.upgrades.reduce((n, k) => n + k, 0)) +
+      increase(1 + s.upgrades.slice(0, 6).reduce((n, k) => n + k, 0)) +
         ' honey per batch' +
         (prime.includes(j) ? ' · −2s' : ''),
     ]

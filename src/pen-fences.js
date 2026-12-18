@@ -1,3 +1,5 @@
+import { henSlot } from './economy.js'
+import { eggBin } from './mixed-pen.js'
 import { basketBody, hasBasket } from './coop.js'
 
 // Endpoints and number of rail sections, shared with the scene builders.
@@ -13,10 +15,21 @@ const pens = [
 ]
 const penWithBasket = [...pens, basketBody]
 export function penObstacles(stage, state) {
+  if (
+    stage >= 4 &&
+    henSlot[stage] >= 0 &&
+    state &&
+    (state.upgrades[henSlot[stage] + 2] === 2 || state.stored)
+  )
+    return mixedBasket
   if (stage === 2 && state && !hasBasket(state, stage)) return pens
   return stage === 2 || stage === 3 ? penWithBasket : penFences(stage)
 }
 const smallPen = [rail(-3.69, -2.8, -3.69, 1.21, 4)]
+const mixedBasket = [
+  ...smallPen,
+  { a: { x: eggBin.x - 0.1, z: eggBin.z }, b: { x: eggBin.x + 0.1, z: eggBin.z }, radius: 0.75 },
+]
 const none = []
 export function penFences(stage) {
   if (stage === 2 || stage === 3) return pens

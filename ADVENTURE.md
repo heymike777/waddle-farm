@@ -1,5 +1,11 @@
 # Pocket Harvest • One growing farm
 
+## Baking and farmhands
+
+Walk through wheat. Take six wheat to the mill in Honeybread Village, Golden Acres or Harvest Festival. Wait five seconds and collect two flour. Bring the flour to the brick oven, then collect one loaf after five seconds. Deliver it at the bread stall. The Festival stall needs two or four loaves per order. In Honeybread Village, follow the oven recipe for each new order. Deliver wheat to the trough and walk over eggs in the nests. Deliver two wheat at the milk cans and return for milk.
+
+Every zone has a cap platform. Outside the gardens, dedicated animal pens and Golden Acres, a single beaver follows the whole production chain for the next order. The beaver has its own basket and uses the same harvests, machines and orders as the player. All [shift prices and upgrade tiers](ECONOMY.md) are in coins.
+
 ## Integration plan
 
 - [x] Connect all ten existing Adventure zones with a walkable lane. Open each new stretch at its [listed price](ECONOMY.md) on the western platform. Save partial deposits and keep the player in place on purchase. All three goals award stars and XP independently. Map shortcuts only visit purchased land. Render adjacent sections on demand.

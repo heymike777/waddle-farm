@@ -746,8 +746,10 @@ fn process(program: &Pubkey, accounts: &[AccountInfo], data: &[u8]) -> ProgramRe
                     }
                 }
                 let record = &mut bytes[chapter::range(8)];
+                stage.load_facilities(8, &state.fields);
                 stage.expire_crew(&state.fields[0].shifts, seconds);
                 stage.away(seconds)?;
+                stage.save_facilities(8, &mut state.fields);
                 stage.serialize(&mut &mut record[..])?;
             }
             state.travel(payload[0])?
@@ -758,8 +760,9 @@ fn process(program: &Pubkey, accounts: &[AccountInfo], data: &[u8]) -> ProgramRe
             let (zone, action) = if op == 11 {
                 check(
                     payload.len() == 15
-                        && matches!(payload[0], 2 | 3)
-                        && matches!(payload[1], 14..=17),
+                        && payload[0] <= state.fields[0].land.frontier
+                        && ((matches!(payload[0], 2 | 3) && matches!(payload[1], 14..=17))
+                            || (matches!(payload[0], 4 | 5 | 6 | 7 | 9) && payload[1] >= 20)),
                 )?;
                 (payload[0], &payload[1..])
             } else {
@@ -770,7 +773,9 @@ fn process(program: &Pubkey, accounts: &[AccountInfo], data: &[u8]) -> ProgramRe
             let mut bytes = farm.try_borrow_mut_data()?;
             let mut stage = Stage::try_from_slice(&bytes[range.clone()])?;
             stage.bag = state.fields[0].bag;
+            stage.load_facilities(zone, &state.fields);
             stage.timed_visit(zone, action, now, &mut state.fields[0].shifts)?;
+            stage.save_facilities(zone, &mut state.fields);
             stage.serialize(&mut &mut bytes[range])?;
         }
         3 if payload.is_empty() => {

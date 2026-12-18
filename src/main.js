@@ -1,5 +1,6 @@
+import { assistant, stepAssistant } from './assistant.js'
 import { capacity as bagCapacity, upgradePad } from './backpack.js'
-import { onShift, timeLeft, shiftLabel, bagStep } from './economy.js'
+import { onShift, timeLeft, shiftLabel, bagStep, helperSlot } from './economy.js'
 import { resolveWorkers } from './worker-motion.js'
 import { shopper } from './shoppers.js'
 import { farmhand, handAction, stepHand } from './farmhand.js'
@@ -626,17 +627,25 @@ let penSaving = false
 
 function updatePenHands(dt) {
   if (gameModes.active || movingZone || purchasing) return
-  for (const zone of [2, 3]) {
+  for (const zone of [2, 3, 4, 5, 6, 7, 9]) {
     const field = account.state.fields[zone]
     if (!field) continue
-    for (const role of [0, 1]) {
-      if (!onShift(field, zone + role)) {
+    const general = helperSlot[zone] >= 0
+    for (let role = 0; role < (general ? 1 : 2); role++) {
+      if (!onShift(field, general ? helperSlot[zone] : zone + role)) {
         if (staff[zone]) staff[zone][role] = null
         continue
       }
       const pair = (staff[zone] ??= [])
-      const h = (pair[role] ??= penHand(role))
-      const action = stepPenHand(h, field, zone, dt, Date.now(), stage === zone ? player : null)
+      const h = (pair[role] ??= general ? assistant() : penHand(role))
+      const action = (general ? stepAssistant : stepPenHand)(
+        h,
+        field,
+        zone,
+        dt,
+        Date.now(),
+        stage === zone ? player : null,
+      )
       if (!action || penSaving || settlingHand || work?.busy || payout || delivery.some((f) => f.age < 1))
         continue
       if (stage === zone && !work.canTend(action)) continue
@@ -650,7 +659,7 @@ async function tendPen(h, action, old) {
   penSaving = h.busy = true
   if (stage === zone) await work.tend(action)
   else {
-    const sale = op === 17
+    const sale = op === 17 || op === 27
     if (sale) {
       settlingHand = true
       enableControls(false)
@@ -666,15 +675,18 @@ async function tendPen(h, action, old) {
       const queue = zones.get(zone)?.line
       const earned = field.sales > old.sales
       if (queue && sale) {
-        queue.front().received = earned ? eggOrder(old) + Number(zone === 3) : field.delivered[0]
-        if (earned) queue.advance(clock)
+        if (zone <= 3)
+          queue.front().received = earned ? eggOrder(old) + Number(zone === 3) : field.delivered[0]
+        if (earned && !(zone === 9 && action.arg)) queue.advance(clock)
       }
       if (earned) {
         roster.syncCoins()
         work?.syncBalance()
         updateLevel()
         pop($('cash'))
-        toast((zone === 2 ? 'Eggs' : 'Wool') + ' +' + (state.coins - before) + ' coins')
+        toast(
+          (zone === 2 ? 'Eggs' : zone === 3 ? 'Wool' : 'Farmhand') + ' +' + (state.coins - before) + ' coins',
+        )
       }
     }
   }
@@ -924,15 +936,6 @@ canvas.onpointerup = (e) => {
       inputEnd()
       return
     }
-    if (saved && !gameModes.active && aimSign(e, x, z)) {
-      inputEnd()
-      return
-    }
-    const atMarket =
-      hitOrder ||
-      Math.hypot(x - counter.x, z - counter.z + 1.62) < 2.06 ||
-      shoppers.some(({ base }) => Math.hypot(x - base.position.x, z - base.position.z + 1.47) < 1.29) ||
-      Math.hypot(x - sale.x, z - sale.z) < 1.12
     if (inPen()) {
       for (const [id, point] of [
         ['trough-label', feeder],
@@ -947,6 +950,15 @@ canvas.onpointerup = (e) => {
         }
       }
     }
+    if (saved && !gameModes.active && aimSign(e, x, z)) {
+      inputEnd()
+      return
+    }
+    const atMarket =
+      hitOrder ||
+      Math.hypot(x - counter.x, z - counter.z + 1.62) < 2.06 ||
+      shoppers.some(({ base }) => Math.hypot(x - base.position.x, z - base.position.z + 1.47) < 1.29) ||
+      Math.hypot(x - sale.x, z - sale.z) < 1.12
     if (producing() && work.tap(x, z, atMarket, e, hitOrder)) {
       inputEnd()
       return
@@ -1100,7 +1112,8 @@ function walk(dt) {
       workshopBounds(player, oldX)
       if (oldX < bridge.x && onIsland(player)) toast('Gear Workshop')
     } else player.x = Math.min(player.x, road && right ? limit : 5.28)
-    if (player.x > 2 && player.x <= 5.28 && player.z < -1.7) player.x = 2
+    if ((stage < 5 || gameModes.active || stage === 7) && player.x > 2 && player.x <= 5.28 && player.z < -1.7)
+      player.x = 2
     const workers = stage < 2 ? [hands[stage]] : (staff[stage] ?? chapter?.crew)
     if (workers?.length) resolveWorkers(player, workers, fences, { x: oldX, z: oldZ }, dt * speedLimit)
     if (
@@ -1617,6 +1630,7 @@ function mountWork() {
     account,
     player,
     upgradeNotice,
+    destination: () => target,
     walk(x, z) {
       unlock()
       aim(x, z)

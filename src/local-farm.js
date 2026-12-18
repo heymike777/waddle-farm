@@ -1,6 +1,9 @@
 import { capacity, upgradePad, crewOutside, fits } from './backpack.js'
 import {
   activeCrew,
+  henSlot,
+  helperSlot,
+  costs,
   isHire,
   onShift,
   migrateDeposit,
@@ -11,6 +14,7 @@ import {
   festivalPrices,
   roundBonus,
 } from './economy.js'
+import { settleCoop, visitCoop, restartCoop, dairy, mixedAt } from './mixed-pen.js'
 import { applyMill } from './mill.js'
 import { applyCut } from './work-sites.js'
 import { home } from './farmhand.js'
@@ -45,6 +49,8 @@ function freshField(i) {
 
 function snapshot(profile) {
   const { fields, active, rev } = profile
+  for (const [i, s] of fields.entries())
+    if (i >= 4) while (s.upgrades.length < costs[i].length) s.upgrades.push(0)
   joinEstate(fields, active)
   let xp = 0
   const stars = fields.map((s, i) => {
@@ -162,9 +168,16 @@ function shift(s, t) {
     s.ready[0] = t + regrow.wheat
     delete s.plotEnds
   }
-  if (flags & 2 && stock[0] && fits(s, 2, 3)) {
-    stock[0]--
-    stock[2] += 3
+  if (flags & 2) {
+    settleCoop(s, 8, t)
+    for (let k = 0; k < 6 && fits(s, 2); k++) if (s.site & (1 << k)) visitCoop(s, 8, 12, k)
+    const n = Math.min(s.stored, Math.max(0, capacity(s) - stock[2] - (s.outside?.[2] ?? 0)))
+    s.stored -= n
+    stock[2] += n
+    const load = Math.min(3, stock[0], mixedAt(s, 8, t).room)
+    s.feed += load
+    stock[0] -= load
+    restartCoop(s, 8, t)
   }
   if (flags & 4 && stock[0] >= 6 && fits(s, 4, 2)) {
     stock[0] -= 6
@@ -184,7 +197,7 @@ function shift(s, t) {
 
 function duration(i, s, { op, arg }) {
   const u = s.upgrades
-  if (op === 3 && i === 5) return 7 - u[1]
+  if (op === 3) return dairy(s, i).seconds
   if (op === 4) return 5 + arg - (i === 6 ? u[0] : 0)
   if (op === 5) return i === 7 ? 9 - 2 * prime.filter((k) => u[k]).length : 7
   return 5
@@ -243,6 +256,8 @@ function production(s, i, { op, arg, at, x, z }) {
   if (op === 8 || op === 10 || op === 11 || (!pen && op !== 0 && op !== 6 && op !== 9)) {
     if (!atJob(i, s, { op, arg }, { x, z, at })) throw Error('Out of reach')
   }
+  const coop = i >= 4 && henSlot[i] >= 0 && [1, 8, 12, 13].includes(op)
+  if (coop) settleCoop(s, i, t)
   if (pen) {
     if (op >= 14) tendPen(s, i, { op, arg, at, x, z })
     else penVisit(s, { op, arg, at, x, z }, i)
@@ -252,12 +267,13 @@ function production(s, i, { op, arg, at, x, z }) {
     const [, limit, cost] = upgradeOffer(i, arg, s)
     const rental = isHire(i, arg)
     if ((rental ? onShift(s, arg, t) : u[arg] >= limit) || s.coins < cost) throw Error('Upgrade unavailable')
-    if (i === 4) applyMill(s, t, true)
+    if (i === 4 && !rental) applyMill(s, t, true)
     s.coins -= cost
     if (rental) {
       u[arg] = 1
       s.until ??= Array(6).fill(0)
       s.until[arg] = t + shiftSeconds
+      if (helperSlot[i] === arg) s.assistant = { at: t, stock: s.assistant?.stock ?? Array(12).fill(0) }
       if (i === 8) s.ready[4] = Math.max(s.ready[4], t)
     } else u[arg]++
     if (pen) resumePen(s, i, t)
@@ -265,16 +281,19 @@ function production(s, i, { op, arg, at, x, z }) {
       s.handTimes ??= [0, 0]
       s.handTimes[arg - i] = t
     }
-    if (i === 7) s.site |= 1 << arg
-    if (i === 8) s.flags |= 1 << arg
+    if (i === 7 && !rental) s.site |= 1 << arg
+    if (i === 8 && rental) s.flags |= 1 << arg
   } else if (i === 2 || i === 3) {
     if (op === 7) deliver(s, i, 0)
+  } else if (coop) {
+    visitCoop(s, i, op, arg)
+    s.position = { x, z, at }
   } else if (op === 0 || op === 6) {
     applyCut(i, s, { op, arg, at, x, z })
     s.position = { x, z, at }
   } else if (op === 9 && i === 8) shift(s, t)
-  else if (op === 10 && i === 8 && onShift(s, arg, t)) s.flags ^= 1 << arg
-  else if (op === 11 && i === 7 && u[arg] && u.includes(0)) {
+  else if (op === 10 && i === 8 && arg < 5 && onShift(s, arg, t)) s.flags ^= 1 << arg
+  else if (op === 11 && i === 7 && arg < 6 && u[arg] && u.slice(0, 6).includes(0)) {
     const free = u.indexOf(0)
     u[free] = 1
     u[arg] = 0
@@ -286,9 +305,32 @@ function production(s, i, { op, arg, at, x, z }) {
     if (job.mill) applyMill(s, t)
     else runJob(s, i, job, t)
   }
+  if (coop) restartCoop(s, i, t)
   stageProgress(i, s).goals.forEach(({ value, target }, j) => {
     if (value >= target) s.mask |= 1 << j
   })
+}
+
+function assist(s, i, action, now) {
+  const op = action.op - 20,
+    t = Math.floor(action.at / 1000)
+  const hand = s.assistant
+  if (
+    !hand ||
+    ![0, 1, 2, 3, 4, 5, 6, 7, 12, 13].includes(op) ||
+    !onShift(s, helperSlot[i], now) ||
+    t >= s.until[helperSlot[i]] ||
+    t < hand.at + 2 ||
+    t > now + 2 ||
+    t < now - 20 ||
+    action.at < s.position.at
+  )
+    throw Error('Invalid assistant visit')
+  // Only the helper's own goods may be processed or sold.
+  const worker = { ...s, stock: hand.stock, bag: 0 }
+  production(worker, i, { ...action, op })
+  hand.at = t
+  Object.assign(s, worker, { stock: s.stock, bag: s.bag, position: s.position })
 }
 
 export function localFarm(storage) {
@@ -333,6 +375,8 @@ export function localFarm(storage) {
             f.until[j] = now + shiftSeconds
           }
       }
+      for (const [zone, f] of current.fields.entries())
+        if (zone >= 4) while (f.upgrades.length < costs[zone].length) f.upgrades.push(0)
       joinEstate(current.fields, current.active)
       const i = current.active,
         s = current.fields[i]
@@ -376,7 +420,14 @@ export function localFarm(storage) {
           current.paid = 0
         }
       } else if (op === 10 && i >= 2 && payload.op < 14) production(s, i, payload)
-      else if (op === 11 && [2, 3].includes(payload.zone) && [14, 15, 16, 17].includes(payload.op))
+      else if (op === 11 && payload.zone <= current.frontier && helperSlot[payload.zone] >= 0)
+        assist(current.fields[payload.zone], payload.zone, payload, now)
+      else if (
+        op === 11 &&
+        payload.zone <= current.frontier &&
+        [2, 3].includes(payload.zone) &&
+        [14, 15, 16, 17].includes(payload.op)
+      )
         production(current.fields[payload.zone], payload.zone, payload)
       else throw Error('Invalid local action')
       joinEstate(current.fields, current.active)

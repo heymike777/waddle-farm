@@ -6,6 +6,9 @@ fn main() {
     let cfg: serde_json::Value = serde_json::from_slice(&fs::read(path).unwrap()).unwrap();
     let mut out = String::new();
     for (name, key, ty) in [
+        ("HENS", "henSlot", "[i8;10]"),
+        ("COWS", "cowSlot", "[i8;10]"),
+        ("HELPERS", "helperSlot", "[i8;10]"),
         ("FESTIVAL_PRICES", "festivalPrices", "[u32;4]"),
         ("ROUND_BONUS", "roundBonus", "u32"),
         ("SHIFT", "shiftSeconds", "u32"),
@@ -20,6 +23,11 @@ fn main() {
     ] {
         out.push_str(&format!("pub const {name}: {ty} = {};\n", cfg[key]));
     }
+    out.push_str("pub const SITES: [&[[i16;2]];10] = [");
+    for sites in cfg["buildSites"].as_array().unwrap() {
+        out.push_str(&format!("&{sites},"));
+    }
+    out.push_str("];");
     out.push_str("pub const SHARED: [&[u8];12] = [");
     for zones in cfg["sharedProducts"].as_array().unwrap() {
         out.push_str(&format!("&{zones},"));
