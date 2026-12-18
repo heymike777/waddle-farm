@@ -417,7 +417,7 @@ impl Farm {
     // Cosmetic preferences only. Never use these IDs as proof of Core ownership.
     // Append-only IDs in src/outfits.js, 18 pairs of bytes. Zero means no preset.
     fn equip(&mut self, payload: &[u8]) -> ProgramResult {
-        let &[hero @ 1..=12, hat @ 1..=6, pack @ 1..=7, glasses @ 1..=4, effect @ 1..=4] = payload
+        let &[hero @ 1..=13, hat @ 1..=6, pack @ 1..=7, glasses @ 1..=4, effect @ 1..=4] = payload
         else {
             return Err(INVALID);
         };

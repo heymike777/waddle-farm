@@ -659,6 +659,7 @@ try {
     ['phantom', 10],
     ['popcat', 11],
     ['solana', 12],
+    ['helius', 13],
   ]) {
     await tap('#gear')
     await tap('[data-item=' + id + ']')
@@ -668,7 +669,7 @@ try {
     assert.equal(farm[427], hero)
     assert.equal(await page.locator('#gear').getAttribute('data-current'), id)
   }
-  assert.deepEqual([...farm.subarray(406, 412)], [0x21, 0x11, 0x21, 0x11, 0x21, 0x11])
+  assert.deepEqual([...farm.subarray(406, 414)], [0x21, 0x11, 0x21, 0x11, 0x21, 0x11, 0x21, 0x11])
   await tap('#gear')
   await tap('[data-item=sol]')
   await tap('[data-slot=hats]')

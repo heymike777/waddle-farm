@@ -2,6 +2,24 @@ import * as T from 'three'
 
 // All patterns use model space so the grain follows the moving pieces.
 const details = {
+  sunray: `
+    diffuseColor.rgb=mix(diffuseColor.rgb,vec3(1.,.51,.028),smoothstep(.15,.43,localPoint.y/sizes.y));
+  `,
+  lionTail: `
+    diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.89,.065,.012),smoothstep(.69,.75,localPoint.y));
+  `,
+  heliusJacket: `
+    // Alternate long and short points around the unprinted centre.
+    vec2 p=localPoint.xy-vec2(0.,.042);
+    float r=length(p);
+    float a=atan(p.x,p.y)*2.228169;
+    float peak=mod(floor(a+.5),2.)<.5?.251:.203;
+    float rayEdge=mix(peak,.137,2.*abs(fract(a+.5)-.5));
+    float d=min(r-.15,rayEdge-r);
+    float aa=max(.002,.56*fwidth(d));
+    float printMask=smoothstep(-aa,aa,d)*step(.15,localPoint.z);
+    diffuseColor.rgb=mix(diffuseColor.rgb,vec3(1.,.105,.019),printMask);
+  `,
   aurora: `
     float band=smoothstep(-.485,.56,localPoint.x*.46+localPoint.y*.87);
     diffuseColor.rgb=mix(vec3(.29,.042,.925),vec3(.023,.327,1.),smoothstep(.07,.67,band));
@@ -139,6 +157,7 @@ export function surface(finish) {
       #include <begin_vertex>
       sizes=vec3(length(instanceMatrix[0].xyz),length(instanceMatrix[1].xyz),length(instanceMatrix[2].xyz));
       localPoint=position*sizes;
+      ${finish === 'lionTail' ? 'localPoint.y=1.-uv.y;' : ''}
       modelAxis=normal;`,
       )
     s.fragmentShader =

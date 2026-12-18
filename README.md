@@ -61,6 +61,10 @@ The free **Solana** farm robot is in the same collection. Its sprout sways as it
 
 [![Solana at rest and on pickup](preview/solana.png)](preview/solana.mp4)
 
+Choose **Helius** in the **Solana** collection for a free lion cub. Its mane fans out and sparks appear when you collect crops or pick up goods.
+
+[![Helius at rest and on pickup](preview/helius.png)](preview/helius.mp4)
+
 Unlocks are shared by all characters. Outfits are saved separately. Cosmetics leave carrying capacity, movement and orders unchanged.
 
 ## Solana Devnet

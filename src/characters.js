@@ -114,7 +114,8 @@ export function characters(scene, renderer, stopMovement, account, visitWorkshop
       if (entry.collection) button.dataset.collection = entry.collection
       button.dataset.rarity = entry.rarity
       const label = document.createElement('span')
-      label.textContent = entry.name
+      label.textContent = entry.shortName ?? entry.name
+      if (entry.shortName) button.setAttribute('aria-label', entry.name)
       const status = document.createElement('small')
       if (profile.owns(entry)) {
         status.textContent = entry.id === 'none' ? '' : account.local && entry.price ? 'Test' : 'Owned'

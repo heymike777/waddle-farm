@@ -7,6 +7,7 @@ import { duck } from './src/duck.js'
 import { bonk } from './src/bonk.js'
 import { penguin } from './src/penguin.js'
 import { phantom } from './src/phantom.js'
+import { helius } from './src/helius.js'
 import { solana } from './src/solana.js'
 import { popcat } from './src/popcat.js'
 import { catalog } from './src/wardrobe.js'
@@ -25,6 +26,7 @@ const penguins = ['pudgy-blue', 'pudgy-pink'].map((id) => [
 for (const [name, make, height] of [
   ...ducks,
   ...penguins,
+  ['Helius', helius, 0.142],
   ['Solana', solana, 0.155],
   ['POPCAT', popcat, 0.133],
   ['Duckling', duck, 0.103],
@@ -50,6 +52,7 @@ for (const [name, make, height] of [
 for (const [name, make] of [
   ...ducks,
   ...penguins,
+  ['Helius', helius],
   ['Solana', solana],
   ['POPCAT', popcat],
   ['Phantom', phantom],
@@ -152,6 +155,23 @@ for (const [name, make] of [
         }
       }
     })
+
+test('Helius flares on pickup and hides the sparks again with and without a hat', () => {
+  for (const hats of ['none', 'straw']) {
+    const lion = helius(new Group(), { hats, backpacks: 'crate' })
+    lion.animate(1, 0, 0, 0, 0)
+    const ray = lion.rays[0]
+    const resting = ray.tuft.scale.y
+    assert.ok(lion.rays.every(({ spark }) => spark.scale.x < 0.01))
+    lion.collect(1)
+    lion.animate(1.16, 0, 0, 0, 0)
+    assert.ok(ray.tuft.scale.y > resting + 0.3)
+    assert.ok(ray.spark.scale.x > 0.6)
+    lion.animate(1.6, 0, 0, 0, 0)
+    assert.ok(lion.rays.every(({ spark }) => spark.scale.x < 0.01))
+    assert.ok(Math.abs(ray.tuft.scale.y - resting) < 0.05)
+  }
+})
 
 test('Solana lights each stripe in order on pickup, then returns to rest', () => {
   const bot = solana(new Group())
