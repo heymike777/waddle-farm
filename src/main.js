@@ -1224,13 +1224,15 @@ function stack(dt) {
     clock,
   )
   const estate = saved && !gameModes.active
+  // Keep the mill and its output visible under tall stacks from earlier zones.
+  const mixed = estate && stage !== 4
   const roots =
-    estate && stage >= 2 ? account.state.fields[0].inventory + account.state.fields[1].inventory : 0
+    mixed && stage >= 2 ? account.state.fields[0].inventory + account.state.fields[1].inventory : 0
   const count = Math.min(10, inventory + otherCrops() + roots)
   const potatoes = estate ? (hills ? inventory : (account.state.fields[1]?.inventory ?? 0)) : 0
   let height = count
   for (const { zone, layers } of penCargo) {
-    const stock = estate && stage !== zone && account.state.fields[zone]?.stock
+    const stock = mixed && stage !== zone && account.state.fields[zone]?.stock
     const perLayer = zone === 2 ? 6 : 3
     for (const [j, { pack, feed }] of layers.entries()) {
       pack.base.position.y = feed.position.y = -60
@@ -1303,7 +1305,7 @@ function updateCustomers() {
     const order =
       (stage === 9 && s.stalls[0] % 10 === 9 ? '★ ' : '') +
       orderFor(stage, s)
-        .map(([id, n]) => icons[id] + ' ' + n)
+        .map(([id, n]) => (stage === 4 ? 'Flour × ' + n : icons[id] + ' ' + n))
         .join('  ')
     if (order !== shownOrder) {
       shownOrder = order

@@ -208,6 +208,59 @@ impl Stage {
         self.xp = self.xp.checked_add(10 + value / 2).ok_or(INVALID)?;
         Ok(())
     }
+    // Windmill Fields only. Reuse idle hen/cow slots for waiting and
+    // finished sacks. Preserve the batch and deadline of older saves.
+    fn mill(&mut self, t: u32, upgrading: bool) -> ProgramResult {
+        let rate = 1 + self.upgrades[0];
+        let mut queue = self.jobs[0];
+        let mut batch = self.jobs[1] & 15;
+        let mut ready = self.jobs[2];
+        let mut next = self.ready[2];
+        if batch != 0 && t >= next {
+            let elapsed = t - next;
+            let finished = u32::from(queue).min(elapsed / 5 * u32::from(rate)) as u8;
+            ready = ready
+                .checked_add(batch)
+                .and_then(|n| n.checked_add(finished))
+                .ok_or(INVALID)?;
+            queue -= finished;
+            batch = queue.min(rate);
+            queue -= batch;
+            next = if batch > 0 {
+                t.checked_add(5 - elapsed % 5).ok_or(INVALID)?
+            } else {
+                0
+            };
+        }
+        // Settle at the old speed before adding a mill. Only visits transfer goods.
+        if !upgrading {
+            let room = (255 - self.stock[FLOUR])
+                .checked_sub(ready)
+                .and_then(|n| n.checked_sub(queue))
+                .and_then(|n| n.checked_sub(batch))
+                .ok_or(INVALID)?;
+            let load = room.min(self.stock[GRAIN] / 3);
+            check(load > 0 || ready > 0)?;
+            self.add(FLOUR, ready)?;
+            self.extra = self
+                .extra
+                .checked_add(u32::from(ready) * 3)
+                .ok_or(INVALID)?;
+            ready = 0;
+            self.take(GRAIN, load * 3)?;
+            queue += load;
+            if batch == 0 && queue > 0 {
+                batch = queue.min(rate);
+                queue -= batch;
+                next = t.checked_add(5).ok_or(INVALID)?;
+            }
+        }
+        self.jobs[0] = queue;
+        self.jobs[1] = if batch > 0 { 0x40 | batch } else { 0 };
+        self.jobs[2] = ready;
+        self.ready[2] = next;
+        Ok(())
+    }
     fn produce(&mut self, i: u8, op: u8, k: usize, t: u32) -> ProgramResult {
         let slot = match op {
             1 => 1,
@@ -222,9 +275,6 @@ impl Stage {
             check((op == 5) == (usize::from(job >> 4) == HONEY))?;
             self.add((job >> 4) as usize, job & 15)?;
             self.jobs[slot - 1] = 0;
-            if i == 4 {
-                self.extra += u32::from(job & 15) * 3;
-            }
             if i == 6 && op == 4 {
                 let recipe = (job >> 4) as usize - BREAD;
                 self.flags |= 1 << recipe;
@@ -240,10 +290,9 @@ impl Stage {
                 self.take(GRAIN, 1)?;
                 (EGG, 3, 5)
             }
-            2 if matches!(i, 4 | 6 | 8 | 9) => {
-                let count = if i == 4 { 1 + u[0] } else { 2 };
-                self.take(GRAIN, count * 3)?;
-                (FLOUR, count, 5)
+            2 if matches!(i, 6 | 8 | 9) => {
+                self.take(GRAIN, 6)?;
+                (FLOUR, 2, 5)
             }
             3 if i == 5 || i == 6 || i == 9 => {
                 self.take(GRAIN, 2)?;
@@ -697,7 +746,12 @@ impl Stage {
         let u = self.upgrades;
         match op {
             0 | 6 => self.harvest(i, op, t)?,
-            1..=5 => self.produce(i, op, k, t)?,
+            2 if i == 4 => self.mill(t, false)?,
+            1..=5 if i != 4 => self.produce(i, op, k, t)?,
+            8 if i == 4 => {
+                self.mill(t, true)?;
+                self.buy(i, k)?;
+            }
             7 => self.ship(i, k)?,
             8 => self.buy(i, k)?,
             9 if i == 8 => self.crew(t)?,
@@ -909,6 +963,38 @@ mod tests {
                 assert_eq!(restored.stalls, [12, 78, 9, 65]);
             }
         }
+    }
+    #[test]
+    fn flour_keeps_milling_between_visits_and_reserves_bag_space() {
+        let mut s = Stage::default();
+        s.upgrades[0] = 1;
+        s.stock[GRAIN] = 37;
+        let point = (1000, -4230);
+        pen_visit(&mut s, 4, 2, 0, point, 10).unwrap();
+        assert_eq!((s.stock[GRAIN], s.jobs[0]), (1, 10));
+        assert!(s.act(4, 1, 0, 11).is_err());
+        assert!(s.act(4, 3, 0, 11).is_err());
+        pen_visit(&mut s, 4, 2, 0, point, 39).unwrap();
+        assert_eq!((s.stock[FLOUR], s.ready[2]), (10, 40));
+        pen_visit(&mut s, 4, 2, 0, point, 40).unwrap();
+        assert_eq!((s.stock[FLOUR], s.extra), (12, 36));
+        assert!(pen_visit(&mut s, 4, 2, 0, point, 41).is_err());
+        s.stock[FLOUR] = 254;
+        s.stock[GRAIN] = 9;
+        s.act(4, 2, 0, 42).unwrap();
+        s.act(4, 2, 0, 5000).unwrap();
+        assert_eq!((s.stock[GRAIN], s.stock[FLOUR]), (6, 255));
+    }
+    #[test]
+    fn second_mill_does_not_speed_up_elapsed_batches() {
+        let mut s = Stage::default();
+        s.coins = 60;
+        s.stock[GRAIN] = 30;
+        s.act(4, 2, 0, 10).unwrap();
+        s.act(4, 8, 0, 22).unwrap();
+        assert_eq!((s.jobs[2], s.ready[2]), (2, 25));
+        s.act(4, 2, 0, 30).unwrap();
+        assert_eq!(s.stock[FLOUR], 5);
     }
     #[test]
     fn walking_to_mill_processes_and_sells_an_upgraded_batch() {

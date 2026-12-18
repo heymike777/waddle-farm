@@ -27,7 +27,7 @@ export function improvement(i, j, s) {
       ]
     return ['Sharper shears', 'Wool cycle · ' + time]
   }
-  if (i === 4) return ['Second mill built', '6 wheat → 2 flour every 5s']
+  if (i === 4) return ['Second mill built', 'Up to 2 sacks of flour every 5s']
   if (i === 5)
     return j === 0
       ? ['Dairy barn expanded', increase(3 + level) + ' milk per batch']

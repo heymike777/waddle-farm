@@ -1,3 +1,4 @@
+import { millAt } from './mill.js'
 import { sale } from './rules.js'
 import { ripe, plots, station, buildSites, nearSite } from './work-sites.js'
 export const farms = [
@@ -17,7 +18,7 @@ export const hints = [
   'Deliver potatoes to the purple stall. Walk right to visit the carrot stand. Both crops share your bag.',
   'Walk through wheat, fill the trough, then collect eggs from the nests and overflow basket for the egg stand.',
   'Walk through grass, fill the trough, then collect wool from the basket and take it to the teal stand.',
-  'Walk through wheat. Bring 3 wheat per sack to the mill. Stand on the hammer pad to build a second mill.',
+  'Bring wheat to the mill. Every 3 wheat makes 1 sack of flour. Pick up the sacks and sell them at the purple stall.',
   'Walk over carrots and wheat. Feed the hens and cow to collect eggs and milk. Deliver in parts and get paid for the full basket.',
   'Bring wheat to the mill, cow and hens. The oven bakes the pastry in the current order.',
   'Bring apples to the hive. Stand on a pad to add a hive. Blossom sites speed up production. Tap a built hive to move it.',
@@ -208,10 +209,28 @@ export function jobsFor(i, s, now, stall = 0) {
   job(0, 0, i === 7 ? 10 : 0, i === 7 ? 'Pick apples' : 'Gather wheat', 1)
   if ([5, 9].includes(i)) job(6, 0, 1, 'Pick carrots', 1, [], 0)
   if ([5, 6, 8].includes(i)) job(1, 0, 2, 'Feed hens', 3, [[0, 1]])
-  if ([4, 6, 8, 9].includes(i)) {
-    const sacks = i === 4 ? 1 + u[0] : 2
-    job(2, 0, 4, 'Mill flour', sacks, [[0, 3 * sacks]])
-  }
+  if (i === 4) {
+    const mill = millAt(s, now)
+    const { ready, load, batch, wait } = mill
+    const disabled = !ready && !load
+    const full = stock[4] === 255
+    const missing = disabled && !batch && !full ? [0, 3] : undefined
+    list.push({
+      op: 2,
+      arg: 0,
+      slot: 2,
+      product: 4,
+      icon: icons[4],
+      mill,
+      verb: ready ? 'Collect flour' : 'Mill flour',
+      amount: ready || load || batch || 1,
+      inputs: missing ? [missing] : [],
+      wait: disabled ? wait : 0,
+      missing,
+      full,
+      disabled,
+    })
+  } else if ([6, 8, 9].includes(i)) job(2, 0, 4, 'Mill flour', 2, [[0, 6]])
   if ([5, 6, 9].includes(i)) job(3, 0, 5, 'Feed cows', i === 5 ? 3 + u[0] : 3, [[0, 2]])
   if ([6, 8, 9].includes(i))
     for (let k = 0; k < (i === 6 ? 4 : 1); k++)

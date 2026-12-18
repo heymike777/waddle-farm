@@ -14,7 +14,7 @@ import {
 import { contact, penAt, basket, feeder, nests, penPlots, flockSize } from './coop.js'
 import { improvement } from './improvements.js'
 import { sale } from './rules.js'
-import { buildSites, buildIcons, nearSite, plots, plotEnd, cropAt, gather } from './work-sites.js'
+import { buildSites, buildIcons, station, nearSite, plots, plotEnd, cropAt, gather } from './work-sites.js'
 const $ = (id) => document.getElementById(id)
 const seconds = () => Math.floor(Date.now() / 1000)
 
@@ -60,6 +60,7 @@ export function production({ account, player, walk, changed, upgradeNotice }) {
   const pasture = sheep ? sign({ x: -6.04, z: -3.32 }, 'station pasture-flag', 'grass') : null
   let grassTarget
   const badges = new Map()
+  const millPoint = { ...station(4, 2) }
   $('work').hidden = false
   document.body.classList.add('producing')
   if (pen) {
@@ -139,11 +140,47 @@ export function production({ account, player, walk, changed, upgradeNotice }) {
       if (op === 7 && !arg) continue
       const id = op === 7 ? 'stall-' + arg : 'station-' + op
       if (!badges.has(id)) {
-        const el = sign(jobPoint(i, s, job, last), op === 7 ? 'buyer' : 'station', id)
+        const el = sign(job.mill ? millPoint : jobPoint(i, s, job, last), op === 7 ? 'buyer' : 'station', id)
         badges.set(id, el)
       }
       const el = badges.get(id)
       el.hidden = false
+      if (job.mill) {
+        const { ready, batch, queue, load, wait } = job.mill
+        const [wheat, , , , flour] = s.stock
+        Object.assign(millPoint, s.upgrades[0] ? buildSites[4][0] : station(i, 2))
+        const action = ready
+          ? 'Collect flour × ' + ready
+          : load
+            ? 'Unload ' + load * 3 + ' wheat'
+            : batch
+              ? 'Milling flour'
+              : job.full
+                ? 'Sell flour'
+                : 'Flour mill'
+        const detail = batch
+          ? (batch + queue) * 3 + ' wheat · ' + wait + 's'
+          : ready && load
+            ? 'Unload ' + load * 3 + ' wheat'
+            : '3 wheat → 1 flour'
+        el.classList.add('mill')
+        el.classList.toggle('done', !!ready)
+        el.classList.toggle('running', !!batch)
+        el.textContent = action + '\n' + detail
+        el.setAttribute('aria-label', 'Mill · ' + action + ' · ' + detail)
+        $('work-stock').textContent = flour
+          ? 'Flour × ' + flour + ' → Purple stall'
+          : load
+            ? 'Wheat × ' + wheat + ' → Mill'
+            : ready
+              ? 'Pick up flour at the mill'
+              : batch
+                ? 'Next flour in ' + wait + 's'
+                : wheat
+                  ? 'Wheat ' + wheat + '/3'
+                  : 'Walk through wheat'
+        continue
+      }
       const queued = slot && s.jobs[slot - 1]
       el.classList.toggle('done', !!queued && !wait)
       el.classList.toggle('running', !!wait)
@@ -294,10 +331,13 @@ export function production({ account, player, walk, changed, upgradeNotice }) {
         if (buy) marker.icon = screen(point, 0.78)
         const lift = overHead && y > screen(player, 2.38).y && y < screen(player, 0.12).y + (base ? 0 : 22)
         const underFoot = base && nearSite(player, point, 940)
-        const top = underFoot ? screen(player, -0.52).y : lift ? screen(player, 2.62).y : y
-        el.style.opacity = !buy && top < innerHeight * 0.19 && !nearSite(player, point, 2400) ? '0' : '1'
+        const mill = el.classList.contains('mill')
+        const projected = underFoot ? screen(player, -0.52).y : lift ? screen(player, 2.62).y : y
+        const top = mill ? Math.max(innerHeight * 0.17 + el.offsetHeight, projected) : projected
+        el.style.opacity =
+          !buy && !mill && top < innerHeight * 0.19 && !nearSite(player, point, 2400) ? '0' : '1'
         // Keep a partially visible price readable at the edge of a phone.
-        const margin = buy && x >= -8 && x <= innerWidth + 8 ? el.offsetWidth / 2 + 4 : 0
+        const margin = mill || (buy && x >= -8 && x <= innerWidth + 8) ? el.offsetWidth / 2 + 4 : 0
         const tagX = margin ? Math.max(margin, Math.min(innerWidth - margin, x)) : x
         el.style.transform =
           'translate(' +
@@ -345,10 +385,17 @@ export function production({ account, player, walk, changed, upgradeNotice }) {
         return true
       }
       if (pen) return penTap(x, z, market)
-      if (i === 4 && s.upgrades[0] && Math.hypot(x - 2.94, z + 3.1) < 1) {
-        const p = buildSites[4][0]
-        walk(p.x, p.z)
-        return true
+      if (i === 4) {
+        const secondary = buildSites[4][0]
+        const primary = station(i, 2)
+        const hit = (q, mx, mz) =>
+          Math.hypot(x - q.x, z - q.z + 0.45) < 0.9 || Math.hypot(x - mx, (z - mz) * 0.67) < 1.15
+        const point =
+          s.upgrades[0] && hit(secondary, 2.94, -3.1) ? secondary : hit(primary, 2.2, -5.7) ? primary : null
+        if (point) {
+          walk(point.x, point.z)
+          return true
+        }
       }
       if (i === 9) {
         const k = festivalStalls.findIndex(([sx, sz]) => Math.hypot(sx - x, sz - z - 1) < 1)

@@ -174,3 +174,36 @@ test('new sheep increase wool per bundle, pasture and shears reduce the cycle in
   assert.equal(penAt(s, 5, 3).stored, 5)
   assert.equal(penAt(s, 9, 3).stored, 10)
 })
+
+test('Windmill Fields accepts 37 wheat alongside an old batch and runs unattended across saves', () => {
+  let value = null
+  const store = {
+    getItem: () => value,
+    setItem: (_, v) => {
+      value = v
+    },
+  }
+  localFarm(store)
+  const profile = JSON.parse(value)
+  profile.active = profile.frontier = 4
+  const field = profile.fields[4]
+  field.stock[0] = 37
+  field.upgrades[0] = 1
+  field.jobs[1] = 0x42
+  field.ready[2] = 95
+  value = JSON.stringify(profile)
+  const visit = (rev, at, point = station(4, 2)) =>
+    localFarm(store).update(rev, 10, { op: 2, arg: 0, at: at * 1000, ...point })
+  assert.throws(() => visit(0, 100, { x: 0, z: 0 }), /Out of reach/)
+  const loaded = visit(0, 100, buildSites[4][0])
+  assert.deepEqual([loaded.stock[0], loaded.stock[4], loaded.extra], [1, 2, 6])
+  const status = (t) => worldJobs(4, loaded, t).find((j) => j.mill).mill
+  assert.equal(status(104).ready, 0)
+  assert.equal(status(105).ready, 2)
+  assert.equal(status(129).ready, 10)
+  assert.equal(status(130).ready, 12)
+  const collected = visit(1, 130)
+  assert.equal(collected.stock[4], 14)
+  assert.equal(collected.extra, 42)
+  assert.throws(() => visit(2, 131), /Task unavailable/)
+})

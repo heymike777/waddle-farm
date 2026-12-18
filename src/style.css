@@ -1807,6 +1807,9 @@ button[data-item='blaze'] {
 .producing:not(.practicing) #toast {
   top: max(20vh, calc(env(safe-area-inset-top) + 10em));
 }
+.producing:not(.practicing):has(.site-tag.mill) #toast {
+  top: 76vh;
+}
 #toast.improvement {
   z-index: 4;
   max-width: 90vw;
@@ -1998,6 +2001,24 @@ body > #bag-count.full:not([hidden]) {
   color: #fff4ce;
   border-color: #ffe8a6;
   box-shadow: 0 0.16em #622d0a6b;
+}
+.site-tag.mill {
+  line-height: 1.26;
+  border-radius: 1em;
+  padding: 0.36em 0.82em;
+}
+.site-tag.mill::first-line {
+  color: white;
+  font-size: 1.15em;
+}
+.site-tag.mill::after {
+  content: '';
+  position: absolute;
+  top: 100%;
+  left: 50%;
+  transform: translateX(-50%);
+  border: 0.55em solid transparent;
+  border-top: 0.68em solid #ffe8a6;
 }
 .site-tag.pasture-flag::after {
   content: '';

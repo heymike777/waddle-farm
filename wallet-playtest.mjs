@@ -706,9 +706,12 @@ try {
   await page.screenshot({ path: 'test-results/eggs.png' })
   await page.touchscreen.tap(86, 531)
   await wait('work-stock', '🥚 1')
+  // The camera pans to keep the upgrade pads visible. Follow the row of
+  // nests instead of tapping a stale coordinate beyond the fence.
   await page.waitForTimeout(1150)
-  await page.touchscreen.tap(127, 482)
+  await page.keyboard.down('d')
   await wait('work-stock', '🥚 2')
+  await page.keyboard.up('d')
   await tap('#order')
   await wait('total', 212)
   await wait('mode-progress', '2 / 40')
@@ -735,6 +738,10 @@ try {
       await page.locator('#modes').waitFor({ state: 'hidden' })
       await page.locator('#work-stock').waitFor()
       assert.equal(farm[475], i)
+      if (i === 4) {
+        assert.match(await page.locator('[data-site="station-2"]').innerText(), /3 wheat → 1 flour/)
+        await wait('need', 'Flour × 2')
+      }
       assert.equal(
         await page.locator('#work button, #work-menu, #work-list, #work-shop, #work-next').count(),
         0,

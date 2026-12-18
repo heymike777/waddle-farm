@@ -1,3 +1,4 @@
+import { millAt } from './mill.js'
 import { shopper } from './shoppers.js'
 import { walkWorker } from './worker-motion.js'
 import { beaver, workCap } from './beaver.js'
@@ -176,6 +177,40 @@ function goods(p, n) {
   }
   return g
 }
+function wheatBundle(parent) {
+  const bundle = group(parent)
+  for (const d of sides) {
+    const stalks = grain(bundle, false)
+    stalks.position.set(-0.3, 0, d * 0.1)
+    stalks.rotation.z = -PI / 2
+    stalks.scale.setScalar(0.94)
+  }
+  cyl(bundle, 0x9cb637, -0.13, 0, 0, 0.18, 0.56).rotation.z = PI / 2
+  ring(bundle, 0xbd602d, -0.12, 0, 0, 0.19, 0.048).rotation.y = PI / 2
+  return bundle
+}
+function millDeck(parent, point) {
+  const deck = group(parent, point.x, 0, point.z)
+  shade(deck, 0, 0, 1.66, 1.22)
+  box(deck, 0x965223, 0, 0.07, 0, 1.34, 0.13, 0.92)
+  for (let n = -2; n <= 2; n++)
+    box(deck, n % 2 ? 0xf3b24d : 0xffc369, n * 0.275, 0.15, 0, 0.268, 0.105, 0.96, 0.024)
+  for (const d of sides) box(deck, 0x7242b8, d * 0.52, 0.1, 0.46, 0.13, 0.18, 0.06)
+  const sacks = Array.from({ length: 3 }, () => goods(deck, 4))
+  const wheat = grain(deck, false)
+  wheat.position.set(-0.25, 0.28, -0.16)
+  wheat.rotation.z = 0.43
+  return (count, working, t) => {
+    wheat.position.y = working || !count ? 0.29 : -60
+    wheat.rotation.z = (count ? 0.43 : -0.75) + (working ? 0.1 * Math.sin(t * 7) : 0)
+    sacks.forEach((sack, n) => {
+      const x = n === 2 || count === 1 ? 0 : n === 0 ? 0.32 : -0.32
+      sack.position.set(x, n < count ? 0.52 + (n === 2 ? 0.53 : 0) + 0.035 * Math.sin(4 * t + n) : -60, 0.1)
+      sack.rotation.z = -x * 0.4
+      sack.scale.setScalar(1.24)
+    })
+  }
+}
 function constructionPad(parent, i, j, point) {
   const base = group(parent, point.x, 0, point.z)
   const hire = i === 8 || (i <= 3 && j >= i)
@@ -316,13 +351,23 @@ function workshops(root, i, plots) {
     const mills = group(g, 2.2, 0, -4.58)
     mills.scale.setScalar(0.565)
     const rotor = windmill(mills, 0, 0)
-    tick.push((s, t, now) => (rotor.rotation.z = 0.64 - t * 0.76))
     if (i === 4) {
       const second = here(group(g), 2.94, -2.32, 0.43)
       const blades = windmill(second, 0, 0)
       show(second, (s) => s.upgrades[0])
-      tick.push((s, t) => (blades.rotation.z = t * 1.03))
-    }
+      const mainDeck = millDeck(g, station(i, 2))
+      const extension = group(g)
+      const secondDeck = millDeck(extension, buildSites[i][0])
+      show(extension, (s) => s.upgrades[0])
+      tick.push((s, t, now, dt) => {
+        const { ready, batch } = millAt(s, now)
+        const split = s.upgrades[0] ? Math.ceil(ready / 2) : 0
+        mainDeck(ready - split, batch > 0, t)
+        secondDeck(split, batch > 1, t)
+        rotor.rotation.z -= dt * (batch ? 2.45 : 0.33)
+        blades.rotation.z -= dt * (batch > 1 ? 2.85 : 0.33)
+      })
+    } else tick.push((s, t) => (rotor.rotation.z = 0.64 - t * 0.76))
   }
   if (i === 7) {
     for (let j = 0; j < 6; j++) {
@@ -434,24 +479,30 @@ function workshops(root, i, plots) {
     }
     show(display, (s) => orderFor(i, s)[0][0] === id)
   }
-  for (const [op, items] of [
-    [1, [2]],
-    [2, [4]],
-    [3, [5]],
-    [4, [6, 7, 8, 9]],
-    [5, [11]],
-  ]) {
-    const slot = Math.min(4, op)
-    const p = station(i, op)
-    for (const id of items) {
-      const batch = goods(g, id)
-      tick.push((s, t, now) => {
-        const ready = s.jobs[slot - 1] >> 4 === id && s.ready[slot] <= now
-        batch.position.set(p.x, ready ? 0.39 + 0.08 * Math.sin(4 * t) : -60, p.z)
-      })
+  if (i !== 4)
+    for (const [op, items] of [
+      [1, [2]],
+      [2, [4]],
+      [3, [5]],
+      [4, [6, 7, 8, 9]],
+      [5, [11]],
+    ]) {
+      const slot = Math.min(4, op)
+      const p = station(i, op)
+      for (const id of items) {
+        const batch = goods(g, id)
+        tick.push((s, t, now) => {
+          const ready = s.jobs[slot - 1] >> 4 === id && s.ready[slot] <= now
+          batch.position.set(p.x, ready ? 0.39 + 0.08 * Math.sin(4 * t) : -60, p.z)
+        })
+      }
     }
-  }
-  const moving = Array.from({ length: 6 }, () => ({ models: [0, 1, 10].map((id) => goods(g, id)), age: 1 }))
+  const goodsInFlight = i === 4 ? [0, 4] : [0, 1, 10]
+  const moving = Array.from({ length: 6 }, () => ({
+    models: goodsInFlight.map((id) => goods(g, id)),
+    age: 1,
+  }))
+
   let cursor = 0
   tick.push((s, t, now, dt, player) => {
     for (const f of moving) {
@@ -461,18 +512,21 @@ function workshops(root, i, plots) {
         continue
       }
       f.age = Math.min(1, f.age + dt * 2.7)
-      const u = f.age
+      if (f.age < 0) continue
+      const u = f.outgoing ? 1 - f.age : f.age
       const o = f.models[f.which]
       o.position.set(
         f.x + (player.x - f.x) * u,
-        1 + 0.88 * Math.sin(PI * u) + u * 0.45,
+        f.y + 0.88 * Math.sin(PI * u) + u * (1.45 - f.y),
         f.z + (player.z - f.z) * u,
       )
-      o.rotation.z = -u * 1.5
+      o.rotation.z = f.which === 1 && i === 4 ? Math.sin(PI * u) * 0.4 : -u * 1.5
     }
   })
   // The visible stack samples the most recently handled stock.
-  const cargo = Array.from({ length: 5 }, () => Array.from({ length: 12 }, (_, k) => goods(g, k)))
+  const cargo = Array.from({ length: 5 }, () =>
+    Array.from({ length: 12 }, (_, k) => (i === 4 && k === 0 ? wheatBundle(g) : goods(g, k))),
+  )
   return {
     g,
     crew,
@@ -482,7 +536,28 @@ function workshops(root, i, plots) {
     changed(old, s, job) {
       for (const j of job.indices ?? []) {
         const f = moving[cursor++ % moving.length]
-        Object.assign(f, { x: plots[j].x, z: plots[j].z, age: 0, which: [0, 1, 10].indexOf(cropAt(i, j)) })
+        Object.assign(f, {
+          x: plots[j].x,
+          z: plots[j].z,
+          y: 1,
+          outgoing: false,
+          age: 0,
+          which: goodsInFlight.indexOf(cropAt(i, j)),
+        })
+      }
+      if (i === 4 && (job.op === 2 || job.op === 7)) {
+        const second = nearSite(job, buildSites[i][0], 760)
+        const point = second ? buildSites[i][0] : station(i, 2)
+        const animate = (n, which, outgoing, x, y, z) => {
+          for (let k = 0; k < Math.min(n, 3); k++) {
+            const f = moving[cursor++ % moving.length]
+            Object.assign(f, { x, y, z, which, outgoing, age: -0.22 * k })
+          }
+        }
+        if (job.op === 2) {
+          animate(s.stock[4] - old.stock[4], 1, false, point.x, 0.52, point.z)
+          animate(old.stock[0] - s.stock[0], 0, true, second ? 2.94 : 2.2, 0.55, second ? -1.78 : -3.88)
+        } else animate(old.stock[4] - s.stock[4], 1, true, counter.x - 0.44, 1.34, counter.z + 0.52)
       }
     },
     clearStack() {

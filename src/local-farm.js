@@ -1,3 +1,4 @@
+import { applyMill } from './mill.js'
 import { applyCut } from './work-sites.js'
 import { home } from './farmhand.js'
 import { joinEstate, padPrice, pads, legacyFrontier, unlocked, landCost, onLandPad } from './estate.js'
@@ -180,7 +181,6 @@ function runJob(s, i, job, t) {
   if (s.jobs[slot - 1]) {
     s.stock[product] += amount
     s.jobs[slot - 1] = 0
-    if (i === 4) s.extra += amount * 3
     if (i === 6 && op === 4) {
       s.flags |= 1 << (product - 6)
       if (product === 9) s.extra++
@@ -234,6 +234,7 @@ function production(s, i, { op, arg, at, x, z }) {
   if (op === 8) {
     const [, limit, cost] = upgrades[i][arg]
     if (u[arg] >= limit || s.coins < cost) throw Error('Upgrade unavailable')
+    if (i === 4) applyMill(s, t, true)
     s.coins -= cost
     u[arg]++
     if (pen && arg >= i) {
@@ -259,7 +260,8 @@ function production(s, i, { op, arg, at, x, z }) {
     const job = jobsFor(i, s, t, op === 7 ? arg : 0).list.find((j) => j.op === op && j.arg === arg)
     if (!job || job.disabled) throw Error('Task unavailable')
     s.position = { x, z, at }
-    runJob(s, i, job, t)
+    if (job.mill) applyMill(s, t)
+    else runJob(s, i, job, t)
   }
   stageProgress(i, s).goals.forEach(({ value, target }, j) => {
     if (value >= target) s.mask |= 1 << j
