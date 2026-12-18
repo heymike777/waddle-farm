@@ -69,7 +69,7 @@ export const buildIcons = [
   ['🌾', '🐔', '🥣', '🍞', '🪙'],
   ['🥕', '🥛', '🍞', '🍯'],
 ]
-export const secondCow = { x: 2.76, z: -5.05, size: 1.44 }
+export const secondCow = { x: 2.42, z: -5.05, size: 1.44 }
 // The cow stands behind the feeding point so its muzzle reaches the player.
 export const dairyCow = { x: 2.18, z: -3.1, size: 1.5 }
 export const stations = points([

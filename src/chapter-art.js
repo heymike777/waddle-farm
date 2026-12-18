@@ -6,6 +6,7 @@ import { beaver, workCap } from './beaver.js'
 import { group, ball, cyl, ring, box, shade, PI, TAU } from './toys.js'
 import { penFences } from './pen-fences.js'
 import { henPace, penScene } from './coop-art.js'
+import { cowMotion } from './cow-motion.js'
 import { carrot } from './animals.js'
 import { windmill, fence, counter } from './farm.js'
 import { buildSites, station, cropAt, plotEnd, nearSite, dairyCow, secondCow } from './work-sites.js'
@@ -36,9 +37,9 @@ function critter(parent, kind) {
   for (const s of sides) {
     for (const z of hen ? [0] : [-0.27, 0.27]) {
       const leg = group(base, s * 0.19, 0.28, z)
-      cyl(leg, hen ? gold : ink, 0, -0.106, 0, 0.065, 0.24)
+      const stem = cyl(leg, hen ? gold : ink, 0, -0.106, 0, 0.065, 0.24)
       ball(leg, hen ? gold : ink, 0, -0.215, 0.034, 0.18, 0.13, 0.22)
-      feet.push(leg)
+      feet.push({ leg, stem })
     }
     if (hen) {
       ball(body, ivory, 0.39 * s, 0.48, 0, 0.23, 0.39, 0.56).rotation.x = 0.32
@@ -63,10 +64,12 @@ function critter(parent, kind) {
     ball(face, 0xf54719, 0, -0.18, 0.309, 0.139, 0.174, 0.133)
     ball(face, gold, 0, -0.071, 0.348, 0.236, 0.145, 0.22)
   } else if (cow) {
-    ball(face, 0xffb39a, 0, -0.138, 0.284, 0.55, 0.31, 0.26)
-    for (const s of sides) ball(face, 0x804437, 0.12 * s, -0.122, 0.41, 0.057)
+    const muzzle = group(face, 0, -0.138, 0.284)
+    ball(muzzle, 0xffb39a, 0, 0, 0, 0.55, 0.31, 0.26)
+    for (const s of sides) ball(muzzle, 0x804437, 0.12 * s, 0.016, 0.126, 0.057)
     ring(body, 0xe72d24, 0, 0.47, 0.32, 0.346, 0.044)
     ball(body, gold, 0, 0.325, 0.69, 0.17)
+    return { base, pose: cowMotion(base, body, face, muzzle, feet) }
   } else {
     for (const s of [-1, 0, 1]) ball(face, ivory, 0.169 * s, 0.237, 0.135, 0.251, 0.22, 0.266)
     ball(face, 0xf3a4a0, 0, -0.073, 0.32, 0.127, 0.083, 0.061)
@@ -78,7 +81,7 @@ function critter(parent, kind) {
       body.position.y = 0.045 * Math.abs(step)
       face.rotation.x = working ? 0.5 + 0.4 * Math.sin(t * 6) : 0.045 * Math.sin(t * 3)
       face.rotation.z = 0.1 * Math.sin(t * 2)
-      feet.forEach((f, j) => (f.rotation.x = (j % 2 ? 1 : -1) * 0.34 * step))
+      feet.forEach(({ leg }, j) => (leg.rotation.x = (j % 2 ? 1 : -1) * 0.34 * step))
       fleece.scale.setScalar(wool ? 1 : 0.001)
     },
   }
@@ -358,15 +361,21 @@ function workshops(root, i, plots) {
     }
   }
   if ([5, 6, 9].includes(i)) {
-    const a = critter(g, 5)
-    here(a.base, dairyCow.x, dairyCow.z, dairyCow.size).rotation.y = -0.83
-    tick.push((s, t, now) => a.pose(t, s.ready[3] > now, true))
-    if (i === 5) {
-      const other = critter(g, 5)
-      here(other.base, secondCow.x, secondCow.z, secondCow.size).rotation.y = -0.52
-      show(other.base, (s) => s.upgrades[2])
-      tick.push((s, t, now) => other.pose(t + 0.38, s.ready[3] > now, true))
+    function pasture({ x, z, size }, angle, rate, offset) {
+      const patch = here(group(g), x, z, size)
+      patch.rotation.y = angle
+      const cow = critter(patch, 5)
+      for (const side of sides) {
+        const tuft = group(patch, side * 0.23, 0, 1)
+        for (const blade of [-1, 0, 1])
+          ball(tuft, blade ? 0x57ad25 : 0xa2df36, blade * 0.064, 0.087, 0, 0.09, 0.23, 0.085).rotation.z =
+            -blade * 0.55
+      }
+      tick.push((s, t) => cow.pose(t * rate + offset))
+      return patch
     }
+    pasture(dairyCow, -1.02, 1, i - 5)
+    if (i === 5) show(pasture(secondCow, -1.12, 0.91, 6.4), (s) => s.upgrades[2])
   }
   if ([4, 6, 8, 9].includes(i)) {
     const mills = group(g, 2.2, 0, -4.58)
