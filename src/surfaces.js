@@ -2,6 +2,34 @@ import * as T from 'three'
 
 // All patterns use model space so the grain follows the moving pieces.
 const details = {
+  nightfall: `
+    float glow=1.-smoothstep(.0,.44,localPoint.y+.74);
+    diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.11,.86,1.),glow);
+    diffuseColor.rgb+=vec3(.16,.105,.18)*smoothstep(.17,.72,localPoint.y);
+  `,
+  tabbyEye: `
+    vec2 p=localPoint.xy/vec2(.1135,.134);
+    float aa=max(.01,fwidth(length(p))*.55);
+    float iris=smoothstep(.72-aa,.72+aa,length(p-vec2(0.,.17)))*
+      (1.-smoothstep(.91-aa,.91+aa,length(p)));
+    diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.064,.74,.54),iris);
+  `,
+  tabbyEar: `
+    vec2 p=localPoint.xy;
+    float pink=min(localPoint.z, min(.12-abs(p.x)-.36*(p.y-.075), min(p.y-.076,.337-p.y)));
+    float aa=max(.002,fwidth(pink)*.55);
+    diffuseColor.rgb=mix(diffuseColor.rgb,vec3(1.,.254,.235),smoothstep(-aa,aa,pink));
+  `,
+  marmalade: `
+    // A broad cream blaze between the ears widens over the muzzle.
+    float x=abs(localPoint.x);
+    float marking=localPoint.y+.105-.29*exp(-x*x*18.)-.33*max(0.,-localPoint.z);
+    float aa=max(.003,fwidth(marking)*.6);
+    vec3 ginger=vec3(.92,.258,.047);
+    float stripe=min(abs(x-.183),x)-.038+.13*(.43-localPoint.y);
+    ginger=mix(ginger,vec3(.48,.081,.017),1.-smoothstep(-aa,aa,stripe));
+    diffuseColor.rgb=mix(diffuseColor.rgb,ginger,smoothstep(-aa,aa,marking));
+  `,
   penguinFace: `
     // Two rounded lobes meet at a soft point above the beak.
     float x=sqrt(localPoint.x*localPoint.x+.0016);

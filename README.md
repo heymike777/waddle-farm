@@ -53,6 +53,10 @@ Choose **Pudgy Blue** or **Pudgy Pink** under **Pudgy Penguins**. Both are free.
 
 [![Pudgy Blue and Pudgy Pink](preview/pudgy-penguins.png)](preview/pudgy-penguins.mp4)
 
+Under **Solana**, choose **Phantom** to float over the fields with a trail of stars, or **POPCAT** to see the tabby open its mouth when you pick crops or collect goods. Both skins are free.
+
+[![Phantom and POPCAT](preview/phantom-popcat.png)](preview/phantom-popcat.mp4)
+
 Unlocks are shared by all characters. Outfits are saved separately. Cosmetics leave carrying capacity, movement and orders unchanged.
 
 ## Solana Devnet

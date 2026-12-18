@@ -4,6 +4,8 @@ import { duck } from './duck.js'
 import { bonk } from './bonk.js'
 import { jupiter } from './jupiter.js'
 import { penguin } from './penguin.js'
+import { phantom } from './phantom.js'
+import { popcat } from './popcat.js'
 import { valley, valleyDuck } from './valley.js'
 import { accessory } from './accessories.js'
 
@@ -18,7 +20,7 @@ function model(build) {
 export function makeHero(id, look) {
   if (valley[id]) return model((tree) => valleyDuck(tree, id, look))
   if (id === 'pudgy-blue' || id === 'pudgy-pink') return model((tree) => penguin(tree, id, look))
-  return model((tree) => ({ duck, bonk, jupiter })[id](tree, look))
+  return model((tree) => ({ duck, bonk, jupiter, phantom, popcat })[id](tree, look))
 }
 
 // Reuse the game's WebGL context. Only the fitting room runs while the farm is paused.
@@ -74,6 +76,7 @@ export function studio(renderer, canvas, cardSize = 192) {
     const output = document.createElement('canvas')
     if (slot === 'characters') {
       const hero = makeHero(id)
+      hero.collect?.(-0.09)
       hero.animate(0, 0, 0, 0, 0)
       // Center the full silhouettes, including the tails.
       if (id === 'jupiter') hero.base.position.x = 0.192
@@ -125,6 +128,10 @@ export function studio(renderer, canvas, cardSize = 192) {
     last = now
     angle += (goal - angle) * 0.26
     preview.root.rotation.y = angle
+    if (preview.collect && now >= preview.nextPop) {
+      preview.collect(now / 1000)
+      preview.nextPop = now + 2400
+    }
     preview.animate(now / 1000, 0, 0, 0, 0)
     const tall = preview.tall
     draw(preview, canvas, 448, tall ? 3.77 : preview.span, tall ? 1.532 : 1.34, tall ? 0.34 : 0.42)
@@ -132,6 +139,7 @@ export function studio(renderer, canvas, cardSize = 192) {
   function show(id, look) {
     if (preview) disposeModel(preview.graphics)
     preview = makeHero(id, look)
+    preview.nextPop = 0
     preview.span = id === 'jupiter' ? 3.74 : 3.38
     preview.tall =
       (valley[id] && look.hats !== 'none') ||

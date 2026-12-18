@@ -593,8 +593,17 @@ button[data-item='blaze'] {
 .choices[data-category='characters'] button[data-collection] {
   grid-column: span 3;
 }
-.choices[data-category='characters'] button[data-collection='Pudgy Penguins'] {
-  grid-column: span 6;
+.collection-title[data-collection='Pudgy Penguins'] {
+  grid-area: 4 / 1 / 5 / 7;
+}
+.collection-title[data-collection='Solana'] {
+  grid-area: 4 / 7 / 5 / 13;
+}
+button[data-item='phantom'] {
+  --card: #c9adff;
+}
+button[data-item='popcat'] {
+  --card: #ffce80;
 }
 button[data-item='pudgy-blue'] {
   --card: #8bc9ff;

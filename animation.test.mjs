@@ -6,6 +6,8 @@ import { jupiter } from './src/jupiter.js'
 import { duck } from './src/duck.js'
 import { bonk } from './src/bonk.js'
 import { penguin } from './src/penguin.js'
+import { phantom } from './src/phantom.js'
+import { popcat } from './src/popcat.js'
 import { catalog } from './src/wardrobe.js'
 import { carrotStack } from './src/cargo.js'
 
@@ -22,6 +24,7 @@ const penguins = ['pudgy-blue', 'pudgy-pink'].map((id) => [
 for (const [name, make, height] of [
   ...ducks,
   ...penguins,
+  ['POPCAT', popcat, 0.133],
   ['Duckling', duck, 0.103],
   ['BONK Dog', bonk, 0.15],
   ['Jupiter Cat', jupiter, 0.127],
@@ -45,6 +48,8 @@ for (const [name, make, height] of [
 for (const [name, make] of [
   ...ducks,
   ...penguins,
+  ['POPCAT', popcat],
+  ['Phantom', phantom],
   ['Jupiter Cat', jupiter],
   ['BONK Dog', bonk],
   ['Duckling', duck],
@@ -144,6 +149,37 @@ for (const [name, make] of [
         }
       }
     })
+
+test('Phantom floats above the ground and leaves sparks behind as it moves', () => {
+  const tree = new Group()
+  const ghost = phantom(tree)
+  const height = (t) => {
+    ghost.animate(t, 0, 0, 0, 0)
+    return ghost.rack.getWorldPosition(new Vector3()).y
+  }
+  assert.ok(height(0.44) > height(1.33) + 0.15)
+  ghost.base.position.x = 1
+  ghost.animate(1.39, 1, 1, 0, 0)
+  const trail = tree.children.filter((node) => node !== ghost.base)
+  assert.ok(trail.some((star) => star.position.x < 0.5))
+  ghost.animate(2, 2, 1, 0, 0)
+  assert.ok(trail.every((star) => star.position.x > 0.5))
+})
+
+test('POPCAT opens on pickup, repeats for successive crops and closes at rest', () => {
+  const cat = popcat(new Group())
+  const mouth = (t) => {
+    cat.animate(t, 0, 0, 0, 0)
+    return cat.jaw.scale.y
+  }
+  const rest = mouth(0)
+  cat.collect(1)
+  assert.ok(mouth(1.08) > 10 * rest)
+  cat.collect(1.11)
+  assert.ok(mouth(1.12) < 3 * rest)
+  assert.ok(mouth(1.2) > 10 * rest)
+  assert.equal(mouth(1.5), rest)
+})
 
 test('Backpack Exchange rides at shoulder height on every Danger Valley duck', () => {
   for (const [name, make] of ducks) {

@@ -389,16 +389,35 @@ export function dress(root, head, look, character) {
   const valley = character === 'valley'
   const hat = group(head)
   const straw = look.hats === 'straw'
-  const hatHeight = { duck: 0.316, penguin: 0.36, valley: 0.284, jupiter: 0.339, bonk: 0.389 }
-  const crownHeight = { duck: 0.49, penguin: 0.53, valley: 0.363, jupiter: 0.71, bonk: 0.71 }
+  const hatHeight = {
+    duck: 0.316,
+    penguin: 0.36,
+    valley: 0.284,
+    jupiter: 0.339,
+    bonk: 0.389,
+    phantom: 0.365,
+    popcat: 0.348,
+  }
+  const crownHeight = {
+    duck: 0.49,
+    penguin: 0.53,
+    valley: 0.363,
+    jupiter: 0.71,
+    bonk: 0.71,
+    phantom: 0.532,
+    popcat: 0.485,
+  }
   const y = (look.hats === 'crown' ? crownHeight : hatHeight)[character]
   hat.rotation.y = straw ? -0.412 : 0
-  hat.scale.setScalar(duck || cat || penguin ? 1.058 : 0.953)
+  hat.scale.setScalar(valley || character === 'bonk' ? 0.953 : 1.058)
   if (straw && duck) hat.scale.y = 1.134
   hat.position.z = straw ? -0.089 : -0.021
   const animateHat = accessory(group(hat), look.hats)
   const glasses = group(head, 0, duck ? 0.009 : 0.093, duck ? 0.622 : 0.61)
-  if (penguin) {
+  if (character === 'phantom' || character === 'popcat') {
+    glasses.position.set(0, character === 'phantom' ? 0 : 0.052, 0.667)
+    glasses.scale.setScalar(1.13)
+  } else if (penguin) {
     glasses.position.set(0, -0.005, 0.621)
     glasses.scale.setScalar(1.04)
   } else if (valley) {

@@ -17,6 +17,8 @@ export const catalog = {
     })),
     { ...item('pudgy-blue', 'Pudgy Blue'), collection: 'Pudgy Penguins' },
     { ...item('pudgy-pink', 'Pudgy Pink'), collection: 'Pudgy Penguins' },
+    { ...item('phantom', 'Phantom'), collection: 'Solana' },
+    { ...item('popcat', 'POPCAT'), collection: 'Solana' },
   ],
   hats: [
     none,

@@ -104,6 +104,7 @@ export function characters(scene, renderer, stopMovement, account, visitWorkshop
         collection = entry.collection
         const title = document.createElement('div')
         title.className = 'collection-title'
+        title.dataset.collection = collection
         title.textContent = collection
         choices.append(title)
       }

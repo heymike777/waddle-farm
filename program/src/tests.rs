@@ -524,10 +524,12 @@ fn wardrobe_updates_only_revision_and_selected_preset() {
     farm.equip(&[1, 2, 3, 4, 1]).unwrap();
     farm.equip(&[2, 6, 7, 4, 4]).unwrap();
     farm.equip(&[9, 1, 1, 1, 1]).unwrap();
+    farm.equip(&[10, 4, 3, 1, 2]).unwrap();
+    farm.equip(&[11, 6, 2, 4, 3]).unwrap();
     farm.equip(&[1, 3, 1, 2, 4]).unwrap();
-    bytes[73] = 81;
+    bytes[73] = 83;
     bytes[388..392].copy_from_slice(&[0x13, 0x42, 0x76, 0x44]);
-    bytes[404..406].copy_from_slice(&[0x11, 0x11]);
+    bytes[404..410].copy_from_slice(&[0x11, 0x11, 0x34, 0x21, 0x26, 0x34]);
     bytes[424..428].copy_from_slice(b"WD1\x01");
     assert_eq!(borsh::to_vec(&farm).unwrap(), bytes);
     bytes.resize(chapter::LENGTH, 0);
@@ -538,7 +540,7 @@ fn wardrobe_updates_only_revision_and_selected_preset() {
         &[1, 1, 1, 1][..],
         &[1, 1, 1, 1, 1, 1],
         &[0, 1, 1, 1, 1],
-        &[10, 1, 1, 1, 1],
+        &[12, 1, 1, 1, 1],
         &[1, 7, 1, 1, 1],
         &[1, 1, 8, 1, 1],
         &[1, 1, 1, 5, 1],

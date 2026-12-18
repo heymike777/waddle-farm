@@ -1,6 +1,18 @@
 // Append only. These 1-based wire IDs must survive changes in catalog display order.
 // See Farm::equip. Two bytes per character, zero means no saved look.
-const heroes = ['duck', 'bonk', 'jupiter', 'stitches', 'oracle', 'sol', 'blaze', 'pudgy-blue', 'pudgy-pink']
+const heroes = [
+  'duck',
+  'bonk',
+  'jupiter',
+  'stitches',
+  'oracle',
+  'sol',
+  'blaze',
+  'pudgy-blue',
+  'pudgy-pink',
+  'phantom',
+  'popcat',
+]
 const items = {
   hats: ['none', 'straw', 'sprout', 'beanie', 'wizard', 'crown'],
   backpacks: ['none', 'crate', 'exchange', 'orbit', 'ladybug', 'jet', 'reef'],

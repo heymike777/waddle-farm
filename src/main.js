@@ -1153,7 +1153,7 @@ function walk(dt) {
   hero.root.rotation.y = face
   const rewardJump = Math.sin(PI * squash((clock - line.completedAt) * 2.65))
   hero.animate(clock, phase, speed, rewardJump * 0.3, turn)
-  if (speed > 0.33 && Math.floor(phase / PI + 0.5) !== previousStep && rewardJump < 0.1) {
+  if (hero.feet && speed > 0.33 && Math.floor(phase / PI + 0.5) !== previousStep && rewardJump < 0.1) {
     const planted = hero.feet[1 - (previousStep % 2)]
     planted.foot.getWorldPosition(pos)
     particles(pos.x, player.y + 0.057, pos.z, 4, true)
@@ -1267,6 +1267,7 @@ function harvest() {
     p.model.scale.setScalar(0.001)
     flights.set(rootIndex(inventory + 1), { at: clock, from: p.model.position.clone() })
     inventory++
+    roster.current.collect?.(clock)
     note(370 * 2 ** (Math.min(inventory, 10) / 12))
     particles(p.x, 0.8, p.z, 4)
   }
@@ -1608,6 +1609,8 @@ function mountWork() {
     },
     changed(old, state, job) {
       chapter.changed(old, state, job)
+      if (job.zone === undefined && state.stock.some((n, i) => n > old.stock[i]))
+        roster.current.collect?.(clock)
       if (stage === 2 || stage === 3) {
         line.front().received = state.sales > old.sales ? penOrder(old) : penOrder(state) - penDue(state)
       }
