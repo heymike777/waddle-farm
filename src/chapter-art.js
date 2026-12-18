@@ -7,7 +7,7 @@ import { penFences } from './pen-fences.js'
 import { penScene } from './coop-art.js'
 import { carrot } from './animals.js'
 import { windmill, fence, counter } from './farm.js'
-import { buildSites, station, cropAt, plotEnd, nearSite } from './work-sites.js'
+import { buildSites, station, cropAt, plotEnd, nearSite, dairyCow } from './work-sites.js'
 import { prime, festivalStalls, orderFor, upgrades } from './chapter.js'
 const sides = [-1, 1],
   ivory = 0xfff9df,
@@ -344,7 +344,7 @@ function workshops(root, i, plots) {
   }
   if ([5, 6, 9].includes(i)) {
     const a = critter(g, 5)
-    here(a.base, 1.65, -3.31, 0.91).rotation.y = -0.65
+    here(a.base, dairyCow.x, dairyCow.z, dairyCow.size).rotation.y = -0.83
     tick.push((s, t, now) => a.pose(t, s.ready[3] > now, true))
   }
   if ([4, 6, 8, 9].includes(i)) {

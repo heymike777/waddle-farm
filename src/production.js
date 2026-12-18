@@ -14,7 +14,17 @@ import {
 import { contact, penAt, basket, feeder, nests, penPlots, flockSize } from './coop.js'
 import { improvement } from './improvements.js'
 import { sale } from './rules.js'
-import { buildSites, buildIcons, station, nearSite, plots, plotEnd, cropAt, gather } from './work-sites.js'
+import {
+  buildSites,
+  buildIcons,
+  station,
+  nearSite,
+  plots,
+  plotEnd,
+  cropAt,
+  gather,
+  dairyCow,
+} from './work-sites.js'
 const $ = (id) => document.getElementById(id)
 const seconds = () => Math.floor(Date.now() / 1000)
 
@@ -140,7 +150,8 @@ export function production({ account, player, walk, changed, upgradeNotice }) {
       if (op === 7 && !arg) continue
       const id = op === 7 ? 'stall-' + arg : 'station-' + op
       if (!badges.has(id)) {
-        const el = sign(job.mill ? millPoint : jobPoint(i, s, job, last), op === 7 ? 'buyer' : 'station', id)
+        const point = op === 3 ? dairyCow : job.mill ? millPoint : jobPoint(i, s, job, last)
+        const el = sign(point, op === 7 ? 'buyer' : 'station', id)
         badges.set(id, el)
       }
       const el = badges.get(id)
@@ -268,6 +279,11 @@ export function production({ account, player, walk, changed, upgradeNotice }) {
     }
     if (i === 8 && crewReady(s, last)) void submit({ op: 9, arg: 0 })
   }
+  function walkToCow() {
+    // Stay inside the feeding radius, clear of the cow's head.
+    const p = station(i, 3)
+    walk(p.x - 0.6, p.z + 0.17)
+  }
   function penTap(x, z, market) {
     let point
     if (market) point = sale
@@ -327,7 +343,8 @@ export function production({ account, player, walk, changed, upgradeNotice }) {
             : i === 7 && el.classList.contains('station')
               ? 0.04
               : 1.04
-        const { x, y } = screen(point, h)
+        const aboveCow = el.dataset.site === 'station-2' && badges.has('station-3')
+        const { x, y } = screen(point, point === dairyCow ? dairyCow.size * 1.16 : aboveCow ? 1.74 : h)
         if (buy) marker.icon = screen(point, 0.78)
         const lift = overHead && y > screen(player, 2.38).y && y < screen(player, 0.12).y + (base ? 0 : 22)
         const underFoot = base && nearSite(player, point, 940)
@@ -379,6 +396,15 @@ export function production({ account, player, walk, changed, upgradeNotice }) {
         walk(buildSites[i][j].x, buildSites[i][j].z)
         return true
       }
+      if (
+        selected?.point === dairyCow ||
+        (!selected &&
+          badges.has('station-3') &&
+          Math.hypot(x - dairyCow.x, z - dairyCow.z + 0.95) < dairyCow.size * 0.7)
+      ) {
+        walkToCow()
+        return true
+      }
       if (selected) {
         const p = selected.el === pasture ? grassTarget : selected.point
         walk(p.x, p.z)
@@ -422,7 +448,8 @@ export function production({ account, player, walk, changed, upgradeNotice }) {
       })
       if (job) {
         const q = jobPoint(i, s, job)
-        walk(q.x, q.z)
+        if (job.op === 3) walkToCow()
+        else walk(q.x, q.z)
         return true
       }
       return false
