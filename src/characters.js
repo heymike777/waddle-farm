@@ -14,7 +14,12 @@ export function characters(scene, renderer, stopMovement, account, visitWorkshop
     storage,
     account.offline
       ? undefined
-      : { wallet: account.wallet, coins: account.state?.coins, owned: account.initialItems },
+      : {
+          wallet: account.wallet,
+          coins: account.state?.coins,
+          owned: account.initialItems,
+          wardrobe: account.state?.wardrobe,
+        },
   )
   const dialog = $('settings'),
     gear = $('gear'),
@@ -30,6 +35,8 @@ export function characters(scene, renderer, stopMovement, account, visitWorkshop
     character,
     look,
     slot,
+    ownershipUnavailable = account.initialItems === null,
+    saving = false,
     checking = false
   const sol = (price) => price / 1e9 + ' SOL'
   const balance = () => (account.state?.active >= 2 ? account.state.coins : profile.coins)
@@ -46,6 +53,8 @@ export function characters(scene, renderer, stopMovement, account, visitWorkshop
     updateCoins()
   }
   equip()
+  if (profile.migrate && account.initialItems && account.state.version >= 2)
+    void account.equip(profile.character, profile.outfit())
   function refresh(changed = true) {
     const active = slot === 'characters' ? character : look[slot]
     for (const button of choices.querySelectorAll('button'))
@@ -69,7 +78,8 @@ export function characters(scene, renderer, stopMovement, account, visitWorkshop
       visit.textContent = changed ? 'Save & visit workshop ›' : 'Visit workshop ›'
     }
     $('rarity').hidden = !visit.hidden
-    action.disabled = !!cost && (!account.wallet || checking)
+    action.disabled = checking || (!!cost && !account.wallet)
+    visit.disabled = checking || ownershipUnavailable
     action.textContent = !cost
       ? 'Save & play'
       : account.offline
@@ -80,6 +90,7 @@ export function characters(scene, renderer, stopMovement, account, visitWorkshop
             ? 'Checking wallet…'
             : 'Mint · ' + sol(cost)
     $('reset').hidden = !cost
+    if (ownershipUnavailable) action.textContent = checking ? 'Checking wallet…' : 'Retry wallet check'
     if (changed) view.show(character, look)
   }
   function category(name, changed = false) {
@@ -132,27 +143,53 @@ export function characters(scene, renderer, stopMovement, account, visitWorkshop
     view.face(slot === 'backpacks')
     refresh(changed)
   }
-  function finish() {
-    if (!profile.apply(character, look)) return
-    equip()
-    dialog.close()
+  async function finish() {
+    if (saving || profile.quote(look).cost) return false
+    if (account.wallet && account.state.version < 2) {
+      action.textContent = 'Sign out and reconnect first'
+      return false
+    }
+    saving = true
+    dialog.inert = true
+    dialog.oncancel = (e) => e.preventDefault()
+    action.textContent = 'Saving…'
+    try {
+      if (account.wallet && !(await account.equip(character, look))) {
+        action.textContent = 'Could not save outfit'
+        return false
+      }
+      if (!profile.apply(character, look)) return false
+      equip()
+      dialog.close()
+      return true
+    } finally {
+      dialog.oncancel = null
+      dialog.inert = false
+      saving = false
+    }
   }
-  visit.onclick = () => {
-    finish()
-    if (!dialog.open) void visitWorkshop()
+  visit.onclick = async () => {
+    if (await finish()) void visitWorkshop()
   }
   async function syncItems() {
-    if (account.local || !account.wallet || checking) return
+    if (account.local || !account.wallet || checking || saving) return
     checking = true
+    if (dialog.open) refresh(false)
     try {
       const before = profile.outfit()
-      profile.sync(await account.owned())
+      const ids = await account.owned()
+      if (saving || review.open) return
+      ownershipUnavailable = false
+      const untouched =
+        dialog.open && Object.keys(look).every((key) => look[key] === profile.outfit(character)[key])
+      profile.sync(ids)
+      if (untouched) look = profile.outfit(character)
       if (Object.keys(before).some((slot) => before[slot] !== profile.outfit()[slot])) equip()
     } catch {
-      /* Recheck before any purchase. */
+      ownershipUnavailable = true
     } finally {
       checking = false
-      if (dialog.open && !review.open) category(slot)
+      if (dialog.open && !review.open && !saving) category(slot, true)
     }
   }
   document.addEventListener('visibilitychange', () => {
@@ -161,6 +198,7 @@ export function characters(scene, renderer, stopMovement, account, visitWorkshop
   const confirm = $('confirm'),
     notice = $('mint-status')
   action.onclick = () => {
+    if (ownershipUnavailable) return syncItems()
     const { cost, items } = profile.quote(look)
     if (!cost) return finish()
     $('shopping-list').replaceChildren(
@@ -182,7 +220,7 @@ export function characters(scene, renderer, stopMovement, account, visitWorkshop
         if (!items.every((item) => ids.includes(item.id))) throw Error()
         profile.sync(ids)
         review.close()
-        finish()
+        await finish()
       } catch {
         notice.textContent = 'Mint not confirmed. Check your Devnet wallet before trying again.'
       } finally {

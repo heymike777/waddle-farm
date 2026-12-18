@@ -149,6 +149,7 @@ struct Field {
     // Ten u32 deadlines in the former padding at field offset 108.
     // Each garden owns its own hand. Field zero also stores 2+2 pen roles and 5 crew.
     until: u32,
+    // In field one these 40 bytes (388..428) are WD1 outfit preferences.
     shifts: [u32; 9],
     spare: [u8; 4],
     reserved: [[u8; 11]; 4],
@@ -410,6 +411,30 @@ impl Farm {
                 self.xp += u64::from(stage.xp) + 250 * u64::from(stage.stars.count_ones());
             }
         }
+        self.write_profile(info)
+    }
+
+    // Cosmetic preferences only. Never use these IDs as proof of Core ownership.
+    // Append-only IDs in src/outfits.js, 18 pairs of bytes. Zero means no preset.
+    fn equip(&mut self, payload: &[u8]) -> ProgramResult {
+        let &[hero @ 1..=9, hat @ 1..=6, pack @ 1..=7, glasses @ 1..=4, effect @ 1..=4] = payload
+        else {
+            return Err(INVALID);
+        };
+        check(self.version >= 2)?;
+        let rev = self.rev.checked_add(1).ok_or(INVALID)?;
+        let field = &mut self.fields[1];
+        let index = usize::from(hero - 1);
+        let shift = 16 * (index % 2);
+        let word = field.shifts.get_mut(index / 2).ok_or(INVALID)?;
+        let look = u32::from_le_bytes([hat | (pack << 4), glasses | (effect << 4), 0, 0]);
+        *word = (*word & !(0xffff << shift)) | (look << shift);
+        field.spare = [b'W', b'D', b'1', hero];
+        self.rev = rev;
+        Ok(())
+    }
+
+    fn write_profile(&self, info: &AccountInfo) -> ProgramResult {
         let data = borsh::to_vec(self)?;
         let len = if self.version == 1 {
             LEGACY_SIZE
@@ -753,6 +778,10 @@ fn process(program: &Pubkey, accounts: &[AccountInfo], data: &[u8]) -> ProgramRe
     }
     check(args.starts_with(&state.rev.to_le_bytes()))?;
     let payload = &args[4..];
+    if op == 14 {
+        state.equip(payload)?;
+        return state.write_profile(farm);
+    }
     let seconds = u32::try_from(now / 1000).map_err(|_| INVALID)?;
     // First confirmed action grants one complimentary shift per legacy hire.
     for field in &mut state.fields {

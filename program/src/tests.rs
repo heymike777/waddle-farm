@@ -504,3 +504,53 @@ fn checkpoint_budget_survives_reconnect_but_resets_on_delegation() {
     assert_eq!(marker.count, 0);
     assert!(marker.request(13).unwrap());
 }
+
+#[test]
+fn wardrobe_updates_only_revision_and_selected_preset() {
+    let mut farm = Farm {
+        version: 3,
+        rev: 77,
+        ..Farm::default()
+    };
+    farm.fields[0].shifts = [777; 9];
+    farm.fields[0].checkpoint.open(false, 76);
+    farm.fields[1].until = 900;
+    farm.fields[1].inventory = 7;
+    farm.fields[1].reserved = [[33; 11]; 4];
+    for field in &mut farm.fields {
+        field.layout = FIELD_TAG;
+    }
+    let mut bytes = borsh::to_vec(&farm).unwrap();
+    farm.equip(&[1, 2, 3, 4, 1]).unwrap();
+    farm.equip(&[2, 6, 7, 4, 4]).unwrap();
+    farm.equip(&[9, 1, 1, 1, 1]).unwrap();
+    farm.equip(&[1, 3, 1, 2, 4]).unwrap();
+    bytes[73] = 81;
+    bytes[388..392].copy_from_slice(&[0x13, 0x42, 0x76, 0x44]);
+    bytes[404..406].copy_from_slice(&[0x11, 0x11]);
+    bytes[424..428].copy_from_slice(b"WD1\x01");
+    assert_eq!(borsh::to_vec(&farm).unwrap(), bytes);
+    bytes.resize(chapter::LENGTH, 0);
+    let restored = Farm::decode(&bytes).unwrap();
+    assert_eq!(restored.fields[1].shifts, farm.fields[1].shifts);
+    assert_eq!(restored.fields[1].spare, farm.fields[1].spare);
+    for bad in [
+        &[1, 1, 1, 1][..],
+        &[1, 1, 1, 1, 1, 1],
+        &[0, 1, 1, 1, 1],
+        &[10, 1, 1, 1, 1],
+        &[1, 7, 1, 1, 1],
+        &[1, 1, 8, 1, 1],
+        &[1, 1, 1, 5, 1],
+        &[1, 1, 1, 1, 5],
+    ] {
+        assert!(farm.equip(bad).is_err());
+    }
+    assert_eq!(borsh::to_vec(&farm).unwrap(), bytes[..PROFILE_SIZE]);
+    farm.version = 1;
+    assert!(farm.equip(&[1; 5]).is_err());
+    farm.version = 2;
+    farm.equip(&[1; 5]).unwrap();
+    farm.rev = u32::MAX;
+    assert!(farm.equip(&[1; 5]).is_err());
+}

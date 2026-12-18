@@ -1,3 +1,4 @@
+import { encodeOutfit, decodeWardrobe } from './outfits.js'
 import { migrateDeposit, helperSlot, costs } from './economy.js'
 import { readPlots } from './work-sites.js'
 import { joinEstate, legacyFrontier, landCost } from './estate.js'
@@ -272,6 +273,7 @@ export function decodeFarm(data, wallet) {
     session: bs58.encode(data.slice(33, 65)),
     expires: time(65),
     rev: view.getUint32(73, true),
+    wardrobe: decodeWardrobe(data),
     checkpointRev: compact ? view.getUint32(178, true) : 0,
     checkpoints: compact ? data[182] : 0,
   }
@@ -350,15 +352,17 @@ export async function farmFor(wallet, endpoint = base) {
     if (op === 7 && (!Number.isInteger(actions) || actions < 0 || actions > 9))
       throw Error('Invalid destination')
     const payload =
-      op === 7
-        ? [actions]
-        : op === 10 || op === 11
-          ? [
-              ...(op === 11 ? [actions.zone] : []),
-              ...encodeActions([{ ...actions, plot: actions.op }]),
-              actions.arg,
-            ]
-          : encodeActions(op === 12 ? [actions] : actions)
+      op === 14
+        ? encodeOutfit(actions)
+        : op === 7
+          ? [actions]
+          : op === 10 || op === 11
+            ? [
+                ...(op === 11 ? [actions.zone] : []),
+                ...encodeActions([{ ...actions, plot: actions.op }]),
+                actions.arg,
+              ]
+            : encodeActions(op === 12 ? [actions] : actions)
     await send(rollup, session, [ix(session.wallet, accounts, [op, ...seq, ...payload])])
     return waitFor(op === 3 ? endpoint : rollup, (s) => s.rev === rev + 1)
   }

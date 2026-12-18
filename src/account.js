@@ -397,7 +397,15 @@ export async function connectFarm() {
     now,
     frameTime,
     record,
-    initialItems: wallet ? await owned().catch(() => []) : [],
+    initialItems: wallet ? await owned().catch(() => null) : [],
+    async equip(character, look) {
+      if (!wallet || failed || state.version < 2) return false
+      const matches = () =>
+        state.wardrobe?.character === character &&
+        slots.every((slot) => state.wardrobe.looks[character]?.[slot] === look[slot])
+      if (!matches()) await flush(14, { character, look })
+      return !failed && matches()
+    },
     owned,
     async buy(items) {
       if (local) throw Error('Local test wallets cannot mint')

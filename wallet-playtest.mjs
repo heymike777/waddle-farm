@@ -114,7 +114,13 @@ try {
         assert.ok(er)
         assert.equal(payer, bs58.encode(farm.subarray(33, 65)))
         assert.equal(Buffer.from(ix.data).readUInt32LE(1), farm.readUInt32LE(73))
-        if (ix.data[0] === 7) {
+        if (ix.data[0] === 14) {
+          assert.equal(ix.data.length, 10)
+          const [hero, hat, pack, glasses, effect] = ix.data.slice(5)
+          farm.write('WD1', 424)
+          farm[427] = hero
+          farm.set([hat | (pack << 4), glasses | (effect << 4)], 388 + (hero - 1) * 2)
+        } else if (ix.data[0] === 7) {
           assert.equal(ix.data.length, 6)
           assert.notEqual(ix.data[5], farm[475])
           farm[475] = ix.data[5]
@@ -534,8 +540,7 @@ try {
   await page.locator('#wallet').waitFor({ state: 'visible' })
   await wait('total', 0)
   await tap('#mode-button')
-  await tap('#weekly-tab')
-  assert.ok(await page.locator('#mode-go').isDisabled())
+  assert.equal(await page.locator('#weekly-tab').count(), 0)
   await tap('#mode-close')
   assert.equal(approvals, 0)
   await tap('#order')
@@ -613,7 +618,7 @@ try {
   assert.ok(await page.locator('#farmhand').isDisabled())
   await page.keyboard.press('Escape')
   await page.locator('#account').waitFor({ state: 'hidden' })
-  // The competition preview must never write gameplay or change this wallet's farm.
+  // Browsing the map never writes gameplay.
   const calls = []
   const track = (req) => {
     if (req.url() === erUrl) calls.push(req.url())
@@ -626,36 +631,12 @@ try {
   await tap('.destination:last-child')
   await wait('mode-title', 'Potato Hills')
   assert.ok(await page.locator('#mode-go').isDisabled())
-  await tap('#weekly-tab')
-  await page.screenshot({ path: 'test-results/weekly.png', animations: 'disabled' })
-  await tap('#mode-go')
-  await wait('total', 0)
-  await wait('need', 4)
-  await tap('#order')
-  await wait('total', 14)
-  await tap('#mode-button')
-  await wait('mode-title', 'Carrot Rush')
-  await page.evaluate(() => {
-    const real = Date.now
-    window.restoreClock = () => {
-      Date.now = real
-    }
-    Date.now = () => real() + 181000
-  })
-  await wait('mode-title', 'Time’s up!')
-  await wait('mode-stat', 'Best · 14 pts')
-  await page.evaluate(() => window.restoreClock())
-  await tap('#mode-go')
-  await wait('total', 0)
-  await tap('#mode-button')
-  await tap('#mode-back')
-  await wait('total', 16)
-  await wait('need', 2)
-  await wait('mode-progress', '4 / 50')
+  assert.equal(await page.locator('#weekly-tab').count(), 0)
+  await tap('#mode-close')
   assert.deepEqual(calls, [])
   assert.equal(approvals, 2)
   page.off('request', track)
-  console.log('Practice score, timeout, retry and Adventure isolation OK')
+  console.log('Adventure map only, no Weekly Harvest OK')
   await tap('#gear')
   await tap('[data-item=sol]')
   await tap('[data-slot=hats]')
@@ -665,6 +646,12 @@ try {
   await tap('#confirm')
   await page.locator('#settings').waitFor({ state: 'hidden' })
   assert.equal(owned, true)
+  assert.equal(farm[427], 6)
+  assert.equal(farm[398], 0x23)
+  await page.evaluate(() => {
+    for (const key of Object.keys(localStorage))
+      if (key.startsWith('pocket-harvest.wardrobe.')) localStorage.removeItem(key)
+  })
   await wait('total', 16)
   await page.reload()
   await page.locator('#wallet.linked').waitFor({ state: 'visible' })
@@ -673,7 +660,10 @@ try {
   await tap('#gear')
   await tap('[data-slot=hats]')
   assert.equal(await page.locator('[data-item=sprout]').getAttribute('aria-pressed'), 'true')
+  const savedRevision = farm.readUInt32LE(73)
   await tap('#resume')
+  await page.locator('#settings').waitFor({ state: 'hidden' })
+  assert.equal(farm.readUInt32LE(73), savedRevision)
   // A settled 14-order Valley profile can travel without another wallet approval.
   farm.writeUInt32LE(14, 81)
   farm.writeUInt32LE(472, 77)
@@ -692,12 +682,8 @@ try {
   await page.locator('#order.potatoes').waitFor()
   await page.screenshot({ path: 'test-results/hills.png' })
   await tap('#mode-button')
-  await tap('#weekly-tab')
-  await tap('#mode-go')
-  await page.locator('#order:not(.potatoes)').waitFor()
-  await tap('#mode-button')
-  await tap('#mode-back')
-  await page.locator('#order.potatoes').waitFor()
+  assert.equal(await page.locator('#weekly-tab').count(), 0)
+  await tap('#mode-close')
   await page.touchscreen.tap(60, 202)
   await new Promise((resolve, reject) => {
     const deadline = Date.now() + 14000
@@ -725,7 +711,7 @@ try {
   await wait('mode-progress', '50 / 50')
   await wait('total', 496)
   assert.equal(farm[475], 0)
-  console.log('Locked farm, travel, crop and practice isolation OK')
+  console.log('Locked farm, travel, crop OK')
   await tap('#wallet')
   await wait('farm-coins', '496 coins')
   const beforeBackup = farm.readUInt32LE(73)
@@ -788,13 +774,8 @@ try {
   await wait('total', 220)
   await wait('mode-progress', '2 / 40')
   await page.locator('#mode-button').tap()
-  await tap('#weekly-tab')
-  await tap('#mode-go')
-  await page.locator('body.practicing').waitFor()
-  assert.ok(await page.locator('#work').isHidden())
-  assert.ok(await page.locator('#bag-count').isHidden())
-  await tap('#mode-button')
-  await tap('#mode-back')
+  assert.equal(await page.locator('#weekly-tab').count(), 0)
+  await tap('#mode-close')
   await wait('total', 220)
   if (process.env.ALL_ISLANDS)
     for (let i = 3; i < 10; i++) {
@@ -842,7 +823,7 @@ try {
       await page.screenshot({ path: 'test-results/map-' + (i + 1) + '.png', animations: 'disabled' })
       await tap('#mode-close')
     }
-  console.log('Production farm, feeding, egg sale and practice return OK')
+  console.log('Production farm, feeding, egg sale OK')
   await tap('#wallet')
   assert.ok(await page.locator('#farmhand').isHidden())
   await page.screenshot({ path: 'test-results/manage.png', animations: 'disabled' })

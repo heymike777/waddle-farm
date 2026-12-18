@@ -11,7 +11,7 @@ export function modes({ account, roster, stopMovement, enterPractice, leavePract
     go = $('mode-go'),
     back = $('mode-back'),
     close = $('mode-close')
-  const tabs = [$('adventure-tab'), $('weekly-tab')]
+  const adventureTab = $('adventure-tab')
   let weeklyBanner
 
   let active = account.state?.active ?? 0
@@ -166,8 +166,7 @@ export function modes({ account, roster, stopMovement, enterPractice, leavePract
   }
   function show(weekly) {
     const event = run?.event ?? challenge(Date.now())
-    const i = Number(weekly)
-    for (const [index, tab] of tabs.entries()) tab.setAttribute('aria-pressed', String(index === i))
+    adventureTab.setAttribute('aria-pressed', String(!weekly))
     $('mode-tabs').hidden = !!run
     screen.classList.toggle('weekly', weekly)
     if (weekly) {
@@ -251,7 +250,7 @@ export function modes({ account, roster, stopMovement, enterPractice, leavePract
     if (switching || run?.ended) e.preventDefault()
   }
   close.onclick = () => screen.close()
-  tabs.forEach((tab, i) => (tab.onclick = () => show(i === 1)))
+  adventureTab.onclick = () => show(false)
   launcher.onclick = open
   hud()
   return {

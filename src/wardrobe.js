@@ -30,12 +30,20 @@ export function wardrobe(storage, snapshot) {
       looks[id] = defaults
     }
   }
-  sanitize(data?.looks)
-  let character = catalog.characters.find((entry) => entry.id === data?.character)?.id ?? 'duck'
+  // Keep the requested IDs separate from the currently wearable items. A failed
+  // Core lookup must not erase a paid item from the player's saved preference.
+  const requested = { ...data?.looks, ...snapshot?.wardrobe?.looks }
+  sanitize(requested)
+  const selected = snapshot?.wardrobe?.character ?? data?.character
+  let character = catalog.characters.find((entry) => entry.id === selected)?.id ?? 'duck'
+
   let coins = snapshot?.coins ?? (snapshot ? 0 : data?.coins || 0)
   function save() {
     try {
-      storage?.setItem(key, JSON.stringify({ character, looks, coins: snapshot ? undefined : coins }))
+      storage?.setItem(
+        key,
+        JSON.stringify({ character, looks: requested, coins: snapshot ? undefined : coins }),
+      )
     } catch {
       /* The outfit still works in this session. */
     }
@@ -47,12 +55,13 @@ export function wardrobe(storage, snapshot) {
     return { items, cost: items.reduce((sum, entry) => sum + entry.price, 0) }
   }
   return {
+    migrate: !!snapshot?.wallet && !snapshot.wardrobe && !!data?.character && character === selected,
     owns,
     quote,
     sync(ids) {
       owned.clear()
       for (const id of ids) owned.add(id)
-      sanitize(looks)
+      sanitize(requested)
     },
     get coins() {
       return coins
@@ -73,7 +82,7 @@ export function wardrobe(storage, snapshot) {
     apply(id, look) {
       if (quote(look).cost) return false
       character = id
-      looks[id] = { ...look }
+      requested[id] = looks[id] = { ...look }
       save()
       return true
     },

@@ -1,3 +1,4 @@
+import { encodeOutfit } from './outfits.js'
 import { capacity, upgradePad, crewOutside, fits } from './backpack.js'
 import {
   activeCrew,
@@ -65,6 +66,7 @@ function snapshot(profile) {
   })
   return {
     version: 3,
+    wardrobe: profile.wardrobe,
     rev,
     active,
     fields,
@@ -367,6 +369,14 @@ export function localFarm(storage) {
       // Read a fresh copy so a stale tab cannot overwrite a newer save.
       const current = load()
       if (current.wallet !== wallet || current.rev !== rev) throw Error('Local save changed')
+      if (op === 14) {
+        encodeOutfit(payload)
+        const { character, look } = payload
+        current.wardrobe = { character, looks: { ...current.wardrobe?.looks, [character]: { ...look } } }
+        current.rev++
+        save(current)
+        return snapshot(current)
+      }
       const now = Math.floor(Date.now() / 1000)
       for (const [i, f] of current.fields.entries()) {
         for (let j = 0; j < 6; j++)
