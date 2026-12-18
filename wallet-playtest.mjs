@@ -713,16 +713,20 @@ try {
     ['solana', 12],
     ['helius', 13],
     ['magicblock', 14],
+    ['orca', 15],
   ]) {
-    await tap('#gear')
-    await tap('[data-item=' + id + ']')
+    await page.locator('#gear').tap()
+    await page.locator('[data-item=' + id + ']').tap()
     await wait('rarity', 'Solana')
     await page.locator('#resume').tap()
     await page.locator('#settings').waitFor({ state: 'hidden' })
     assert.equal(farm[427], hero)
     assert.equal(await page.locator('#gear').getAttribute('data-current'), id)
   }
-  assert.deepEqual([...farm.subarray(406, 416)], [0x21, 0x11, 0x21, 0x11, 0x21, 0x11, 0x21, 0x11, 0x21, 0x11])
+  assert.deepEqual(
+    [...farm.subarray(406, 418)],
+    [0x21, 0x11, 0x21, 0x11, 0x21, 0x11, 0x21, 0x11, 0x21, 0x11, 0x21, 0x11],
+  )
   await tap('#gear')
   await tap('[data-item=sol]')
   await tap('[data-slot=hats]')

@@ -2,6 +2,22 @@ import * as T from 'three'
 
 // All patterns use model space so the grain follows the moving pieces.
 const details = {
+  orcaFace: `
+    // Wrap the two white saddle patches around the temples.
+    float angle=atan(abs(localPoint.x),localPoint.z);
+    float y=localPoint.y;
+    float spot=.148-length(vec2((angle-1.09)*.315,y-.182-.165*(angle-1.09)));
+    float jaw=-.169-y-.36*smoothstep(.72,2.03,angle);
+    float d=max(jaw,spot);
+    float aa=max(.002,.58*fwidth(d));
+    diffuseColor.rgb+=vec3(.017,.041,.092)*smoothstep(.0,.673,y);
+    diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.93,.985,1.),smoothstep(-aa,aa,d));
+  `,
+  orcaBelly: `
+    float bib=localPoint.z-.286-.23*localPoint.y;
+    float aa=max(.002,.58*fwidth(bib));
+    diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.93,.985,1.),smoothstep(-aa,aa,bib));
+  `,
   moonSilk: `
     diffuseColor.rgb=mix(vec3(.335,.243,.84),diffuseColor.rgb,smoothstep(.04,.57,localPoint.y));
   `,

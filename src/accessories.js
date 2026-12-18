@@ -400,6 +400,7 @@ export function dress(root, head, look, character) {
     solana: 0.436,
     helius: 0.419,
     magicblock: 0.346,
+    orca: 0.444,
   }
   const crownHeight = {
     duck: 0.49,
@@ -412,6 +413,7 @@ export function dress(root, head, look, character) {
     solana: 0.499,
     helius: 0.528,
     magicblock: 0.447,
+    orca: 0.564,
   }
   const y = (look.hats === 'crown' ? crownHeight : hatHeight)[character]
   hat.rotation.y = straw ? -0.412 : 0
@@ -420,7 +422,10 @@ export function dress(root, head, look, character) {
   hat.position.z = straw ? -0.089 : -0.021
   const animateHat = accessory(group(hat), look.hats)
   const glasses = group(head, 0, duck ? 0.009 : 0.093, duck ? 0.622 : 0.61)
-  if (character === 'magicblock') {
+  if (character === 'orca') {
+    glasses.position.set(0, -0.02, 0.795)
+    glasses.scale.setScalar(1.17)
+  } else if (character === 'magicblock') {
     glasses.position.set(0, -0.02, 0.634)
   } else if (character === 'helius') {
     glasses.position.set(0, 0.05, 0.676)

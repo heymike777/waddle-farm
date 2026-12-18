@@ -71,6 +71,10 @@ The free **MagicBlock** wizard floats over the fields. Its eyes turn into stars 
 
 [![MagicBlock hovering and casting a spell](preview/magicblock.png)](preview/magicblock.mp4)
 
+The free **Orca** calf swims over the fields in a yellow neckerchief. On pickup it raises its flippers and sends up a splash. Hats replace its dorsal fin.
+
+[![Orca swimming and splashing](preview/orca.png)](preview/orca.mp4)
+
 Unlocks are shared by all characters. Outfits are saved separately. Cosmetics leave carrying capacity, movement and orders unchanged.
 
 ## Solana Devnet

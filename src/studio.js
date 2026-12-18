@@ -6,6 +6,7 @@ import { jupiter } from './jupiter.js'
 import { penguin } from './penguin.js'
 import { phantom } from './phantom.js'
 import { magicblock } from './magicblock.js'
+import { orca } from './orca.js'
 import { helius } from './helius.js'
 import { solana } from './solana.js'
 import { popcat } from './popcat.js'
@@ -24,7 +25,7 @@ export function makeHero(id, look) {
   if (valley[id]) return model((tree) => valleyDuck(tree, id, look))
   if (id === 'pudgy-blue' || id === 'pudgy-pink') return model((tree) => penguin(tree, id, look))
   return model((tree) =>
-    ({ duck, bonk, jupiter, phantom, popcat, solana, helius, magicblock })[id](tree, look),
+    ({ duck, bonk, jupiter, phantom, popcat, solana, helius, magicblock, orca })[id](tree, look),
   )
 }
 
@@ -87,7 +88,7 @@ export function studio(renderer, canvas, cardSize = 192) {
       if (id === 'jupiter') hero.base.position.x = 0.192
       if (id === 'bonk') hero.base.position.x = -0.115
       hero.root.rotation.y = id === 'bonk' ? -0.4 : 0.32
-      if (id === 'magicblock') draw(hero, output, 216, 2.56, 1.494, 0.39, 1.25)
+      if (id === 'magicblock' || id === 'orca') draw(hero, output, 216, 2.56, 1.494, 0.39, 1.25)
       else if (valley[id]) {
         hero.root.rotation.y = id === 'oracle' ? 0.16 : 0.245
         draw(hero, output, 216, id === 'oracle' ? 2.63 : 2.24, 1.34, 0.4, 1.25)
@@ -149,6 +150,7 @@ export function studio(renderer, canvas, cardSize = 192) {
     preview.span = id === 'jupiter' || id === 'helius' ? 3.74 : 3.38
     preview.tall =
       id === 'magicblock' ||
+      id === 'orca' ||
       (valley[id] && look.hats !== 'none') ||
       (id !== 'duck' && ['crown', 'wizard', 'beanie', 'sprout'].includes(look.hats))
     if (!frame) frame = requestAnimationFrame(tick)

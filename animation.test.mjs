@@ -8,6 +8,7 @@ import { bonk } from './src/bonk.js'
 import { penguin } from './src/penguin.js'
 import { phantom } from './src/phantom.js'
 import { magicblock } from './src/magicblock.js'
+import { orca } from './src/orca.js'
 import { helius } from './src/helius.js'
 import { solana } from './src/solana.js'
 import { popcat } from './src/popcat.js'
@@ -54,6 +55,7 @@ for (const [name, make] of [
   ...ducks,
   ...penguins,
   ['MagicBlock', magicblock],
+  ['Orca', orca],
   ['Helius', helius],
   ['Solana', solana],
   ['POPCAT', popcat],
@@ -157,6 +159,58 @@ for (const [name, make] of [
         }
       }
     })
+
+test('Orca splashes on each pickup and then settles back into a swim', () => {
+  const whale = orca(new Group())
+  const pose = (t) => whale.animate(t, 14.6 * t, 1, 0, 0)
+  const hidden = () => whale.droplets.every(({ drop }) => drop.scale.y < 0.01)
+  pose(0)
+  assert.ok(hidden())
+  for (const time of [1, 1.35]) {
+    whale.collect(time)
+    pose(time)
+    assert.ok(hidden())
+    pose(time + 0.3)
+    assert.equal(whale.droplets.length, 8)
+    assert.ok(
+      whale.droplets.every(
+        ({ drop, s }) => drop.scale.y > 0.8 && drop.position.x * s > 0.8 && drop.position.y > 1.6,
+      ),
+    )
+    assert.ok(whale.arms.every(({ shoulder }) => Math.abs(shoulder.rotation.z) > Math.PI / 2))
+  }
+  pose(2.1)
+  assert.ok(hidden())
+})
+
+test('Orca keeps its tail above the water and below the backpack during turns', () => {
+  const whale = orca(new Group(), { backpacks: 'exchange' })
+  const pt = new Vector3()
+  const bounds = new Box3()
+  whale.harness.traverse((node) => {
+    if (!node.shape) return
+    node.shape.computeBoundingBox()
+    node.updateMatrix()
+    bounds.union(node.shape.boundingBox.clone().applyMatrix4(node.matrix))
+  })
+  const inverse = new Matrix4()
+  for (let i = 0; i < 120; i++) {
+    const t = i / 15
+    if (i % 13 === 0) whale.collect(t)
+    whale.animate(t, t * 14.6, (i % 3) / 2, 0, Math.sin(t * 5))
+    whale.base.updateMatrixWorld()
+    inverse.copy(whale.harness.matrixWorld).invert()
+    whale.tail.traverse((node) => {
+      if (!node.shape) return
+      const vertices = node.shape.attributes.position
+      for (let j = 0; j < vertices.count; j++) {
+        pt.fromBufferAttribute(vertices, j).applyMatrix4(node.matrixWorld)
+        assert.ok(pt.y > 0.04)
+        assert.ok(!bounds.containsPoint(pt.applyMatrix4(inverse)))
+      }
+    })
+  }
+})
 
 test('MagicBlock casts six blocks on pickup and resets them for the next harvest', () => {
   const wizard = magicblock(new Group())
