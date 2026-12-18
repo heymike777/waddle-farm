@@ -368,13 +368,13 @@ try {
     const coins = Number(await page.locator('#total').textContent())
     await page.waitForTimeout(900)
     await page.touchscreen.tap(102, 207)
-    await page.locator('#work-stock').filter({ hasText: '🌿' }).waitFor()
+    await page.locator('#bag-count').filter({ hasText: '🌿' }).waitFor()
     await page.waitForTimeout(1100)
     await tap('#trough-label')
     await wait('work-stock', 'Sheep are grazing')
     await wait('basket-label', '🧶 3/16 · Collect')
     await tap('#basket-label')
-    await wait('work-stock', '🧶 3/15')
+    await page.locator('#bag-count').filter({ hasText: '🧶 3/15' }).waitFor()
     await page.waitForTimeout(1000)
     await tap('#order')
     await wait('total', coins + 27)
@@ -491,6 +491,28 @@ try {
     assert.equal(result.fields[1].inventory, 0)
     assert.equal(result.fields[1].sales, 2)
     console.log('Potato farmhand hires, harvests and pays for orders across zones OK')
+    // The automatic route through the sheep pen passes within feeding range.
+    await page.evaluate(() => {
+      const key = 'pocket-harvest.local.v1',
+        profile = JSON.parse(localStorage[key])
+      profile.active = 3
+      profile.frontier = 4
+      const sheep = profile.fields[3]
+      sheep.position = { x: 0, z: 0.81 }
+      // Fill the grass slots so walking through ripe grass cannot add to them.
+      sheep.stock[0] = 15
+      sheep.stalls[0] = 0
+      profile.fields[0].inventory = 8
+      profile.fields[1].inventory = 7
+      localStorage[key] = JSON.stringify(profile)
+    })
+    await page.reload()
+    const bag = page.locator('#bag-count')
+    await bag.filter({ hasText: /🥕 8.*🥔 7.*🌿 15/ }).waitFor()
+    const packed = await bag.getAttribute('aria-label')
+    await tap('#west')
+    await page.locator('[data-site="station-2"].mill').waitFor()
+    assert.equal(await bag.getAttribute('aria-label'), packed)
     assert.equal(approvals, 0)
     assert.deepEqual(calls, [])
     page.off('request', track)
@@ -722,7 +744,7 @@ try {
   assert.ok(await page.locator('#work-list').isHidden())
   await page.waitForTimeout(600)
   await page.touchscreen.tap(102, 207)
-  await page.locator('#work-stock').filter({ hasText: '🌾' }).waitFor()
+  await page.locator('#bag-count').filter({ hasText: '🌾' }).waitFor()
   await page.waitForTimeout(1500)
   await tap('#trough-label')
   await wait('work-stock', 'Hens are laying')
@@ -730,12 +752,12 @@ try {
   await page.waitForTimeout(450)
   await page.screenshot({ path: 'test-results/eggs.png' })
   await page.touchscreen.tap(86, 531)
-  await wait('work-stock', '🥚 1/10')
+  await page.locator('#bag-count').filter({ hasText: '🥚 1/10' }).waitFor()
   // The camera pans to keep the upgrade pads visible. Follow the row of
   // nests instead of tapping a stale coordinate beyond the fence.
   await page.waitForTimeout(1150)
   await page.keyboard.down('d')
-  await wait('work-stock', '🥚 2/10')
+  await page.locator('#bag-count').filter({ hasText: '🥚 2/10' }).waitFor()
   await page.keyboard.up('d')
   await tap('#order')
   await wait('total', 220)
@@ -745,12 +767,19 @@ try {
   await tap('#mode-go')
   await page.locator('body.practicing').waitFor()
   assert.ok(await page.locator('#work').isHidden())
+  assert.ok(await page.locator('#bag-count').isHidden())
   await tap('#mode-button')
   await tap('#mode-back')
   await wait('total', 220)
   if (process.env.ALL_ISLANDS)
     for (let i = 3; i < 10; i++) {
       const offset = 486 + stageSize * (i - 2)
+      // Carry goods from both gardens and the coop across all production zones.
+      farm[86] = 8
+      farm[285] = 7
+      // Move off the egg stall before refilling the bag to avoid another sale.
+      farm.fill(0, 486 + 73, 486 + 85)
+      farm[486 + 20 + 2] = 5
       farm[offset - stageSize + 86] = 1
       farm[offset] = 100
       await page.reload()
@@ -763,6 +792,10 @@ try {
       await page.locator('#modes').waitFor({ state: 'hidden' })
       await page.locator('#work-stock').waitFor()
       assert.equal(farm[475], i)
+      await page
+        .locator('#bag-count')
+        .filter({ hasText: /🥕 8.*🥔 7.*🥚 5/ })
+        .waitFor()
       if (i === 4) {
         assert.match(await page.locator('[data-site="station-2"]').innerText(), /3 wheat → 1 flour/)
         await wait('need', 'Flour × 2')

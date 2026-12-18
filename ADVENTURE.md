@@ -15,7 +15,7 @@ Every zone has a cap platform. Outside the gardens, dedicated animal pens and Go
 - [x] Mow grass by walking through it, feed sheep, pick up wool from the shelves or basket and sell it at the teal stall.
 - [x] Add paid storage tiers for eggs and wool, a second dairy cow and separate wheat yield upgrades at the mill and bakery. Keep feed in the trough when output storage fills.
 - [x] Use walking for harvests, station input and pickup, sales and priced construction platforms in every zone. Keep all task shortcuts off the bottom of the screen.
-- [ ] Extend the visible cargo stack to include goods from every other zone. Compatible recipes and stalls already use shared ingredients.
+- [x] Show the same backpack in every Adventure zone. The counter shows exact quantities and the stack includes each carried product, grouping eggs and wool into trays and bundles.
 - [x] Simulate ten minutes per zone and share land prices, upgrade tiers and paid shifts between local play and Devnet.
 - [ ] Compare estimates against live sessions, including route discovery and actual transaction delays, before adding ranked rewards.
 

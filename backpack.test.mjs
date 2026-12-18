@@ -1,6 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { capacity, upgradePad } from './src/backpack.js'
+import { cargoLayout } from './src/cargo.js'
+import { capacity, upgradePad, backpackContents, bagOrder } from './src/backpack.js'
 import { bag } from './src/economy.js'
 import { localFarm } from './src/local-farm.js'
 import { encodeActions } from './src/chain.js'
@@ -123,4 +124,44 @@ test('pre-limit stock remains usable without allowing any extra pickup', () => {
   const s = act(7, 2)
   assert.equal(s.stock[0] + s.fields[6].stock[0], 280)
   assert.equal(visit(1, feeder).stock[0], 220)
+})
+
+test('all 14 products and their stack survive every Adventure crossing and reload', () => {
+  const { act, load } = setup(0, (f) => {
+    f[0].inventory = 8
+    f[1].inventory = 7
+    f[2].stock[0] = 2
+    f[4].stock[0] = 3
+    f[2].stock[1] = 9 // legacy feed
+    f[2].stock[2] = 6
+    f[3].stock[0] = 4
+    f[3].stock[3] = 3
+    f[4].stock[4] = 2
+    f[5].stock[5] = 1
+    for (let id = 6; id <= 9; id++) f[6].stock[id] = id
+    f[7].stock[10] = 10
+    f[7].stock[11] = 9
+    f[2].jobs[2] = 6
+    f[2].stalls[1] = 50
+    f[5].stock[9] = 42 // unrelated slot
+  })
+  for (const zone of [1, 2, 3, 4, 5, 6, 7, 8, 9, 0]) {
+    const state = act(7, zone)
+    for (const s of [state, load().state]) {
+      const counts = backpackContents(s.fields, s.active)
+      assert.deepEqual(counts, [5, 8, 6, 3, 2, 1, 6, 7, 8, 9, 10, 9, 7, 4])
+      assert.deepEqual(cargoLayout(counts), bagOrder)
+    }
+  }
+})
+
+test('apply pending garden changes once, including older one-field accounts', () => {
+  const fields = [{ inventory: 3 }, { inventory: 10 }]
+  assert.equal(backpackContents(fields.slice(0, 1), 0, 4)[1], 4)
+  const counts = backpackContents(fields, 1, 9)
+  assert.deepEqual(cargoLayout(counts), [1, 1, 1, 12, 12, 12, 12, 12, 12, 12])
+  counts[1] = 10
+  counts[2] = 7
+  counts[3] = 3
+  assert.deepEqual(cargoLayout(counts), [1, 1, 1, 1, 12, 12, 12, 2, 2, 3])
 })

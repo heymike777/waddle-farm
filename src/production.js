@@ -98,11 +98,6 @@ export function production({ account, player, walk, destination, changed, upgrad
   function draw() {
     last = seconds()
     const limit = capacity(s)
-    const stock = s.stock.flatMap((n, id) => (n ? [[id, n + '/' + limit]] : []))
-    $('work-stock').classList.toggle(
-      'full',
-      s.stock.some((n) => n >= limit),
-    )
     prices.forEach((el, j) => {
       const [label, max, cost] = upgradeOffer(i, j, s)
       const rental = isHire(i, j)
@@ -175,23 +170,41 @@ export function production({ account, player, walk, destination, changed, upgrad
       stats.textContent =
         (sheep ? '🐑 ' : '🐔 ') + flockSize(s, i) + ' · ' + (sheep ? '🧶 ' : '🥚 ') + delay + 's'
       $('work-stock').textContent =
-        text(stock) ||
-        (stored
-          ? shelf
-            ? 'Collect wool from the shelf'
-            : 'Collect from the basket'
-          : eggs
-            ? 'Walk over eggs'
-            : next
-              ? sheep
-                ? 'Sheep are grazing'
-                : 'Hens are laying'
-              : sheep
-                ? 'Walk through grass'
-                : 'Walk through wheat')
+        room && (s.stock[0] || (!sheep && s.stock[1]))
+          ? sheep
+            ? 'Take grass to the trough'
+            : 'Take feed to the trough'
+          : s.stock[i]
+            ? sheep
+              ? 'Take wool to the stall'
+              : 'Take eggs to the stall'
+            : stored
+              ? shelf
+                ? 'Collect wool from the shelf'
+                : 'Collect from the basket'
+              : eggs
+                ? 'Walk over eggs'
+                : next
+                  ? sheep
+                    ? 'Sheep are grazing'
+                    : 'Hens are laying'
+                  : sheep
+                    ? 'Walk through grass'
+                    : 'Walk through wheat'
       return
     }
-    $('work-stock').textContent = text(stock) || (i === 7 ? 'Walk to an apple tree' : 'Walk through wheat')
+    $('work-stock').textContent =
+      i === 7
+        ? s.stock[10] && !s.stock[11]
+          ? 'Bring apples to the hive'
+          : s.stock[11]
+            ? 'Take honey to the stall'
+            : 'Walk to an apple tree'
+        : i === 9
+          ? 'Deliver to the matching stall'
+          : i === 5 && s.stock[0]
+            ? 'Feed the hens or cows'
+            : 'Walk through wheat'
     for (const el of badges.values()) el.hidden = true
     available = worldJobs(i, s, last)
     for (const job of available) {
@@ -364,11 +377,11 @@ export function production({ account, player, walk, destination, changed, upgrad
   }
   // Replay positions crossed while a confirmation was in flight. Never replay a
   // purchase. The player must still be standing on its pad when the hold ends.
-  function checkGround(waiting) {
+  function checkGround(waiting, crossing) {
     const at = Date.now(),
       tail = path.at(-1)
     if (!tail || Math.hypot(tail.x - player.x, tail.z - player.z) > 0.18)
-      path.push({ x: player.x, z: player.z, at, goal: destination() })
+      path.push({ x: player.x, z: player.z, at, goal: destination(), crossing })
     if (busy || waiting) return
     while (path.length) {
       const p = path.shift()
@@ -384,6 +397,9 @@ export function production({ account, player, walk, destination, changed, upgrad
               // A tap on another station must not spend ingredients on the way there.
               (!p.goal || j.op > 5 || !j.inputs.length || atJob(i, s, j, p.goal)),
           ))
+      // A route arrow may skirt a trough or stall on either side of the
+      // border. Allow field harvests, but never transact at passing stations.
+      if (p.crossing && job && job.op !== 0 && job.op !== 6) continue
       if (job && (job.op !== 7 || p.at >= saleAt)) {
         void submit(job, p, p.at)
         return
@@ -622,10 +638,10 @@ export function production({ account, player, walk, destination, changed, upgrad
       s = account.state
       draw()
     },
-    tick(waiting, dt) {
+    tick(waiting, dt, crossing) {
       if (seconds() !== last) draw()
-      pad(dt, waiting)
-      checkGround(waiting)
+      pad(dt, waiting || crossing)
+      checkGround(waiting, crossing)
     },
   }
 }

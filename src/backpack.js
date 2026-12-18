@@ -37,3 +37,22 @@ export function crewOutside(fields) {
 export function fits(s, id, n = 1) {
   return s.stock[id] + (s.outside?.[id] ?? 0) + n <= capacity(s)
 }
+
+// The ledger splits the player's bag between compatible zones. Never sum
+// arbitrary stock bytes: the same slots also hold timers and reserved feed.
+const localProducts = { 3: 3, 7: 6, 8: 6, 9: 6, 10: 7 }
+export const potatoes = 12,
+  grass = 13
+export const bagOrder = [1, potatoes, 2, 3, 0, grass, 4, 5, 6, 7, 8, 9, 10, 11]
+
+export function backpackContents(fields, active, inventory = fields[active]?.inventory) {
+  // A garden can have pending picks or deliveries between ledger updates.
+  const garden = (z) => (active === z ? inventory : fields[z]?.inventory) ?? 0
+  const counts = economy.sharedProducts.map((zones, id) => {
+    if (!zones.length) return fields[localProducts[id]]?.stock[id] ?? 0
+    return zones.reduce((n, z) => n + (z === 0 ? garden(0) : (fields[z]?.stock[id] ?? 0)), 0)
+  })
+  counts[potatoes] = garden(1)
+  counts[grass] = fields[3]?.stock[0] ?? 0
+  return counts
+}

@@ -290,18 +290,6 @@ export function penScene(root, plots, grain, critter, zone) {
   cyl(stall, 0x4bbcd7, 0, 3.04, 0.95, 0.51, 0.1).rotation.x = PI / 2
   if (sheep) yarn(stall, 0, 3.06, 1.05, 1.64)
   else egg(stall, 0, 3.06, 1.05, 1.38)
-  const layers = Array.from({ length: 5 }, () => {
-    const wheat = group(g)
-    for (const d of [-1, 1]) {
-      const o = grain(wheat, sheep)
-      o.position.set(-0.49, d * 0.055, d * 0.136)
-      o.rotation.z = -PI / 2
-      o.scale.setScalar(1.48)
-    }
-    const tie = ring(wheat, 0xb06527, 0, 0, 0, 0.26, 0.06)
-    tie.rotation.set(0, PI / 2, 0)
-    return { tray: pack(g), wheat }
-  })
   const clippings = sheep
     ? Array.from({ length: 24 }, (_, j) => ({
         blade: ball(g, j % 2 ? 0x88d417 : 0xd9f94b, 0, -60, 0, 0.07, 0.23, 0.055),
@@ -325,7 +313,6 @@ export function penScene(root, plots, grain, critter, zone) {
     time = 0,
     bag,
     topSheaf,
-    stock,
     unloading
   const born = Array(6).fill(-10)
   function fly(item, from, to, delay = 0, count = 0) {
@@ -411,7 +398,6 @@ export function penScene(root, plots, grain, critter, zone) {
         )
     },
     update(s, t, now) {
-      stock = s.stock
       time = t
       const { eggs, stored, cut, feed, next } = penAt(s, now, zone)
       const growth = Math.min(1, (t - newRow) * 1.6)
@@ -477,24 +463,12 @@ export function penScene(root, plots, grain, critter, zone) {
         h.pose(walkTime + 0.36 * j, feeding)
       })
     },
-    clearStack() {
-      for (const { tray, wheat } of layers) tray.base.position.y = wheat.position.y = -60
+    clearFlights() {
       for (const f of movers) f.holder.position.y = -60
     },
-    stack(links) {
-      bag = links[0].position
-      topSheaf = null
-      const trays = Math.min(stock[0] || stock[1] ? 4 : 5, Math.ceil(stock[zone] / perLayer))
-      layers.forEach(({ tray, wheat }, j) => {
-        const link = links[j]
-        const item = j < trays ? tray.base : wheat
-        tray.base.position.y = wheat.position.y = -60
-        if (j >= trays + stock[0] + stock[1]) return
-        item.position.copy(link.position)
-        item.rotation.set(link.pitch, 0, link.tilt + (j >= trays ? 0.1 * Math.sin(j * 3.5) : 0))
-        if (j < trays) tray.fill(stock[zone] - perLayer * j)
-        else topSheaf = link.position
-      })
+    updateFlights(anchor, feed) {
+      bag = anchor
+      topSheaf = feed
       for (const f of movers) {
         const a = (time - f.start) / (f.feeding ? 0.55 : 0.42)
         if (a < 0 || a > 1) {

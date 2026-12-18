@@ -155,7 +155,7 @@ function tractor(parent) {
   }
   return g
 }
-function goods(p, n) {
+export function goods(p, n) {
   if (n === 6) return loaf(p)
   const g = group(p)
   if (n === 0) grain(g, false).scale.setScalar(0.66)
@@ -186,16 +186,16 @@ function goods(p, n) {
   }
   return g
 }
-function wheatBundle(parent) {
+export function feedBundle(parent, grass) {
   const bundle = group(parent)
   for (const d of sides) {
-    const stalks = grain(bundle, false)
-    stalks.position.set(-0.3, 0, d * 0.1)
+    const stalks = grain(bundle, grass)
+    stalks.position.set(-0.49, d * 0.055, d * 0.136)
     stalks.rotation.z = -PI / 2
-    stalks.scale.setScalar(0.94)
+    stalks.scale.setScalar(1.48)
   }
-  cyl(bundle, 0x9cb637, -0.13, 0, 0, 0.18, 0.56).rotation.z = PI / 2
-  ring(bundle, 0xbd602d, -0.12, 0, 0, 0.19, 0.048).rotation.y = PI / 2
+  cyl(bundle, 0x9cb637, -0.13, 0, 0, 0.21, 0.56).rotation.z = PI / 2
+  ring(bundle, 0xbd602d, -0.12, 0, 0, 0.26, 0.06).rotation.y = PI / 2
   return bundle
 }
 function millDeck(parent, point) {
@@ -565,10 +565,6 @@ function workshops(root, i, plots) {
       o.rotation.z = f.which === 1 && i === 4 ? Math.sin(PI * u) * 0.4 : -u * 1.5
     }
   })
-  // The visible stack samples the most recently handled stock.
-  const cargo = Array.from({ length: 5 }, () =>
-    Array.from({ length: 12 }, (_, k) => (i === 4 && k === 0 ? wheatBundle(g) : goods(g, k))),
-  )
   return {
     g,
     crew,
@@ -635,20 +631,6 @@ function workshops(root, i, plots) {
           animate(old.stock[0] - s.stock[0], 0, true, second ? 2.94 : 2.2, 0.55, second ? -1.78 : -3.88)
         } else animate(old.stock[4] - s.stock[4], 1, true, counter.x - 0.44, 1.34, counter.z + 0.52)
       }
-    },
-    clearStack() {
-      for (const variants of cargo) for (const o of variants) o.position.y = -60
-    },
-    stack(links, items) {
-      cargo.forEach((variants, j) =>
-        variants.forEach((o, k) => {
-          if (items[j] !== k) o.position.y = -60
-          else {
-            o.position.copy(links[j].position)
-            o.rotation.z = links[j].tilt
-          }
-        }),
-      )
     },
   }
 }

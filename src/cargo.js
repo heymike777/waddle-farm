@@ -1,3 +1,5 @@
+import { bagOrder, potatoes } from './backpack.js'
+
 // Each link is the local slope of the stack in world space. Lower links are
 // stiffer, so a change of direction travels from the rack to the tip.
 export function carrotStack(count) {
@@ -69,4 +71,23 @@ export function carrotStack(count) {
     }
     return links
   }
+}
+
+export const layerSize = (id) => (id === 2 ? 6 : id === 3 ? 3 : 1)
+export const layerLimit = (id) => (id === 1 || id === potatoes ? 10 : 5)
+
+// Reserve one layer per product before distributing spare space. Keep like
+// products together so that the stack stays stable across zone changes.
+export function cargoLayout(counts) {
+  const layers = counts.map(() => 0)
+  let room = Math.max(10, counts.filter(Boolean).length)
+  for (let round = 0; round < 10 && room > 0; round++) {
+    for (const id of bagOrder) {
+      if (!room) break
+      if (round >= layerLimit(id) || round * layerSize(id) >= counts[id]) continue
+      layers[id]++
+      room--
+    }
+  }
+  return bagOrder.flatMap((id) => Array(layers[id]).fill(id))
 }

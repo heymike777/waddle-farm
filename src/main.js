@@ -1,5 +1,12 @@
 import { assistant, stepAssistant } from './assistant.js'
-import { capacity as bagCapacity, upgradePad } from './backpack.js'
+import {
+  capacity as bagCapacity,
+  upgradePad,
+  backpackContents,
+  bagOrder,
+  potatoes,
+  grass,
+} from './backpack.js'
 import { onShift, timeLeft, shiftLabel, bagStep, helperSlot } from './economy.js'
 import { resolveWorkers } from './worker-motion.js'
 import { shopper } from './shoppers.js'
@@ -14,8 +21,7 @@ import { catalog } from './catalog.js'
 import { landMarker, landPlatform } from './land.js'
 import { pads, padPrice, unlocked, span, landPad, onLandPad, landCost } from './estate.js'
 import { farms, icons, orderFor } from './chapter.js'
-import { carton, woolBundle } from './coop-art.js'
-import { grain } from './chapter-art.js'
+import { cargoModels, showBag } from './bag-display.js'
 import { improvement } from './improvements.js'
 import { production } from './production.js'
 import { buildSites } from './work-sites.js'
@@ -38,7 +44,7 @@ import { group, ball, cyl, ring, bake, PI, disposeModel } from './toys.js'
 import { softLight } from './light.js'
 import { farm, bed, counter, sale, shore, terrain } from './farm.js'
 import { characters } from './characters.js'
-import { carrotStack } from './cargo.js'
+import { carrotStack, cargoLayout } from './cargo.js'
 import { carrot, potato, customers } from './animals.js'
 import { orderSize, market, customerSpot, largestOrder, potatoPrice } from './market.js'
 
@@ -50,8 +56,7 @@ let hills = saved?.active === 1
 let stage = saved?.active ?? 0
 let movingZone = false,
   purchasing = false
-let work,
-  displayStock = []
+let work
 const producing = () => work && !gameModes.active
 const paused = () => movingZone || roster.paused || $('account').open || gameModes.paused
 const canvas = $('game'),
@@ -154,7 +159,7 @@ function updateCamera(dt) {
     ((player.z - 0.81) * 0.63 -
       0.42 -
       0.83 * portrait -
-      (atWorkshop() ? 0 : Math.max(0, Math.min(10, inventory + otherCrops()) - 5) * 0.81) -
+      (atWorkshop() ? 0 : Math.max(0, Math.min(8, items.length) - 5) * (0.81 - 0.57 * portrait)) -
       focus.z) *
     k
   camera.position.set(focus.x, Math.sin(pitch) * 25, focus.z + Math.cos(pitch) * 25)
@@ -215,16 +220,12 @@ function hide(o) {
   o.position.y = -60
 }
 const load = Array.from({ length: 10 }, () => crop())
-const penCargo = saved
-  ? [2, 3].map((zone) => ({
-      zone,
-      layers: Array.from({ length: 5 }, () => ({
-        pack: zone === 2 ? carton(actors) : woolBundle(actors),
-        feed: grain(actors, zone === 3),
-      })),
-    }))
-  : []
-let updateStack = carrotStack(25)
+const drawCargo = saved && cargoModels(actors)
+let updateStack = carrotStack(bagOrder.length)
+let items = [],
+  contents = [],
+  shownLimit,
+  shownFrontier
 const delivery = Array.from({ length: 6 }, () => {
   const model = crop()
   hide(model)
@@ -319,10 +320,7 @@ async function travelTo(next, crossing = false) {
     focus.set(0.22, 0, -1.49)
     velocity.set(0, 0)
   }
-  if (crossing && walkTarget !== undefined) {
-    aim(-0.2, 0.34)
-    walkTarget = undefined
-  }
+  if (crossing && walkTarget !== undefined) aim(-0.2, 0.34)
   latched = pads.findIndex((p) => distance(p) < 0.75)
   hold = latched < 0 ? 0 : 1
   depositTime = 0
@@ -332,12 +330,13 @@ async function travelTo(next, crossing = false) {
   nextHarvest = chapter ? 0 : clock + (saved.pickAt - Date.now()) / 1000
   shownOrder = -1
   flights.clear()
-  updateStack = carrotStack(25)
+  updateStack = carrotStack(bagOrder.length)
   restorePlots()
   mountWork()
   roster.syncCoins()
   gameModes.moved(state)
   updateLevel()
+  refreshBag()
   enableControls(true)
   movingZone = false
   toast(farms[stage])
@@ -478,24 +477,6 @@ function projectSigns() {
       'aria-label',
       hired ? 'Shift remaining ' + remaining : (j ? '' : 'Backpack · ') + text + (cost ? ' coins' : ''),
     )
-  }
-  const info = $('bag-count')
-  info.hidden = practice || stage >= 2
-  if (!info.hidden) {
-    const carrots = stage === 0 ? inventory : otherCrops(),
-      spuds = stage === 1 ? inventory : otherCrops()
-    const counts = [['🥕', carrots]]
-    if (account.state.frontier >= 1) counts.push(['🥔', spuds])
-    const goods = account.state.fields
-    for (const id of [0, 2, 3]) {
-      const n = goods.reduce((sum, f, z) => sum + (z < 2 || (z === 3 && id === 0) ? 0 : f.stock[id]), 0)
-      if (n) counts.push([icons[id], n])
-    }
-    const grass = goods[3]?.stock[0]
-    if (grass) counts.push(['🌿', grass])
-    const label = '🎒 ' + counts.map(([icon, n]) => icon + ' ' + n + '/' + capacity).join('  ')
-    if (info.textContent !== label) info.textContent = label
-    info.classList.toggle('full', inventory >= capacity)
   }
 }
 async function purchase(j) {
@@ -825,7 +806,7 @@ function updateEstate(dt) {
     if (i !== stage) {
       if (z.chapter) {
         z.chapter.update(s, clock, Math.floor(Date.now() / 1000), dt)
-        z.chapter.clearStack()
+        z.chapter.clearFlights?.()
       } else
         for (const [j, p] of z.plots.entries())
           p.model.scale.setScalar(plantScale(s.ready[j] - account.frameTime(previous)))
@@ -1152,6 +1133,7 @@ function walk(dt) {
   // a meaningful attempted step was actually stopped by a collision.
   const blocked = moving < 0.05 && velocity.lengthSq() > 0.01 && velocity.dot(direction) > 0
   if (target && (distance(target) < (target.next ? 0.2 : 0.06) || blocked)) target = target.next ?? null
+  if (!target && !movingZone) walkTarget = undefined
   speed += (squash(moving / 6.1) - speed) * (1 - Math.exp(-dt * 14))
   if (speed < 0.085 && !target && direction.lengthSq() < 0.001) {
     const yaw = 0.443 - face
@@ -1199,12 +1181,13 @@ function swapRound(round) {
   velocity.set(0, 0)
   speed = 0
   face = round.face
-  updateStack = carrotStack(25)
+  updateStack = carrotStack(bagOrder.length)
   for (const f of [...delivery, ...coinFx, ...dust]) {
     f.age = 1
     hide(f.model ?? f.o)
   }
   updateLevel()
+  refreshBag()
   $('total').textContent = round.coins
   $('toast').className = ''
   $('gear').disabled = $('wallet').disabled = $('mode-button').disabled = false
@@ -1282,15 +1265,11 @@ function harvest() {
     nextHarvest = clock + harvestDelay
     p.ready = now + gardenDelayMs(line.potatoes, !gameModes.active && onShift(account.state, 0))
     p.model.scale.setScalar(0.001)
-    flights.set(visibleRoots(inventory + 1) - 1, { at: clock, from: p.model.position.clone() })
+    flights.set(rootIndex(inventory + 1), { at: clock, from: p.model.position.clone() })
     inventory++
     note(370 * 2 ** (Math.min(inventory, 10) / 12))
     particles(p.x, 0.8, p.z, 4)
   }
-}
-function otherCrops() {
-  if (!saved || gameModes.active || stage >= 2) return 0
-  return account.state.fields[1 - stage]?.inventory || 0
 }
 function updateLevel() {
   const sales =
@@ -1304,7 +1283,7 @@ function updateLevel() {
 }
 updateLevel()
 // The last two starter carrots fly to the backpack on first arrival.
-if (!saved || (account.local && saved.rev === 0)) {
+if (!saved || (account.local && saved.rev === 0 && stage === 0 && inventory === 4)) {
   inventory = 2
   for (let i = 0; i < 2; i++) {
     const p = plots[plots.length - 5 - i]
@@ -1313,9 +1292,27 @@ if (!saved || (account.local && saved.rev === 0)) {
   }
 }
 const pos = new T.Vector3()
-// Render a sample of each crop and keep the active crop on the lower links.
-function visibleRoots(n) {
-  return Math.min(n, load.length - Math.min(load.length / 2, otherCrops()))
+// The tutorial and Weekly Harvest carry their own carrots.
+function carried(n) {
+  if (saved && !gameModes.active) return backpackContents(account.state.fields, stage, n)
+  return bagOrder.map((_, id) => (id === 1 ? n : 0))
+}
+function rootIndex(n) {
+  return cargoLayout(carried(n)).lastIndexOf(hills && !gameModes.active ? potatoes : 1)
+}
+function refreshBag() {
+  const counts = carried(inventory)
+  const info = $('bag-count')
+  const adventure = saved && !gameModes.active
+  const frontier = adventure ? account.state.frontier : -1
+  if (frontier !== shownFrontier || capacity !== shownLimit || counts.some((n, id) => contents[id] !== n)) {
+    shownLimit = capacity
+    shownFrontier = frontier
+    contents = counts
+    items = cargoLayout(counts)
+    info.hidden = !adventure
+    if (adventure) showBag(info, counts, capacity, frontier)
+  }
 }
 function stack(dt) {
   const links = updateStack(
@@ -1328,48 +1325,30 @@ function stack(dt) {
     face,
     clock,
   )
-  const estate = saved && !gameModes.active
-  // Keep the mill and its output visible under tall stacks from earlier zones.
-  const stowed = atWorkshop() && onIsland(player)
-  const mixed = estate && stage !== 4 && !stowed
-  const roots =
-    mixed && stage >= 2 ? account.state.fields[0].inventory + account.state.fields[1].inventory : 0
-  const count = stowed ? 0 : Math.min(10, inventory + otherCrops() + roots)
-  const potatoes = !estate
-    ? 0
-    : hills
-      ? visibleRoots(inventory)
-      : stage === 0
-        ? count - visibleRoots(inventory)
-        : Math.min(
-            account.state.fields[1]?.inventory ?? 0,
-            count - Math.min(5, account.state.fields[0].inventory),
-          )
-  let height = count
-  for (const { zone, layers } of penCargo) {
-    const stock = mixed && stage !== zone && account.state.fields[zone]?.stock
-    const perLayer = zone === 2 ? 6 : 3
-    for (const [j, { pack, feed }] of layers.entries()) {
-      pack.base.position.y = feed.position.y = -60
-      if (!stock) continue
-      const n = Math.min(4, Math.ceil(stock[zone] / perLayer))
-      if (j >= n + stock[0] + stock[1]) continue
-      const o = j < n ? pack.base : feed,
-        link = links[height++]
-      if (j < n) pack.fill(stock[zone] - perLayer * j)
-      o.position.copy(link.position)
-      o.rotation.set(link.pitch, 0, link.tilt + (j < n ? 0 : -PI / 2))
+  refreshBag()
+  // Compact a mixed load as a unit, preserving sway and pickup targets.
+  const scale = Math.min(1, 8 / Math.max(1, items.length))
+  if (scale < 1) {
+    const anchor = links[0].position
+    for (let i = 1; i < items.length; i++) {
+      const p = links[i].position
+      p.x = anchor.x + (p.x - anchor.x) * scale
+      p.y = anchor.y + (p.y - anchor.y) * scale
+      p.z = anchor.z + (p.z - anchor.z) * scale
     }
   }
-  if (producing()) chapter.stack(links.slice(height), displayStock)
+  if (drawCargo) drawCargo(items, contents, links, scale)
+  if (inPen())
+    chapter.updateFlights(links[0].position, links[items.lastIndexOf(stage === 3 ? grass : 0)]?.position)
   for (const [i, o] of load.entries()) {
     arc(i, null)
-    if (i >= count) {
+    if (items[i] !== 1 && items[i] !== potatoes) {
+      flights.delete(i)
       hide(o)
       continue
     }
     const link = links[i]
-    showCrop(o, estate && (hills ? i < potatoes : i >= count - potatoes))
+    showCrop(o, items[i] === potatoes)
     pos.copy(link.position)
     const flight = flights.get(i)
     let spin = 0
@@ -1387,7 +1366,7 @@ function stack(dt) {
     }
     o.position.copy(pos)
     o.rotation.set(0.1 + link.pitch, 0.13 * Math.sin(i * 2), -PI * 0.5 + spin + link.tilt, 'ZXY')
-    o.scale.setScalar(1.384)
+    o.scale.setScalar(1.384 * scale)
   }
 }
 function inPen() {
@@ -1440,7 +1419,7 @@ function updateCustomers() {
 }
 function trade(hand) {
   if (movingZone || settlingHand || purchasing || payout || clock < nextSale) return
-  if (!hand && (distance(sale) > saleRadius || !inventory || flights.size)) return
+  if (!hand && (walkTarget !== undefined || distance(sale) > saleRadius || !inventory || flights.size)) return
   const item = delivery.find((v) => v.age >= 1)
   if (!item || !line.send(clock)) return
   if (!gameModes.active) {
@@ -1458,7 +1437,7 @@ function trade(hand) {
     handAction(hand, 20)
     return
   }
-  const top = load[visibleRoots(inventory) - 1]
+  const top = load[rootIndex(inventory)]
   item.from.copy(top.position)
   item.rotation.copy(top.rotation)
   hide(top)
@@ -1590,7 +1569,7 @@ function frame(now) {
   adjustQuality(dt)
   walk(dt)
   if (producing()) {
-    work.tick(settlingHand || purchasing || penSaving, dt)
+    work.tick(settlingHand || purchasing || penSaving, dt, walkTarget !== undefined)
     chapter.update(account.state, clock, Math.floor(Date.now() / 1000), dt, player)
   } else harvest()
   stack(dt)
@@ -1608,13 +1587,6 @@ function frame(now) {
   render(scene)
   requestAnimationFrame(frame)
 }
-function pack(state, preferred) {
-  displayStock = []
-  const ids = state.stock.map((_, id) => id).filter((id) => state.stock[id])
-  if (ids.includes(preferred)) ids.sort((a, b) => Number(b === preferred) - Number(a === preferred))
-  for (let n = 0; n < 5; n++)
-    for (const id of ids) if (n < state.stock[id] && displayStock.length < 5) displayStock.push(id)
-}
 function mountWork() {
   document.body.classList.remove('producing', 'pen', 'coop', 'pasture')
   $('work').hidden = $('trough-label').hidden = $('basket-label').hidden = true
@@ -1625,7 +1597,6 @@ function mountWork() {
   if (!chapter) return
   orderUI.classList.remove('potatoes')
   if (stage === 2 || stage === 3) line.front().received = penOrder(saved) - penDue(saved)
-  else pack(saved)
   work = production({
     account,
     player,
@@ -1636,12 +1607,9 @@ function mountWork() {
       aim(x, z)
     },
     changed(old, state, job) {
+      chapter.changed(old, state, job)
       if (stage === 2 || stage === 3) {
-        chapter.changed(old, state, job)
         line.front().received = state.sales > old.sales ? penOrder(old) : penOrder(state) - penDue(state)
-      } else {
-        pack(state, job.product)
-        chapter.changed(old, state, job)
       }
       const reward = state.coins - old.coins
       if (job.op === 8) roster.syncCoins()
