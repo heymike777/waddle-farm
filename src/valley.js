@@ -23,6 +23,33 @@ function brighten(value, average) {
   return c + 0.64 * c * (1 - c)
 }
 
+// Sol's vertex paint includes a gray cast from the original render. Rebuild
+// the material colors from its warm/cool regions, retaining a little shading.
+const solTint = new T.Color()
+function paintSol(color, point, cap, r, g, b) {
+  const { x, y, z } = point
+  const { smoothstep } = T.MathUtils
+  if (y > 1.55 && r < 50) return color.setHex(0x291b32) // pupils
+  // Keep the three original logo stripes.
+  if (b > 200 && y > 1 && y < 1.5) return color.setRGB(r / 255, g / 255, b / 255, T.SRGBColorSpace)
+  color.setHex(0xe4eeff).lerp(solTint.setHex(0xfffdf7), smoothstep(r, 90, 205))
+  if (cap) {
+    // The hat mask includes the white tuft tucked under the visor.
+    const visor = y > 2.54 || (z > 0.48 && Math.abs(x) > 0.2 && y > 2.43)
+    color.lerp(solTint.setHex(0xff6338), visor ? 1 : smoothstep(r - g, 30, 60))
+  } else if (y < 0.4) {
+    color.lerp(solTint.setHex(0xff6048), smoothstep(r - g, 8, 70))
+  } else if (y < 0.79 && Math.abs(x) < 0.29) {
+    color.lerp(solTint.setHex(0xffa51e), smoothstep(r - b, 12, 43))
+  } else if (y < 1.6 && b > r) {
+    color.lerp(solTint.setHex(0x515be2), smoothstep(b - r, 0, 30))
+  } else if (y < 1.96 && z > 0.3) {
+    const bill = 1 - smoothstep(y + Math.min(Math.abs(x), 0.3) * 0.34, 1.92, 1.98)
+    color.lerp(solTint.setHex(0xffb422), bill * smoothstep(r - b, 20, 64))
+  }
+  return color.multiplyScalar(0.7 + 0.25 * smoothstep(Math.max(r, b), 90, 216))
+}
+
 // Decode once per fit.
 function sculpt(id, replaceHat, tailJoint) {
   return geometry('ducktoys-' + id + '-' + replaceHat, () => {
@@ -45,14 +72,18 @@ function sculpt(id, replaceHat, tailJoint) {
       let r = bytes[p + 6],
         g = bytes[p + 7],
         b = bytes[p + 8]
-      if (replaceHat && bytes[p + 9] & 128) {
+      const hat = (bytes[p + 9] & 128) !== 0
+      if (replaceHat && hat) {
         point.sub(headPivot).setLength(0.556).add(headPivot)
         r = plumage >> 16
         g = (plumage >> 8) & 255
         b = plumage & 255
       }
-      const average = (r + g + b) / 3
-      color.setRGB(brighten(r, average), brighten(g, average), brighten(b, average), T.SRGBColorSpace)
+      if (id === 'sol') paintSol(color, point, hat && !replaceHat, r, g, b)
+      else {
+        const average = (r + g + b) / 3
+        color.setRGB(brighten(r, average), brighten(g, average), brighten(b, average), T.SRGBColorSpace)
+      }
       point.toArray(positions, i * 3)
       color.toArray(colors, i * 3)
       bones[i * 4] = bytes[p + 9] & 127
@@ -147,6 +178,16 @@ export function valleyDuck(parent, id, look = { hats: 'none', backpacks: 'crate'
     new T.MeshPhongMaterial({ vertexColors: true, shininess: 20, specular: 0x161212 }),
   )
   skin.castShadow = skin.receiveShadow = true
+  if (id === 'sol') {
+    // Soft fill under the visor and around the eyes, tinted by the paint.
+    skin.material.onBeforeCompile = (shader) => {
+      shader.fragmentShader = shader.fragmentShader.replace(
+        '#include <opaque_fragment>',
+        `outgoingLight = mix(outgoingLight, diffuseColor.rgb, 0.38);
+        #include <opaque_fragment>`,
+      )
+    }
+  }
   skin.frustumCulled = false
   // The animation tree supplies the world matrices separately from the render scene.
   base.updateMatrixWorld(true)
