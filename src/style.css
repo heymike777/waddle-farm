@@ -559,7 +559,7 @@ button:focus-visible {
 }
 .choices[data-category='characters'] {
   grid-template-columns: repeat(40, minmax(0, 1fr));
-  grid-template-rows: repeat(3, 1.03em minmax(0, 1fr));
+  grid-template-rows: repeat(3, 1em minmax(0, 1fr)) minmax(0, 1fr);
   gap: 0.23em 0;
 }
 .collection-title {
@@ -599,15 +599,12 @@ button[data-item='blaze'] {
   font-size: 0.764em;
   gap: 0.14em;
 }
-.choices[data-category='characters'] button[data-collection='Danger Valley Ducks'] {
+.choices[data-category='characters'] button[data-collection='Danger Valley Ducks'],
+.choices[data-category='characters'] button[data-collection='Solana'] {
   grid-column: span 10;
 }
-.choices[data-category='characters'] button[data-collection='Solana'] {
-  grid-column: span 6;
-  margin-inline: 0.083em;
-}
-.choices[data-category='characters'] button:is([data-item='orca'], [data-item='solana'], [data-item='helius']) {
-  grid-column: span 5;
+button[data-item='ecosystem-call'] {
+  --card: #ffba68;
 }
 button[data-item='raydium'] {
   --card: #a599ff;
@@ -615,8 +612,7 @@ button[data-item='raydium'] {
 button[data-item='orca'] {
   --card: #6ee1ef;
 }
-.choices[data-category='characters'] button[data-item='magicblock'] {
-  grid-column: span 7;
+button[data-item='magicblock'] {
   --card: #a7a5ff;
 }
 button[data-item='helius'] {
@@ -733,9 +729,11 @@ button[data-item='pudgy-pink'] {
   font-size: 0.662em;
   white-space: nowrap;
 }
-.choices[data-category='characters'] button[data-collection='Solana'] span {
-  font-size: 0.584em;
-  letter-spacing: -0.055em;
+.choices[data-category='characters'] button[data-item='ecosystem-call'] span {
+  font-size: 0.59em;
+}
+.choices[data-category='characters'] canvas {
+  transform: scale(1.11);
 }
 .choices[data-category='characters'] button {
   grid-column: span 8;
@@ -775,6 +773,10 @@ button[data-item='pudgy-pink'] {
   font-size: 1.18em;
   letter-spacing: -0.03em;
   line-height: 1.13;
+}
+#settings:has([data-item='ecosystem-call'][aria-pressed='true']) #item-name {
+  font-size: 0.91em;
+  text-wrap: balance;
 }
 #rarity {
   color: var(--ink);

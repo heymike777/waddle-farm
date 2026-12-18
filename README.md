@@ -79,6 +79,10 @@ The free **Raydium** manta ray glides above the fields. On pickup its fins sprea
 
 [![Raydium gliding and spreading its fins](preview/raydium.png)](preview/raydium.mp4)
 
+The free **Solana Ecosystem Call** host raises its microphone on pickup. A waveform lights up the TV screen and signal arcs pulse on both sides. Hats replace the antennas.
+
+[![Solana Ecosystem Call host at rest and on air](preview/ecosystem-call.png)](preview/ecosystem-call.mp4)
+
 Unlocks are shared by all characters. Outfits are saved separately. Cosmetics leave carrying capacity, movement and orders unchanged.
 
 ## Solana Devnet

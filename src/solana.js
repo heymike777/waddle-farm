@@ -101,7 +101,11 @@ function badge(body) {
   })
 }
 
-export function solana(parent, look = { hats: 'none', backpacks: 'crate' }) {
+export function solana(parent, look) {
+  return solanaBot(parent, look, 'solana', (head, bare) => ({ pose: helmet(head, bare) }))
+}
+
+export function solanaBot(parent, look = { hats: 'none', backpacks: 'crate' }, character, customize) {
   const base = group(parent),
     root = group(base),
     body = group(root)
@@ -110,7 +114,6 @@ export function solana(parent, look = { hats: 'none', backpacks: 'crate' }) {
   box(body, violet, 0, 0.902, 0, 0.959, 0.893, 0.824, 0.266).finish = 'aurora'
   const stripes = badge(body)
   const head = group(body, 0, 1.815, 0.049)
-  const face = helmet(head, !look.hats || look.hats === 'none')
   const arms = sides.map((s) => {
     const shoulder = group(body, 0.487 * s, 1.098, 0.105)
     ball(shoulder, ink, 0, -0.15, 0, 0.233, 0.56, 0.232)
@@ -121,6 +124,7 @@ export function solana(parent, look = { hats: 'none', backpacks: 'crate' }) {
     ball(shoulder, 0xb397ff, -s * 0.124, -0.434, 0.115, 0.147, 0.182, 0.163)
     return { shoulder }
   })
+  const { pose, ...details } = customize(head, !look.hats || look.hats === 'none', arms)
   const feet = sides.map((s) => {
     const hip = group(root, 0.228 * s, 0.582, 0)
     const piston = cyl(hip, ink, 0, -0.2, 0, 0.124, 0.411)
@@ -135,11 +139,12 @@ export function solana(parent, look = { hats: 'none', backpacks: 'crate' }) {
   if (look.backpacks !== 'none') box(harness, ink, 0, 0, 0.299, 0.584, 0.411, 0.21)
   const pack = accessory(harness, look.backpacks)
   const rack = group(body, 0, 1.581, -0.89)
-  const wear = dress(root, head, look, 'solana')
+  const wear = dress(root, head, look, character)
   let pickup = -Infinity
   return {
     base,
     root,
+    ...details,
     rack,
     feet,
     arms,
@@ -170,7 +175,6 @@ export function solana(parent, look = { hats: 'none', backpacks: 'crate' }) {
         -0.42 * roll + 0.081 * joy,
         'YXZ',
       )
-      face(t, step, joy)
       for (const [i, s] of sides.entries()) {
         arms[i].shoulder.rotation.set(
           s * 0.86 * step - 0.291 - 0.058 * idle,
@@ -190,6 +194,7 @@ export function solana(parent, look = { hats: 'none', backpacks: 'crate' }) {
         piston.scale.y = -foot.position.y
         foot.rotation.set(angle - 0.58 * s * step * lift, s * 0.107, 0)
       }
+      pose(t, step, joy)
       wear(t, phase, motion)
       pack?.(t)
     },

@@ -10,6 +10,7 @@ import { phantom } from './src/phantom.js'
 import { magicblock } from './src/magicblock.js'
 import { orca } from './src/orca.js'
 import { raydium } from './src/raydium.js'
+import { ecosystemCall } from './src/ecosystem-call.js'
 import { helius } from './src/helius.js'
 import { solana } from './src/solana.js'
 import { popcat } from './src/popcat.js'
@@ -31,6 +32,7 @@ for (const [name, make, height] of [
   ...penguins,
   ['Helius', helius, 0.142],
   ['Solana', solana, 0.155],
+  ['Solana Ecosystem Call', ecosystemCall, 0.155],
   ['POPCAT', popcat, 0.133],
   ['Duckling', duck, 0.103],
   ['BONK Dog', bonk, 0.15],
@@ -58,6 +60,7 @@ for (const [name, make] of [
   ['MagicBlock', magicblock],
   ['Orca', orca],
   ['Raydium', raydium],
+  ['Solana Ecosystem Call', ecosystemCall],
   ['Helius', helius],
   ['Solana', solana],
   ['POPCAT', popcat],
@@ -161,6 +164,30 @@ for (const [name, make] of [
         }
       }
     })
+
+test('Ecosystem Call raises its microphone and broadcasts on each pickup, including with a hat', () => {
+  for (const hats of ['none', 'straw']) {
+    const host = ecosystemCall(new Group(), { hats, backpacks: 'orbit' })
+    const pose = (t) => host.animate(t, 0, 0, 0, 0)
+    const height = () => host.mic.getWorldPosition(new Vector3()).y
+    const silent = () => host.waves.every(({ wave }) => wave.scale.x < 0.01)
+    pose(0)
+    const idle = height()
+    assert.ok(silent())
+    assert.equal(host.waves.length, 6)
+    for (const time of [1, 1.29]) {
+      host.collect(time)
+      pose(time)
+      assert.ok(silent())
+      pose(time + 0.2)
+      assert.ok(height() > idle + 0.32)
+      assert.ok(host.waves.every(({ wave, s }) => wave.scale.x > 0.29 && wave.position.x * s > 0.8))
+    }
+    pose(2)
+    assert.ok(silent())
+    assert.ok(Math.abs(height() - idle) < 0.06)
+  }
+})
 
 test('Raydium spreads its fins and sends six hexagons past the face on consecutive pickups', () => {
   const ray = raydium(new Group())

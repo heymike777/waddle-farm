@@ -402,6 +402,7 @@ export function dress(root, head, look, character) {
     magicblock: 0.346,
     orca: 0.444,
     raydium: 0.447,
+    'ecosystem-call': 0.526,
   }
   const crownHeight = {
     duck: 0.49,
@@ -416,6 +417,7 @@ export function dress(root, head, look, character) {
     magicblock: 0.447,
     orca: 0.564,
     raydium: 0.542,
+    'ecosystem-call': 0.556,
   }
   const y = (look.hats === 'crown' ? crownHeight : hatHeight)[character]
   hat.rotation.y = straw ? -0.412 : 0
@@ -435,7 +437,7 @@ export function dress(root, head, look, character) {
   } else if (character === 'helius') {
     glasses.position.set(0, 0.05, 0.676)
     glasses.scale.setScalar(1.09)
-  } else if (character === 'solana') {
+  } else if (character === 'solana' || character === 'ecosystem-call') {
     glasses.position.set(0, 0.012, 0.707)
     glasses.scale.setScalar(1.13)
   } else if (character === 'phantom' || character === 'popcat') {

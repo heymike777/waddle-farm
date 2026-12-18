@@ -17,6 +17,7 @@ const heroes = [
   'magicblock',
   'orca',
   'raydium',
+  'ecosystem-call',
 ]
 const items = {
   hats: ['none', 'straw', 'sprout', 'beanie', 'wizard', 'crown'],
