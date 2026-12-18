@@ -67,6 +67,10 @@ Choose **Helius** in the **Solana** collection for a free lion cub. Its mane fan
 
 [![Helius at rest and on pickup](preview/helius.png)](preview/helius.mp4)
 
+The free **MagicBlock** wizard floats over the fields. Its eyes turn into stars and six cubes rise from its hands on pickup. Choosing a hat replaces its pointed hat.
+
+[![MagicBlock hovering and casting a spell](preview/magicblock.png)](preview/magicblock.mp4)
+
 Unlocks are shared by all characters. Outfits are saved separately. Cosmetics leave carrying capacity, movement and orders unchanged.
 
 ## Solana Devnet

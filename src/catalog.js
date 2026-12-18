@@ -8,19 +8,20 @@ function item(id, name, price = 0, rarity = 'Common') {
 const none = item('none', 'None')
 export const catalog = {
   characters: [
-    item('duck', 'Duckling'),
-    item('bonk', 'BONK Dog'),
-    item('jupiter', 'Jupiter Cat'),
+    { ...item('duck', 'Duckling'), collection: 'Farm Friends' },
+    { ...item('bonk', 'BONK Dog'), collection: 'Farm Friends' },
+    { ...item('jupiter', 'Jupiter Cat'), collection: 'Farm Friends' },
+    { ...item('pudgy-blue', 'Pudgy Blue'), shortName: 'Blue', collection: 'Pudgy Penguins' },
+    { ...item('pudgy-pink', 'Pudgy Pink'), shortName: 'Pink', collection: 'Pudgy Penguins' },
     ...Object.entries(valleyNames).map(([id, name]) => ({
       ...item(id, name),
       collection: 'Danger Valley Ducks',
     })),
-    { ...item('pudgy-blue', 'Pudgy Blue'), shortName: 'Blue', collection: 'Pudgy Penguins' },
-    { ...item('pudgy-pink', 'Pudgy Pink'), shortName: 'Pink', collection: 'Pudgy Penguins' },
     { ...item('phantom', 'Phantom'), collection: 'Solana' },
     { ...item('popcat', 'POPCAT'), collection: 'Solana' },
     { ...item('solana', 'Solana'), collection: 'Solana' },
     { ...item('helius', 'Helius'), collection: 'Solana' },
+    { ...item('magicblock', 'MagicBlock'), collection: 'Solana' },
   ],
   hats: [
     none,

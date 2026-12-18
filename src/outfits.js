@@ -14,6 +14,7 @@ const heroes = [
   'popcat',
   'solana',
   'helius',
+  'magicblock',
 ]
 const items = {
   hats: ['none', 'straw', 'sprout', 'beanie', 'wizard', 'crown'],

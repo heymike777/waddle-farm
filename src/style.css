@@ -558,10 +558,9 @@ button:focus-visible {
   font-size: 0.756em;
 }
 .choices[data-category='characters'] {
-  /* Rows of three, four and six cards share the same grid. */
-  grid-template-columns: repeat(12, minmax(0, 1fr));
-  grid-template-rows: 4.7em repeat(2, 1.1em 4.7em);
-  gap: 0.28em 0;
+  grid-template-columns: repeat(40, minmax(0, 1fr));
+  grid-template-rows: repeat(3, 1.03em minmax(0, 1fr));
+  gap: 0.23em 0;
 }
 .collection-title {
   grid-column: 1/-1;
@@ -591,20 +590,24 @@ button[data-item='sol'] {
 button[data-item='blaze'] {
   --card: #ff947a;
 }
-.choices[data-category='characters'] button[data-collection] {
-  grid-column: span 2;
-}
-.choices[data-category='characters'] button[data-collection='Danger Valley Ducks'] {
-  grid-column: span 3;
+.collection-title[data-collection='Farm Friends'] {
+  grid-area: 1 / 1 / 2 / 25;
 }
 .collection-title[data-collection='Pudgy Penguins'] {
-  grid-area: 4 / 1 / 5 / 5;
+  grid-area: 1 / 25 / 2 / -1;
   white-space: nowrap;
-  font-size: 0.714em;
-  gap: 0.1em;
+  font-size: 0.764em;
+  gap: 0.14em;
 }
-.collection-title[data-collection='Solana'] {
-  grid-area: 4 / 5 / 5 / -1;
+.choices[data-category='characters'] button[data-collection='Danger Valley Ducks'] {
+  grid-column: span 10;
+}
+.choices[data-category='characters'] button:is([data-item='helius'], [data-item='solana']) {
+  grid-column: span 7;
+}
+.choices[data-category='characters'] button[data-item='magicblock'] {
+  grid-column: span 10;
+  --card: #a7a5ff;
 }
 button[data-item='helius'] {
   --card: #ff9856;
@@ -717,16 +720,11 @@ button[data-item='pudgy-pink'] {
   text-shadow: 0 0.1em #388211;
 }
 .choices[data-category='characters'] span {
-  font-size: 0.766em;
+  font-size: 0.662em;
   white-space: nowrap;
 }
-.choices[data-category='characters']
-  :is([data-collection='Pudgy Penguins'], [data-collection='Solana'])
-  span {
-  font-size: 0.614em;
-}
 .choices[data-category='characters'] button {
-  grid-column: span 4;
+  grid-column: span 8;
   margin-inline: 0.128em;
   grid-template-rows: minmax(0, 1fr) auto;
   padding: 0.03em 0.05em 0.26em;
@@ -851,9 +849,6 @@ button[data-item='pudgy-pink'] {
   }
   .choices {
     height: 17em;
-  }
-  .choices[data-category='characters'] {
-    grid-template-rows: 4.45em repeat(2, 1.1em 4.45em);
   }
   .choices span {
     font-size: 0.79em;

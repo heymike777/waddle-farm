@@ -7,6 +7,7 @@ import { duck } from './src/duck.js'
 import { bonk } from './src/bonk.js'
 import { penguin } from './src/penguin.js'
 import { phantom } from './src/phantom.js'
+import { magicblock } from './src/magicblock.js'
 import { helius } from './src/helius.js'
 import { solana } from './src/solana.js'
 import { popcat } from './src/popcat.js'
@@ -52,6 +53,7 @@ for (const [name, make, height] of [
 for (const [name, make] of [
   ...ducks,
   ...penguins,
+  ['MagicBlock', magicblock],
   ['Helius', helius],
   ['Solana', solana],
   ['POPCAT', popcat],
@@ -155,6 +157,29 @@ for (const [name, make] of [
         }
       }
     })
+
+test('MagicBlock casts six blocks on pickup and resets them for the next harvest', () => {
+  const wizard = magicblock(new Group())
+  const pose = (t) => wizard.animate(t, 0, 0, 0, 0)
+  const hidden = () => wizard.blocks.every(({ cube }) => cube.scale.x < 0.01)
+  pose(0)
+  assert.equal(wizard.blocks.length, 6)
+  assert.ok(hidden())
+  wizard.collect(1)
+  pose(1.25)
+  assert.ok(
+    wizard.blocks.every(
+      ({ cube, s }) => cube.scale.x > 0.7 && cube.position.x * s > 0.8 && cube.position.y > 1.6,
+    ),
+  )
+  wizard.collect(1.26)
+  pose(1.27)
+  assert.ok(hidden())
+  pose(1.55)
+  assert.ok(!hidden())
+  pose(2)
+  assert.ok(hidden())
+})
 
 test('Helius flares on pickup and hides the sparks again with and without a hat', () => {
   for (const hats of ['none', 'straw']) {

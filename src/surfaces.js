@@ -2,6 +2,17 @@ import * as T from 'three'
 
 // All patterns use model space so the grain follows the moving pieces.
 const details = {
+  moonSilk: `
+    diffuseColor.rgb=mix(vec3(.335,.243,.84),diffuseColor.rgb,smoothstep(.04,.57,localPoint.y));
+  `,
+  obsidian: `
+    diffuseColor.rgb+=vec3(.039,.023,.075)*smoothstep(.0,.54,localPoint.y-localPoint.x*.28);
+  `,
+  twilight: `
+    float fold=.5+.5*cos(10.*atan(localPoint.z,localPoint.x));
+    diffuseColor.rgb=mix(vec3(.029,.013,.105),diffuseColor.rgb,smoothstep(-.435,.243,localPoint.y));
+    diffuseColor.rgb*=1.-.24*fold*(1.-smoothstep(-.45,.02,localPoint.y));
+  `,
   sunray: `
     diffuseColor.rgb=mix(diffuseColor.rgb,vec3(1.,.51,.028),smoothstep(.15,.43,localPoint.y/sizes.y));
   `,
