@@ -604,15 +604,19 @@ button[data-item='blaze'] {
 }
 .choices[data-category='characters'] button[data-collection='Solana'] {
   grid-column: span 6;
+  margin-inline: 0.083em;
 }
-.choices[data-category='characters'] button[data-item='phantom'] {
-  grid-column: span 7;
+.choices[data-category='characters'] button:is([data-item='orca'], [data-item='solana'], [data-item='helius']) {
+  grid-column: span 5;
+}
+button[data-item='raydium'] {
+  --card: #a599ff;
 }
 button[data-item='orca'] {
   --card: #6ee1ef;
 }
 .choices[data-category='characters'] button[data-item='magicblock'] {
-  grid-column: span 9;
+  grid-column: span 7;
   --card: #a7a5ff;
 }
 button[data-item='helius'] {
@@ -729,8 +733,9 @@ button[data-item='pudgy-pink'] {
   font-size: 0.662em;
   white-space: nowrap;
 }
-.choices[data-category='characters'] button[data-item='popcat'] span {
-  font-size: 0.606em;
+.choices[data-category='characters'] button[data-collection='Solana'] span {
+  font-size: 0.584em;
+  letter-spacing: -0.055em;
 }
 .choices[data-category='characters'] button {
   grid-column: span 8;

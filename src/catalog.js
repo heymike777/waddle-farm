@@ -23,6 +23,7 @@ export const catalog = {
     { ...item('helius', 'Helius'), collection: 'Solana' },
     { ...item('magicblock', 'MagicBlock'), collection: 'Solana' },
     { ...item('orca', 'Orca'), collection: 'Solana' },
+    { ...item('raydium', 'Raydium'), collection: 'Solana' },
   ],
   hats: [
     none,

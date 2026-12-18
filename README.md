@@ -75,6 +75,10 @@ The free **Orca** calf swims over the fields in a yellow neckerchief. On pickup 
 
 [![Orca swimming and splashing](preview/orca.png)](preview/orca.mp4)
 
+The free **Raydium** manta ray glides above the fields. On pickup its fins spread and six glowing hexagons spiral up from the tips. Equipping a hat hides its two head fins.
+
+[![Raydium gliding and spreading its fins](preview/raydium.png)](preview/raydium.mp4)
+
 Unlocks are shared by all characters. Outfits are saved separately. Cosmetics leave carrying capacity, movement and orders unchanged.
 
 ## Solana Devnet

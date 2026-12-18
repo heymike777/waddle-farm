@@ -9,6 +9,7 @@ import { penguin } from './src/penguin.js'
 import { phantom } from './src/phantom.js'
 import { magicblock } from './src/magicblock.js'
 import { orca } from './src/orca.js'
+import { raydium } from './src/raydium.js'
 import { helius } from './src/helius.js'
 import { solana } from './src/solana.js'
 import { popcat } from './src/popcat.js'
@@ -56,6 +57,7 @@ for (const [name, make] of [
   ...penguins,
   ['MagicBlock', magicblock],
   ['Orca', orca],
+  ['Raydium', raydium],
   ['Helius', helius],
   ['Solana', solana],
   ['POPCAT', popcat],
@@ -160,6 +162,26 @@ for (const [name, make] of [
       }
     })
 
+test('Raydium spreads its fins and sends six hexagons past the face on consecutive pickups', () => {
+  const ray = raydium(new Group())
+  const pose = (t) => ray.animate(t, 0, 0, 0, 0)
+  const hidden = () => ray.sparks.every((spark) => spark.scale.x < 0.01)
+  pose(0)
+  assert.ok(hidden())
+  assert.equal(ray.sparks.length, 6)
+  for (const time of [1, 1.4]) {
+    ray.collect(time)
+    pose(time)
+    assert.ok(hidden())
+    pose(time + 0.3)
+    assert.ok(ray.sparks.every((spark) => spark.scale.x > 0.8 && Math.abs(spark.position.x) > 0.81))
+    assert.ok(ray.arms.every(({ shoulder }) => Math.abs(Math.cos(shoulder.rotation.z)) < 0.1))
+  }
+  pose(2.2)
+  assert.ok(hidden())
+  assert.ok(ray.arms.every(({ shoulder }) => Math.cos(shoulder.rotation.z) < -0.4))
+})
+
 test('Orca splashes on each pickup and then settles back into a swim', () => {
   const whale = orca(new Group())
   const pose = (t) => whale.animate(t, 14.6 * t, 1, 0, 0)
@@ -183,34 +205,39 @@ test('Orca splashes on each pickup and then settles back into a swim', () => {
   assert.ok(hidden())
 })
 
-test('Orca keeps its tail above the water and below the backpack during turns', () => {
-  const whale = orca(new Group(), { backpacks: 'exchange' })
-  const pt = new Vector3()
-  const bounds = new Box3()
-  whale.harness.traverse((node) => {
-    if (!node.shape) return
-    node.shape.computeBoundingBox()
-    node.updateMatrix()
-    bounds.union(node.shape.boundingBox.clone().applyMatrix4(node.matrix))
-  })
-  const inverse = new Matrix4()
-  for (let i = 0; i < 120; i++) {
-    const t = i / 15
-    if (i % 13 === 0) whale.collect(t)
-    whale.animate(t, t * 14.6, (i % 3) / 2, 0, Math.sin(t * 5))
-    whale.base.updateMatrixWorld()
-    inverse.copy(whale.harness.matrixWorld).invert()
-    whale.tail.traverse((node) => {
+for (const [name, make] of [
+  ['Orca', orca],
+  ['Raydium', raydium],
+]) {
+  test(name + ' keeps its tail above the ground and below the backpack during turns', () => {
+    const hero = make(new Group(), { backpacks: 'exchange' })
+    const pt = new Vector3()
+    const bounds = new Box3()
+    hero.harness.traverse((node) => {
       if (!node.shape) return
-      const vertices = node.shape.attributes.position
-      for (let j = 0; j < vertices.count; j++) {
-        pt.fromBufferAttribute(vertices, j).applyMatrix4(node.matrixWorld)
-        assert.ok(pt.y > 0.04)
-        assert.ok(!bounds.containsPoint(pt.applyMatrix4(inverse)))
-      }
+      node.shape.computeBoundingBox()
+      node.updateMatrix()
+      bounds.union(node.shape.boundingBox.clone().applyMatrix4(node.matrix))
     })
-  }
-})
+    const inverse = new Matrix4()
+    for (let i = 0; i < 120; i++) {
+      const t = i / 15
+      if (i % 13 === 0) hero.collect(t)
+      hero.animate(t, t * 14.6, (i % 3) / 2, 0, Math.sin(t * 5))
+      hero.base.updateMatrixWorld()
+      inverse.copy(hero.harness.matrixWorld).invert()
+      hero.tail.traverse((node) => {
+        if (!node.shape) return
+        const vertices = node.shape.attributes.position
+        for (let j = 0; j < vertices.count; j++) {
+          pt.fromBufferAttribute(vertices, j).applyMatrix4(node.matrixWorld)
+          assert.ok(pt.y > 0.04)
+          assert.ok(!bounds.containsPoint(pt.applyMatrix4(inverse)))
+        }
+      })
+    }
+  })
+}
 
 test('MagicBlock casts six blocks on pickup and resets them for the next harvest', () => {
   const wizard = magicblock(new Group())

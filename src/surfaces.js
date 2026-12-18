@@ -2,6 +2,36 @@ import * as T from 'three'
 
 // All patterns use model space so the grain follows the moving pieces.
 const details = {
+  rayFace: `
+    float x=abs(localPoint.x);
+    float edgeY=.183+.095*sin(x*5.7)-.38*x*x;
+    float d=min(edgeY-localPoint.y,localPoint.z-.12-.52*x*x);
+    float aa=max(.002,.58*fwidth(d));
+    diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.255,.043,.93),smoothstep(.055,.64,localPoint.y));
+    diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.054,.88,1.),smoothstep(-.044-aa,-.044+aa,d));
+    diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.823,.97,1.),smoothstep(-aa,aa,d));
+    float gem=abs(x-.303)+abs(localPoint.y-.413)*.75;
+    gem=min(gem+.024, x+abs(localPoint.y-.383)*.78);
+    diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.13,1.,1.),1.-smoothstep(.081-aa,.081+aa,gem));
+  `,
+  rayWing: `
+    float t=localPoint.y/sizes.y;
+    diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.18,.034,1.),smoothstep(.23,.66,t));
+    diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.0,.91,1.),smoothstep(.58,.93,t));
+    float dots=length(vec2((t-.53)*.92,localPoint.z-.125));
+    dots=min(dots,length(vec2(t-.648,localPoint.z-.034))+.014);
+    dots=min(dots,length(vec2(t-.43,localPoint.z-.188))+.021);
+    float aa=max(.002,.57*fwidth(dots));
+    diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.39,.99,1.),1.-smoothstep(.054-aa,.054+aa,dots));
+  `,
+  rayTip: `
+    diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.0,.945,1.),smoothstep(.12,.48,localPoint.y));
+  `,
+  rayBib: `
+    float d=localPoint.z-.301-.13*localPoint.y;
+    float aa=max(.002,.6*fwidth(d));
+    diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.654,.87,1.),smoothstep(-aa,aa,d));
+  `,
   orcaFace: `
     // Wrap the two white saddle patches around the temples.
     float angle=atan(abs(localPoint.x),localPoint.z);
