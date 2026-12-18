@@ -99,11 +99,13 @@ export function district(i, field) {
   fence(world, -0.04, -9.037, 4.64, -4.53, 4)
   fence(world, -6, 5.75, -1.2, 8.52, 5)
   fence(world, 4.33, 6.55, 6, 5.75, 2)
+  // Keep the entire canopy clear of both animal pads at the lowest camera pitch.
+  const pen = i === 2 || i === 3
   for (const [x, z, r] of [
     [0.67, -9.41, 0.815],
-    [-5.65, 7.84, 1.18],
+    pen ? [-5.65, 10.6, 0.86] : [-5.65, 7.84, 1.18],
     [4.54, -3.59, 1.02],
-    [-4.8, i === 2 || i === 3 ? 6.85 : 4.95, 0.87],
+    pen ? [-3.24, 11.1, 0.76] : [-4.8, 4.95, 0.87],
     [2.65, -13, 1.3],
     [-1.2, -14, 1.2],
     [1, 15, 1.5],

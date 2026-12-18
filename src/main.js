@@ -12,6 +12,7 @@ import { carton, woolBundle } from './coop-art.js'
 import { grain } from './chapter-art.js'
 import { improvement } from './improvements.js'
 import { production } from './production.js'
+import { buildSites } from './work-sites.js'
 import { modes } from './modes.js'
 import { connectFarm } from './account.js'
 import {
@@ -132,6 +133,12 @@ function updateCamera(dt) {
     player.x + inset,
   )
   if (saved && !gameModes.active) follow += (player.x - follow) * squash((Math.abs(player.x) - 2.5) / 3)
+  if (inPen() && portrait) {
+    // Leave room for the animal and price beside the west arrow on narrow screens.
+    const pad = buildSites[stage][0]
+    const near = 1 - T.MathUtils.smoothstep(distance(pad), 2.8, 4.1)
+    follow = Math.min(follow, follow + (pad.x + viewW / 2 - 1.65 - follow) * portrait * near)
+  }
   focus.x += (follow - focus.x) * k
   focus.z +=
     ((player.z - 0.81) * 0.63 -
