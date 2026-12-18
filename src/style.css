@@ -1930,6 +1930,10 @@ body:has(#bag-count:not([hidden])) #toast {
 body > .pad-price.ready {
   background: linear-gradient(to right, #71ad1c var(--paid), #245832 var(--paid));
 }
+body > #hire-pad.world-clock {
+  opacity: 0;
+  transform: translate(-50%, -50%);
+}
 body > #bag-pad:not([hidden]) {
   display: grid;
   grid-template-columns: auto auto;

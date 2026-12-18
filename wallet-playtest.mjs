@@ -475,6 +475,11 @@ try {
     await tap('#wallet')
     await tap('#farmhand')
     await wait('total', balance - 460)
+    const clockTarget = page.locator('#hire-pad[aria-label^="Shift remaining"]')
+    await clockTarget.waitFor({ state: 'attached' })
+    // The timer is drawn by the scene. The HTML hit area must never paint over the player.
+    assert.equal(await clockTarget.evaluate((el) => getComputedStyle(el).opacity), '0')
+    assert.ok(await clockTarget.boundingBox())
     await page.waitForFunction(
       () => JSON.parse(localStorage['pocket-harvest.local.v1']).fields[1].hand?.cargo === 4,
     )

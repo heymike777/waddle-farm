@@ -7,6 +7,7 @@ import { penHand, stepPenHand } from './pen-hands.js'
 import { penObstacles, penRoute, resolveFences } from './pen-fences.js'
 import { feeder, basket, eggsDue, eggOrder } from './coop.js'
 import { district } from './district.js'
+import { shiftClock } from './shift-clock.js'
 import { workshop, workshopBounds, onIsland, bridge, landing } from './workshop.js'
 import { catalog } from './catalog.js'
 import { landMarker, landPlatform } from './land.js'
@@ -260,6 +261,7 @@ function particles(x, y, z, n, smoke = false) {
   }
 }
 const badges = [$('bag-pad'), $('hire-pad')]
+const drawShiftClock = saved && shiftClock(scene, pads[1])
 const routes = [$('west'), $('east')]
 const signs = ['🥕', '🥔', '🥚', '🐑', '🌾', '🥛', '🥐', '🍯', '🍞', '🎉']
 let hold = 0,
@@ -430,16 +432,25 @@ function projectSigns() {
     el.textContent = i ? signs[next] + ' ›' : '‹ ' + signs[next]
     el.setAttribute('aria-label', 'Walk to ' + farms[next])
   }
+  const now = Math.floor(Date.now() / 1000)
+  const remaining =
+    !practice && !east && stage < 2 && onShift(account.state, 0, now) ? timeLeft(account.state, 0, now) : ''
+  const clockSign = drawShiftClock(remaining)
   for (const [j, label] of badges.entries()) {
     const cost = stage < 2 ? padPrice(account.state, j) : 0
-    const hired = j === 1 && stage < 2 && onShift(account.state, 0)
+    const hired = j === 1 && !!remaining
     label.hidden = practice || (j === 0 ? !east || !onIsland(player) : east || (!cost && !hired))
     if (label.hidden) continue
-    const p = pos.copy(places[j])
+    // Keep the HTML tap target and accessible name aligned with the depth-tested clock.
+    label.classList.toggle('world-clock', hired)
+    label.style.width = hired ? (clockSign.scale.x * width) / viewW + 'px' : ''
+    label.style.height = hired ? (clockSign.scale.y * height) / viewH + 'px' : ''
+    const p = pos.copy(hired ? clockSign.position : places[j])
     if (!j) p.z += 0.4 + 0.98 * (1 - T.MathUtils.smoothstep(distance(pads[0]), 0.8, 1.9))
     p.project(camera)
     const x = ((1 + p.x) * width) / 2
-    label.style.left = x > -45 && x < width + 45 ? 'clamp(6.7em, ' + x + 'px, calc(100% - 6.7em))' : x + 'px'
+    label.style.left =
+      !hired && x > -45 && x < width + 45 ? 'clamp(6.7em, ' + x + 'px, calc(100% - 6.7em))' : x + 'px'
     label.style.top = ((1 - p.y) * height) / 2 + 'px'
     label.classList.toggle('ready', roster.coins >= cost)
     label.querySelector('i').hidden = hired || !cost
@@ -459,14 +470,12 @@ function projectSigns() {
       !cost && !j
         ? 'Max · ' + capacity + ' each'
         : hired
-          ? '⏱ ' + timeLeft(account.state, 0)
+          ? '⏱ ' + remaining
           : (j ? 'Hire ' + shiftLabel : capacity + ' → ' + (capacity + bagStep) + ' each') + ' · ' + cost
     if (label.firstChild.textContent !== text) label.firstChild.textContent = text
     label.setAttribute(
       'aria-label',
-      hired
-        ? 'Shift remaining ' + timeLeft(account.state, 0)
-        : (j ? '' : 'Backpack · ') + text + (cost ? ' coins' : ''),
+      hired ? 'Shift remaining ' + remaining : (j ? '' : 'Backpack · ') + text + (cost ? ' coins' : ''),
     )
   }
   const info = $('bag-count')
