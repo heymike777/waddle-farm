@@ -14,6 +14,8 @@ import {
   hasBasket,
 } from './coop.js'
 
+export const henPace = 0.5
+
 function egg(parent, x, y, z, size = 1) {
   const o = group(parent, x, y, z)
   ball(o, 0xfffcf2, 0, 0, 0, 0.41, 0.51, 0.41)
@@ -413,6 +415,7 @@ export function penScene(root, plots, grain, critter, zone) {
       })
       lastEggs = eggs
       const total = flockSize(s, zone)
+      const walkTime = sheep ? t : t * henPace
       animals.forEach((h, j) => {
         const age = j === total - 1 ? Math.min(1, (t - arrival) / 0.88) : 1
         const jump = Math.abs(Math.sin(age * PI * 2)) * (1 - age) * 0.95
@@ -420,7 +423,7 @@ export function penScene(root, plots, grain, critter, zone) {
           j < total ? (sheep ? 0.87 : 0.83) * Math.min(1, age * 4) * (1 + jump * 0.28) : 0.001,
         )
         const feeding = !!next
-        const phase = t * 1.6 + j * 2.1
+        const phase = walkTime * 1.6 + j * 2.1
         if (sheep) {
           const row = Math.floor(j / 3)
           h.base.position.set(
@@ -434,7 +437,7 @@ export function penScene(root, plots, grain, critter, zone) {
         }
         h.base.position.set(-2.51 + j * 0.765 + 0.16 * Math.sin(phase), jump, -0.65 + 0.33 * Math.cos(phase))
         h.base.rotation.y = (feeding ? -2.68 : 0) + 0.4 * Math.cos(phase)
-        h.pose(t + 0.36 * j, feeding, false)
+        h.pose(walkTime + 0.36 * j, feeding, false)
       })
     },
     clearStack() {

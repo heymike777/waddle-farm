@@ -5,7 +5,7 @@ import { walkWorker } from './worker-motion.js'
 import { beaver, workCap } from './beaver.js'
 import { group, ball, cyl, ring, box, shade, PI, TAU } from './toys.js'
 import { penFences } from './pen-fences.js'
-import { penScene } from './coop-art.js'
+import { henPace, penScene } from './coop-art.js'
 import { carrot } from './animals.js'
 import { windmill, fence, counter } from './farm.js'
 import { buildSites, station, cropAt, plotEnd, nearSite, dairyCow, secondCow } from './work-sites.js'
@@ -343,7 +343,8 @@ function workshops(root, i, plots) {
     for (let j = 0; j < 3; j++) {
       const a = critter(g, 2)
       tick.push((s, t, now) => {
-        const phase = t * 0.96 + j * 2.39
+        const walkTime = t * henPace
+        const phase = walkTime * 0.96 + j * 2.39
         const feeding = s.jobs[0] && s.ready[1] > now
         a.base.scale.setScalar(0.64)
         a.base.position.set(
@@ -352,7 +353,7 @@ function workshops(root, i, plots) {
           -1.05 + Math.cos(phase * 1.3) * (feeding ? 0.46 : 1.15),
         )
         a.base.rotation.y = feeding ? -2.16 : 0.48 + 0.65 * Math.cos(phase)
-        a.pose(t + 0.53 * j, feeding, !feeding)
+        a.pose(walkTime + 0.53 * j, feeding, !feeding)
       })
     }
   }
