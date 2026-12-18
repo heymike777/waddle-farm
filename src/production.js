@@ -11,13 +11,14 @@ import {
   sites,
   festivalStalls,
 } from './chapter.js'
-import { contact, penAt, basket, feeder, nests } from './coop.js'
-import { plotAt, sale } from './rules.js'
+import { contact, penAt, basket, feeder, nests, penPlots, flockSize } from './coop.js'
+import { improvement } from './improvements.js'
+import { sale } from './rules.js'
 import { buildSites, buildIcons, nearSite, plots, plotEnd, cropAt, gather } from './work-sites.js'
 const $ = (id) => document.getElementById(id)
 const seconds = () => Math.floor(Date.now() / 1000)
 
-export function production({ account, player, walk, changed, toast }) {
+export function production({ account, player, walk, changed, upgradeNotice }) {
   const i = account.state.active
   const pen = i === 2 || i === 3,
     sheep = i === 3
@@ -48,6 +49,16 @@ export function production({ account, player, walk, changed, toast }) {
     el.innerHTML = '<strong></strong><span></span>'
     return el
   })
+  function labelHit(e) {
+    return markers.find(({ el }) => {
+      if (el.hidden || el.style.opacity === '0') return false
+      const r = el.getBoundingClientRect()
+      return e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom
+    })
+  }
+  // Offset the flag to the side of the new rows so a full stack cannot hide it.
+  const pasture = sheep ? sign({ x: -6.04, z: -3.32 }, 'station pasture-flag', 'grass') : null
+  let grassTarget
   const badges = new Map()
   $('work').hidden = false
   document.body.classList.add('producing')
@@ -66,10 +77,8 @@ export function production({ account, player, walk, changed, toast }) {
       const title =
         i === 7
           ? sites[j] + (prime.includes(j) ? ' ✿' : '')
-          : label
-              .replace('Build second mill', 'Second mill')
-              .replace('Expand dairy barn', 'Dairy barn')
-              .replace('Expand pasture', 'Pasture')
+          : label.replace('Build second mill', 'Second mill').replace('Expand dairy barn', 'Dairy barn')
+
       el.firstChild.textContent =
         i === 7 ? (prime.includes(j) ? '✿ Hive' : 'Hive') : buildIcons[i][j] + ' ' + title
       el.lastChild.textContent = owned
@@ -87,13 +96,26 @@ export function production({ account, player, walk, changed, toast }) {
       )
     })
     if (pen) {
-      const { feed, eggs, stored, next, room } = penAt(s, last, i)
+      const { feed, eggs, stored, next, room, delay, cut } = penAt(s, last, i)
+      if (pasture) {
+        const extra = penPlots(s, i).slice(20)
+        const ready = extra.filter((_, n) => !(cut & (1 << (20 + n))))
+        grassTarget = ready[0] ?? extra[0]
+        pasture.hidden = !grassTarget
+        pasture.classList.toggle('done', !!ready.length)
+        pasture.textContent = '🌿 ' + ready.length + '/' + extra.length
+        pasture.setAttribute('aria-label', ready.length + ' of ' + extra.length + ' extra grass plots ready')
+      }
       $('basket-label').textContent = icons[i] + ' ' + stored + (stored ? ' · Collect' : '')
       $('basket-label').classList.toggle('basket-empty', !stored)
       $('trough-label').textContent =
         (sheep ? '🌿 ' : '🌾 ') +
         feed +
         (next ? ' · ' + Math.max(0, next - last) + 's' : room ? ' · Feed' : ' · Basket full')
+      const stats = $('pen-rate')
+      stats.hidden = !s.upgrades.slice(0, i).some(Boolean)
+      stats.textContent =
+        (sheep ? '🐑 ' : '🐔 ') + flockSize(s, i) + ' · ' + (sheep ? '🧶 ' : '🥚 ') + delay + 's'
       $('work-stock').textContent =
         text(stock) ||
         (stored
@@ -153,7 +175,10 @@ export function production({ account, player, walk, changed, toast }) {
   function pad(dt, waiting) {
     const j = padAt()
     if (j !== latched) {
-      if (latched >= 0) prices[latched].style.removeProperty('--paid')
+      if (latched >= 0) {
+        prices[latched].style.removeProperty('--paid')
+        if (hold > 0 && hold < 1) upgradeNotice()
+      }
       latched = j
       hold = 0
     }
@@ -167,13 +192,15 @@ export function production({ account, player, walk, changed, toast }) {
       return
     }
     if (hold >= 1) return
+    const start = hold < 0.22
     hold = Math.min(1, hold + dt / 1.26)
     if (hold < 0.22) return
     if (s.coins < cost) {
-      toast('Earn ' + (cost - s.coins) + ' more coins')
+      upgradeNotice(upgrades[i][j][0], 'Earn ' + (cost - s.coins) + ' more coins', 'short')
       hold = 1
       return
     }
+    if (start) upgradeNotice(upgrades[i][j][0] + ' · ' + cost + ' coins', improvement(i, j, s)[1], 'preview')
     prices[j].style.setProperty('--paid', hold * 100 + '%')
     if (hold >= 1) {
       path.length = 0
@@ -210,11 +237,14 @@ export function production({ account, player, walk, changed, toast }) {
     else if (Math.hypot(x - feeder.x, z - feeder.z + 0.38) < 1.02)
       point = { x: feeder.x + 0.82, z: feeder.z + 0.1 }
     else if (Math.hypot(x - basket.x, z - basket.z + 0.42) < 1.07)
-      point = { x: basket.x + 1.53, z: basket.z + (player.z > basket.z ? 0.29 : -0.29) }
+      point = {
+        x: basket.x + 1.53,
+        z: basket.z + (player.z > basket.z ? 0.29 : -0.29),
+      }
     else if (z < -3.2) {
       const { cut } = penAt(s, seconds(), i)
       const d = (p) => Math.hypot(x - p.x, z - p.z + 1)
-      point = Array.from({ length: 20 }, (_, k) => plotAt(k))
+      point = penPlots(s, i)
         .filter((p, k) => !(cut & (1 << k)) && d(p) < 1.65)
         .sort((a, b) => d(a) - d(b))[0]
     } else if (!sheep) point = nests.find((p) => Math.hypot(x - p.x, z - p.z + 0.32) < 0.66)
@@ -227,6 +257,7 @@ export function production({ account, player, walk, changed, toast }) {
   draw()
   return {
     penTap,
+    labelHit,
     canTend(action) {
       return !busy && (action.op !== 17 || action.at >= saleAt)
     },
@@ -240,10 +271,12 @@ export function production({ account, player, walk, changed, toast }) {
       return latched >= 0 && hold > 0.22 && hold < 1 ? { point: buildSites[i][latched], hold } : null
     },
     cancel() {
+      if (!hold || hold === 1) upgradeNotice()
       intent = -1
     },
     project(screen) {
-      for (const { point, el } of markers) {
+      for (const marker of markers) {
+        const { point, el } = marker
         if (el.hidden) continue
         const buy = el.classList.contains('build')
         const owned = el.classList.contains('owned')
@@ -258,13 +291,17 @@ export function production({ account, player, walk, changed, toast }) {
               ? 0.04
               : 1.04
         const { x, y } = screen(point, h)
+        if (buy) marker.icon = screen(point, 0.78)
         const lift = overHead && y > screen(player, 2.38).y && y < screen(player, 0.12).y + (base ? 0 : 22)
         const underFoot = base && nearSite(player, point, 940)
         const top = underFoot ? screen(player, -0.52).y : lift ? screen(player, 2.62).y : y
         el.style.opacity = !buy && top < innerHeight * 0.19 && !nearSite(player, point, 2400) ? '0' : '1'
+        // Keep a partially visible price readable at the edge of a phone.
+        const margin = buy && x >= -8 && x <= innerWidth + 8 ? el.offsetWidth / 2 + 4 : 0
+        const tagX = margin ? Math.max(margin, Math.min(innerWidth - margin, x)) : x
         el.style.transform =
           'translate(' +
-          x +
+          tagX +
           'px,' +
           top +
           'px) translate(-50%, ' +
@@ -277,21 +314,34 @@ export function production({ account, player, walk, changed, toast }) {
         walk(sale.x, sale.z)
         return true
       }
-      const selected = markers.find(({ el }) => {
-        if (el.hidden || el.style.opacity === '0') return false
-        const r = el.getBoundingClientRect()
-        return e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom
-      })
+      const selected = labelHit(e)
       const j = selected
         ? prices.indexOf(selected.el)
-        : buildSites[i].findIndex((q, j) => !prices[j].hidden && nearSite({ x, z }, q, 720))
+        : buildSites[i].findIndex((q, j) => {
+            if (prices[j].hidden) return false
+            const icon = markers[j].icon
+            return (
+              nearSite({ x, z }, q, 720) || (icon && Math.hypot(e.clientX - icon.x, e.clientY - icon.y) < 23)
+            )
+          })
       if (j >= 0) {
-        if (prices[j].classList.contains('owned') && selected) intent = j
+        if (prices[j].classList.contains('owned')) {
+          if (selected) intent = j
+        } else {
+          // A new tap may start ONE more level without stepping off. Standing
+          // still, holding a finger, or tapping mid-payment cannot buy twice.
+          if (latched === j && hold === 1 && !busy) hold = 0
+          if (latched !== j || hold === 0) {
+            const [label, , cost] = upgrades[i][j]
+            upgradeNotice(label + ' · ' + cost + ' coins', improvement(i, j, s)[1], 'preview')
+          }
+        }
         walk(buildSites[i][j].x, buildSites[i][j].z)
         return true
       }
       if (selected) {
-        walk(selected.point.x, selected.point.z)
+        const p = selected.el === pasture ? grassTarget : selected.point
+        walk(p.x, p.z)
         return true
       }
       if (pen) return penTap(x, z, market)

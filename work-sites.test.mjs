@@ -5,6 +5,9 @@ import { atJob, jobPoint, upgrades, worldJobs } from './src/chapter.js'
 import { applyCut, buildSites, gather, plots, station } from './src/work-sites.js'
 import { penObstacles, penRoute, resolveFences } from './src/pen-fences.js'
 import { localFarm } from './src/local-farm.js'
+import { pastureRows, penAt, penVisit, penPlots, feeder, contact } from './src/coop.js'
+import { improvement } from './src/improvements.js'
+import { penHand, stepPenHand } from './src/pen-hands.js'
 
 test('every improvement has its own reachable, priced pad and rejects remote payment', () => {
   let value = null
@@ -112,4 +115,62 @@ test('machines have distinct contacts, the oven follows the order and shared bat
   assert.equal(honey.op, 5)
   assert.ok(atJob(9, s, honey, station(9, 5)))
   assert.ok(!atJob(9, s, honey, station(9, 4)))
+})
+
+test('each priced level has an effect to preview and confirm', () => {
+  for (let i = 2; i <= 9; i++) {
+    const s = readStage(new Uint8Array(stageSize), 0, i)
+    upgrades[i].forEach(([, limit], j) => {
+      for (let n = 0; n < limit; n++) {
+        const [title, detail] = improvement(i, j, s)
+        assert.ok(title && detail)
+        assert.doesNotMatch(title + detail, /undefined|NaN|Upgrade complete/)
+        s.upgrades[j]++
+      }
+    })
+  }
+})
+
+test('expansion rows unlock in pairs and the keeper can cut them when the old field is empty', () => {
+  const s = readStage(new Uint8Array(stageSize), 0, 3)
+  const [first, second] = pastureRows
+  const cut = (p, t) => penVisit(s, { ...p, op: 0, arg: 0, at: t * 1000 }, 3)
+  assert.equal(contact(s, first[0], 10, 3), undefined)
+  s.upgrades[1] = 1
+  assert.equal(penPlots(s, 3).length, 22)
+  assert.equal(penPlots(s, 2).length, 20)
+  assert.equal(contact(s, second[0], 11, 3), undefined)
+  cut(first[0], 12)
+  s.upgrades[1] = 2
+  cut(second[1], 14)
+  cut(penPlots(s, 3)[0], 20)
+  assert.ok(s.stalls[3] > 0)
+  assert.equal(contact(s, first[0], 31, 3), undefined)
+  assert.equal(contact(s, first[0], 32, 3).op, 0)
+  assert.equal(contact(s, second[1], 33, 3), undefined)
+  assert.equal(contact(s, second[1], 34, 3).op, 0)
+  s.extra = (1 << 20) - 1
+  s.ready[0] = 65
+  s.ready.fill(0, 2)
+  s.stalls.fill(0, 2)
+  s.upgrades[3] = 1
+  const h = penHand(0)
+  let job
+  for (let n = 0; n < 300 && !job; n++) job = stepPenHand(h, s, 3, 1 / 60, 45000 + n * 16)
+  assert.equal(job.op, 14)
+  assert.equal(contact(s, job, 50, 3).op, 0)
+})
+
+test('new sheep increase wool per bundle, pasture and shears reduce the cycle independently', () => {
+  const s = readStage(new Uint8Array(stageSize), 0, 3)
+  assert.equal(penAt(s, 1, 3).delay, 8)
+  s.upgrades[0] = 2
+  s.upgrades[1] = 2
+  assert.equal(penAt(s, 1, 3).delay, 6)
+  s.upgrades[2] = 2
+  s.stock[0] = 2
+  penVisit(s, { ...feeder, op: 1, arg: 0, at: 1000 }, 3)
+  assert.equal(penAt(s, 4, 3).stored, 0)
+  assert.equal(penAt(s, 5, 3).stored, 5)
+  assert.equal(penAt(s, 9, 3).stored, 10)
 })

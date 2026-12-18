@@ -196,7 +196,24 @@ function constructionPad(parent, i, j, point) {
   }
   const item = group(base)
   if (hire) workCap(item).rotation.x = -0.26
-  else if (i === 7) hive(item).scale.setScalar(0.68)
+  else if ((i === 2 || i === 3) && j === 0) {
+    const miniature = critter(item, i)
+    miniature.base.scale.setScalar(0.78)
+    miniature.base.position.y = -0.38
+    miniature.pose(0, false, i === 3)
+  } else if (i === 3 && j === 1) {
+    grain(item, true).scale.setScalar(0.76)
+    item.rotation.x = 0.36
+  } else if (i === 3 && j === 2) {
+    for (const d of sides) {
+      const blade = group(item, 0, 0, d * 0.036)
+      blade.rotation.z = d * 0.48
+      ring(blade, 0xfe5243, 0, -0.36, 0, 0.139, 0.065).rotation.x = PI / 2
+      box(blade, 0xd3f4ff, 0, 0.14, 0, 0.135, 0.79, 0.084)
+    }
+    ball(item, gold, 0, 0, 0.098, 0.167)
+    item.rotation.x = -0.46
+  } else if (i === 7) hive(item).scale.setScalar(0.68)
   else {
     const hammer = group(item)
     hammer.rotation.z = -0.65

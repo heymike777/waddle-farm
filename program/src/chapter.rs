@@ -3,6 +3,13 @@ use super::{check, near, BorshDeserialize, BorshSerialize, ProgramResult, INVALI
 pub const SIZE: usize = 88;
 pub const LENGTH: usize = super::PROFILE_SIZE + 8 * SIZE;
 const FIELD_SECONDS: u32 = 25;
+// Two grass plots per pasture level. Keep in sync with pastureRows in src/coop.js.
+const PASTURE: [(i16, i16); 4] = [
+    (-5060, -3320),
+    (-4240, -3320),
+    (-5060, -4150),
+    (-4240, -4150),
+];
 const GRAIN: usize = 0;
 const ROOT: usize = 1;
 const EGG: usize = 2;
@@ -451,19 +458,28 @@ impl Stage {
             0 if k == 0 => {
                 // Pen format 2 keeps the 88-byte layout. Each cut plot expires
                 // 0..31 seconds before ready[0]. Pack six offsets per u32,
-                // using the spare stalls[2] for the last two. See src/coop.js.
+                // using stalls[2..4] for plots 18–23. Existing offsets stay in place.
                 let end = self.ready[0]
                     .max(t + u32::from(a.at % 1000 != 0) + if sheep { 20 } else { FIELD_SECONDS });
                 let old = [
                     self.ready[2],
                     self.ready[3],
                     self.ready[4],
-                    u32::from(self.stalls[2]),
+                    u32::from(self.stalls[2]) | (u32::from(self.stalls[3]) << 16),
                 ];
                 let mut offsets = [0u32; 4];
                 let before = self.stock[GRAIN];
                 let mut cut = 0;
-                for (j, &plot) in super::PLOTS.iter().enumerate() {
+                let extra = if sheep {
+                    usize::from(self.upgrades[1]) * 2
+                } else {
+                    0
+                };
+                for (j, &plot) in super::PLOTS
+                    .iter()
+                    .chain(PASTURE.iter().take(extra))
+                    .enumerate()
+                {
                     let shift = (j % 6) * 5;
                     let delta = if self.flags == 2 {
                         (old[j / 6] >> shift) & 31
@@ -486,6 +502,7 @@ impl Stage {
                 self.ready[0] = end;
                 self.ready[2..].copy_from_slice(&offsets[..3]);
                 self.stalls[2] = offsets[3] as u16;
+                self.stalls[3] = (offsets[3] >> 16) as u16;
                 check(before < self.stock[GRAIN])?;
             }
             1 if k == 0 => {
@@ -1042,6 +1059,34 @@ mod tests {
         assert_eq!((s.sales, s.units, s.stock[WOOL]), (3, 5, 0));
         pen_visit(&mut s, 3, 13, 0, BASKET_POINT, 20).unwrap();
         assert_eq!(s.stock[WOOL], 3);
+    }
+    #[test]
+    fn pasture_upgrades_unlock_real_grass_and_improve_the_flock() {
+        let mut s = Stage {
+            coins: 136,
+            ..Stage::default()
+        };
+        for zone in [2, 3] {
+            assert!(pen_visit(&mut s, zone, 0, 0, PASTURE[0], 5).is_err());
+        }
+        let buy = |s: &mut Stage, k: u8, t| {
+            pen_visit(s, 3, 8, k, build_site(3, k as usize).unwrap(), t).unwrap()
+        };
+        buy(&mut s, 1, 6);
+        pen_visit(&mut s, 3, 0, 0, PASTURE[0], 8).unwrap();
+        assert!(pen_visit(&mut s, 3, 0, 0, PASTURE[3], 10).is_err());
+        buy(&mut s, 1, 11);
+        pen_visit(&mut s, 3, 0, 0, PASTURE[3], 12).unwrap();
+        pen_visit(&mut s, 3, 0, 0, FIELD, 18).unwrap();
+        assert!(pen_visit(&mut s, 3, 0, 0, PASTURE[3], 31).is_err());
+        pen_visit(&mut s, 3, 0, 0, PASTURE[3], 32).unwrap();
+        buy(&mut s, 0, 35);
+        buy(&mut s, 2, 37);
+        assert_eq!(s.coins, 0);
+        pen_visit(&mut s, 3, 1, 0, FEED, 40).unwrap();
+        assert_eq!(s.ready[1], 45);
+        pen_visit(&mut s, 3, 13, 0, BASKET_POINT, 45).unwrap();
+        assert_eq!(s.stock[WOOL], 4);
     }
     #[test]
     fn pasture_three_stars_by_walking() {

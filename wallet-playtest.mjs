@@ -361,6 +361,40 @@ try {
     await wait('total', coins + 27)
     await wait('mode-progress', '3 / 60')
     console.log('Walk through grass, load trough, collect and sell wool OK')
+    // A repeat tap buys exactly one more level on a multi-level platform.
+    await page.evaluate(() => {
+      const key = 'pocket-harvest.local.v1',
+        p = JSON.parse(localStorage[key])
+      for (const field of p.fields) field.coins = 0
+      Object.assign(p.fields[3], {
+        coins: 120,
+        position: { x: -4.6, z: 1.04, at: 0 },
+      })
+      localStorage[key] = JSON.stringify(p)
+    })
+    await page.reload()
+    await wait('total', 120)
+    await page.waitForTimeout(1000)
+    const upgrade = async (slot, balance, message) => {
+      await tap('[data-site="pad-' + slot + '"]')
+      await wait('total', balance)
+      await page.locator('#toast.confirmed').filter({ hasText: message }).waitFor()
+      await page.waitForTimeout(520)
+    }
+    await upgrade(0, 96, '3 → 4 sheep')
+    await page.waitForTimeout(1500)
+    await wait('total', 96)
+    await upgrade(0, 72, '4 → 5 sheep')
+    await upgrade(1, 32, '20 → 22 plots')
+    await upgrade(2, 0, '7s → 6s')
+    await wait('pen-rate', '🐑 5 · 🧶 6s')
+    await page.reload()
+    await wait('pen-rate', '🐑 5 · 🧶 6s')
+    await page.waitForTimeout(850)
+    await tap('[data-site="pad-2"]')
+    await page.locator('#toast.short').filter({ hasText: 'Earn 32 more coins' }).waitFor()
+    await wait('total', 0)
+    console.log('Flock, repeat purchase, pasture, shears, restore and insufficient funds OK')
     // Walking cuts real plots, a short visit costs nothing, and a full hold
     // pays for one mill. No synthetic station or purchase events.
     await page.evaluate(() => {

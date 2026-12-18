@@ -1,9 +1,8 @@
-import { basket, basketBody, feeder, nests, penAt, eggsDue } from './coop.js'
+import { basket, basketBody, feeder, nests, penPlots, penAt, eggsDue } from './coop.js'
 import { walkWorker } from './worker-motion.js'
 import { penObstacles } from './pen-fences.js'
-import { plotAt, sale } from './rules.js'
+import { sale } from './rules.js'
 
-const plots = Array.from({ length: 20 }, (_, i) => ({ ...plotAt(i), reach: 0.58 }))
 const nestStops = nests.map((p) => ({ ...p, reach: 0.58 }))
 const troughStop = { x: feeder.x + 0.81, z: feeder.z - 0.23, center: feeder, reach: 0.85 }
 const basketStop = { x: basket.x + 0.8, z: basket.z - 1.12, center: basketBody.b, reach: 1.21 }
@@ -42,12 +41,13 @@ function task(h, s, zone, t, player) {
   if (!h.role) {
     if (room <= 0) return
     if (load) return { op: 15, arg: 0, point: troughStop }
+    const plots = penPlots(s, zone)
     if (h.plot === undefined || cut & (1 << h.plot) || occupied(plots[h.plot])) h.plot = nearest(plots, ~cut)
     if (h.plot < 0) {
       h.plot = undefined
       return
     }
-    return { op: 14, arg: 0, point: plots[h.plot] }
+    return { op: 14, arg: 0, point: { ...plots[h.plot], reach: 0.58 } }
   }
   const due = eggsDue(s) + Number(zone === 3)
   if (load && (load >= due || (!stored && !eggs))) return { op: 17, arg: 0, point: stallStop }

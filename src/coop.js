@@ -5,7 +5,13 @@ export const nests = Array.from({ length: 6 }, (_, j) => ({
   x: -2.35 + (j % 3) * 1.32,
   z: j < 3 ? 0.55 : 1.88,
 }))
+// These coordinates and the two spare stall words match Stage::pen.
+export const pastureRows = [-3.32, -4.15].map((z) => [-5.06, -4.24].map((x) => ({ x, z })))
 const plots = Array.from({ length: 20 }, (_, j) => plotAt(j))
+const fields = [plots, plots.concat(pastureRows[0]), plots.concat(...pastureRows)]
+export const penPlots = (s, zone) => fields[zone === 3 ? s.upgrades[1] : 0]
+export const flockSize = (s, zone) => (zone === 3 ? 3 : 2) + s.upgrades[0]
+export const cycleSeconds = (s, zone) => (zone === 3 ? 8 - s.upgrades[1] - s.upgrades[2] : 6 - s.upgrades[1])
 const mm = (x) => Math.round(1000 * x)
 const near = (a, b, r) => (mm(a.x) - mm(b.x)) ** 2 + (mm(a.z) - mm(b.z)) ** 2 <= r * r
 export const basket = { x: -1.2, z: 3.73 }
@@ -27,31 +33,32 @@ const legacyCarrots = (s) => (!s.flags && s.sales % 3 === 2 ? s.delivered[0] : 0
 export const eggsDue = (s) => eggOrder(s) - (legacyCarrots(s) ? 0 : s.delivered[0])
 
 // Keep the 88-byte save. In pen format 2, each plot expires 0–31 seconds
-// before ready[0]. Six 5-bit offsets fit per word, the last two in stalls[2].
+// before ready[0]. Six 5-bit offsets fit per word, the last six in stalls[2..3].
 // Older saves have a single deadline for all cut plots.
 function plotEnd(s, j) {
   if (s.flags !== 2) return s.ready[0]
-  const word = j < 18 ? s.ready[2 + Math.floor(j / 6)] : s.stalls[2]
+  const word = j < 18 ? s.ready[2 + Math.floor(j / 6)] : s.stalls[2] | (s.stalls[3] << 16)
   return s.ready[0] - ((word >>> (5 * (j % 6))) & 31)
 }
 
 function cutPlots(s, now) {
   if (s.ready[0] <= now) return 0
   let cut = s.extra
-  for (let j = 0; j < plots.length; j++) if (cut & (1 << j) && plotEnd(s, j) <= now) cut &= ~(1 << j)
+  for (let j = 0; j < fields[2].length; j++) if (cut & (1 << j) && plotEnd(s, j) <= now) cut &= ~(1 << j)
   return cut
 }
 
 function saveCut(s, cut, end) {
   end = Math.max(end, s.ready[0])
   const words = [0, 0, 0, 0]
-  for (let j = 0; j < plots.length; j++)
+  for (let j = 0; j < fields[2].length; j++)
     if (cut & (1 << j)) words[Math.floor(j / 6)] |= (end - plotEnd(s, j)) << (5 * (j % 6))
   s.ready[0] = end
   s.ready[2] = words[0]
   s.ready[3] = words[1]
   s.ready[4] = words[2]
-  s.stalls[2] = words[3]
+  s.stalls[2] = words[3] & 65535
+  s.stalls[3] = words[3] >>> 16
   s.flags = 2
   s.extra = cut
 }
@@ -65,15 +72,15 @@ export function penAt(s, now, zone = 2) {
   let stored = s.stalls[1]
   let next = s.ready[1]
   let pending = s.jobs[0] & 15
-  const delay = sheep ? 8 - s.upgrades[1] - s.upgrades[2] : 6 - s.upgrades[1]
+  const delay = cycleSeconds(s, zone)
   // A legacy full pen paused its clock. Resume from its last confirmed visit.
   if (!next && feed) next = (!sheep && eggs === 63 ? Math.floor(s.position.at / 1000) || now : now) + delay
   if (next && now >= next) {
     // Settle all elapsed cycles in constant time, including prepaid legacy jobs.
     const cycles = 1 + Math.floor((now - next) / delay)
-    const used = Math.min(feed, (cycles - Number(!!pending)) * (sheep ? 1 : 2 + s.upgrades[0]))
+    const used = Math.min(feed, (cycles - Number(!!pending)) * (sheep ? 1 : flockSize(s, zone)))
     feed -= used
-    let amount = pending + used * (sheep ? 3 + s.upgrades[0] : 1)
+    let amount = pending + used * (sheep ? flockSize(s, zone) : 1)
     pending = 0
     for (let j = 0; !sheep && j < nests.length && amount; j++) {
       if (eggs & (1 << j)) continue
@@ -86,12 +93,21 @@ export function penAt(s, now, zone = 2) {
   // Reserve space even if no one visits the pen before the last cycle.
   // A portion feeds the whole flock. Reserve for up to eight sheep after upgrades.
   const room = Math.min(feedLimit, Math.floor((basketLimit - stored - pending) / (sheep ? 8 : 1))) - feed
-  return { feed, eggs, stored, room, next, delay, pending, cut: cutPlots(s, now) }
+  return {
+    feed,
+    eggs,
+    stored,
+    room,
+    next,
+    delay,
+    pending,
+    cut: cutPlots(s, now),
+  }
 }
 
-export function harvestMask(player, cut, zone = 2) {
+function harvestMask(s, player, cut, zone) {
   let mask = 0
-  for (const [j, p] of plots.entries()) {
+  for (const [j, p] of penPlots(s, zone).entries()) {
     if (!(cut & (1 << j)) && near(player, p, zone === 3 ? 680 : 950)) mask |= 1 << j
   }
   return mask
@@ -109,7 +125,7 @@ export function contact(s, player, now, zone = 2) {
       if (j >= 0) return { op: 12, arg: j, product: 2 }
     }
   }
-  if (s.stock[0] < 255 && player.z < -2.6 && harvestMask(player, cut, zone))
+  if (s.stock[0] < 255 && player.z < -2.6 && harvestMask(s, player, cut, zone))
     return { op: 0, arg: 0, product: 0 }
 }
 
@@ -131,9 +147,9 @@ export function penVisit(s, action, zone = 2, hand = false) {
   s.ready[1] = next
   if (!pending) s.jobs[0] = 0
   if (op === 0) {
-    const mask = harvestMask(action, cut, zone)
+    const mask = harvestMask(s, action, cut, zone)
     saveCut(s, cut, Math.ceil(at / 1000) + (zone === 3 ? regrow.grass : regrow.wheat))
-    for (let j = 0; j < 20 && s.stock[0] < 255; j++) {
+    for (let j = 0; j < penPlots(s, zone).length && s.stock[0] < 255; j++) {
       if (!(mask & (1 << j))) continue
       s.extra |= 1 << j
       s.stock[0]++

@@ -10,6 +10,7 @@ import { pads, padPrice, unlocked, span, landPad, onLandPad, landCost } from './
 import { farms, icons, orderFor } from './chapter.js'
 import { carton, woolBundle } from './coop-art.js'
 import { grain } from './chapter-art.js'
+import { improvement } from './improvements.js'
 import { production } from './production.js'
 import { modes } from './modes.js'
 import { connectFarm } from './account.js'
@@ -373,7 +374,15 @@ for (const [i, el] of routes.entries()) {
 function projectSigns() {
   const practice = gameModes.active
   const p = pos.set(landPad.x, 1.55 + 1.6 * squash(2.5 - distance(landPad)), landPad.z).project(camera)
-  projectLand(account.state, hasPlot(), ((1 + p.x) * width) / 2, ((1 - p.y) * height) / 2, depositTime > 0.42)
+  // The land sign and the pasture price share the same column in the pens.
+  // Keep the large sign on the verge, clear of the upgrade and its animal.
+  projectLand(
+    account.state,
+    hasPlot(),
+    inPen() ? 0 : ((1 + p.x) * width) / 2,
+    ((1 - p.y) * height) / 2,
+    depositTime > 0.42,
+  )
   for (const [i, el] of routes.entries()) {
     const next = stage + (i ? -1 : 1)
     el.hidden = practice || !unlocked(account.state, next)
@@ -790,8 +799,14 @@ canvas.onpointerdown = (e) => {
     r = rect.width / 2
   const x = rect.x + r,
     y = rect.y + r
-  const onPad = Math.hypot(x - e.clientX, y - e.clientY) < r
-  press = { id: e.pointerId, x: onPad ? x : e.clientX, y: onPad ? y : e.clientY, pad: onPad, r }
+  const onPad = Math.hypot(x - e.clientX, y - e.clientY) < r && !(producing() && work.labelHit(e))
+  press = {
+    id: e.pointerId,
+    x: onPad ? x : e.clientX,
+    y: onPad ? y : e.clientY,
+    pad: onPad,
+    r,
+  }
   target = null
   canvas.setPointerCapture(e.pointerId)
   if (onPad) moveStick(e)
@@ -814,14 +829,19 @@ canvas.onpointerup = (e) => {
   if (!press.pad) {
     let x = focus.x + (e.clientX / width - 0.5) * viewW,
       z = focus.z + ((e.clientY / height - 0.5) * viewH) / foreshorten
-    if (saved && !gameModes.active && aimSign(e, x, z)) {
-      inputEnd()
-      return
-    }
     const order = orderUI.getBoundingClientRect()
     const hitOrder =
       Math.abs(e.clientX - order.x - order.width / 2) < order.width / 2 + 6 &&
       Math.abs(e.clientY - order.y - order.height / 2) < order.height / 2 + 8
+    if (producing() && !hitOrder && work.labelHit(e)) {
+      work.tap(x, z, false, e, false)
+      inputEnd()
+      return
+    }
+    if (saved && !gameModes.active && aimSign(e, x, z)) {
+      inputEnd()
+      return
+    }
     const atMarket =
       hitOrder ||
       Math.hypot(x - counter.x, z - counter.z + 1.62) < 2.06 ||
@@ -914,8 +934,20 @@ function pop(element) {
   void element.offsetWidth
   element.classList.add('pop')
 }
+function upgradeNotice(title, detail, kind = 'confirmed') {
+  const box = $('toast')
+  if (!title) {
+    if (box.classList.contains('preview')) box.className = ''
+    return
+  }
+  const line = document.createElement('strong')
+  line.textContent = (kind === 'confirmed' ? '✓ ' : '') + title
+  box.replaceChildren(line, document.createTextNode(detail))
+  box.className = 'visible improvement ' + kind
+  toastEnd = clock + (kind === 'preview' ? 2.4 : 3)
+}
 function toast(msg) {
-  if (gameModes.paused) return
+  if (gameModes.paused || $('toast').classList.contains('improvement')) return
   $('toast').textContent = msg
   $('toast').className = 'visible'
   toastEnd = clock + 1.65
@@ -1461,6 +1493,8 @@ function mountWork() {
   document.body.classList.remove('producing', 'pen', 'coop', 'pasture')
   $('work').hidden = $('trough-label').hidden = $('basket-label').hidden = true
   $('site-tags').replaceChildren()
+  $('pen-rate').hidden = true
+  if ($('toast').classList.contains('improvement')) $('toast').className = ''
   work = null
   if (!chapter) return
   orderUI.classList.remove('potatoes')
@@ -1469,7 +1503,7 @@ function mountWork() {
   work = production({
     account,
     player,
-    toast,
+    upgradeNotice,
     walk(x, z) {
       unlock()
       aim(x, z)
@@ -1495,23 +1529,15 @@ function mountWork() {
         note(reward > 0 ? 987 : 650)
       }
       const milestone = gameModes.updated()
-      if (milestone) toast(milestone)
+      if (job.op === 8) {
+        const [title, detail] = improvement(stage, job.arg, old)
+        upgradeNotice(title + (milestone ? '  ★ +250 XP' : ''), detail)
+        note(988, 0.12)
+        note(1318, 0.23)
+        pop($('cash'))
+      } else if (milestone) toast(milestone)
       else if (reward > 0)
         toast((state.active === 9 && state.extra > old.extra ? 'Special! ' : '') + copy.coins(reward))
-      else if (job.op === 8)
-        toast(
-          inPen() && job.arg >= stage
-            ? job.arg === stage
-              ? 'Feed keeper hired!'
-              : 'Seller hired!'
-            : stage === 4
-              ? 'Second mill built!'
-              : stage === 7
-                ? 'Hive built!'
-                : stage === 8
-                  ? 'Worker hired!'
-                  : 'Upgrade complete!',
-        )
       else if (job.op === 7)
         toast(stage === 2 ? 'Eggs delivered' : stage === 3 ? 'Wool delivered' : 'Basket updated')
       if (state.active === 9 && old.sales < 100 && state.sales === 100) {

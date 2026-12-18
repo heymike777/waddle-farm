@@ -1807,7 +1807,37 @@ button[data-item='blaze'] {
 .producing:not(.practicing) #toast {
   top: max(20vh, calc(env(safe-area-inset-top) + 10em));
 }
-#work-stock {
+#toast.improvement {
+  z-index: 4;
+  max-width: 90vw;
+  width: max-content;
+  white-space: normal;
+  text-align: center;
+  font-size: clamp(13px, 3.64vmin, 20px);
+  line-height: 1.28;
+  background: linear-gradient(#1b845c, #125340);
+  border: 0.16em solid #fff4bb;
+  color: #fff7cc;
+  border-radius: 1.22em;
+  padding: 0.55em 1.12em;
+  box-shadow: 0 0.23em #47250b50;
+}
+#toast.improvement strong {
+  display: block;
+  color: white;
+  font-size: 1.16em;
+}
+#toast.preview {
+  background: linear-gradient(#98602a, #663212);
+}
+#toast.short {
+  background: #963d19;
+}
+#work-info {
+  display: flex;
+  align-items: center;
+  gap: 0.36em;
+  justify-content: center;
   font-size: clamp(11px, min(3.35vw, 1.96vh), 18px);
   width: max-content;
   max-width: 76vw;
@@ -1819,6 +1849,7 @@ button[data-item='blaze'] {
   transform: translateX(-50%);
 }
 #work-stock,
+#pen-rate,
 :is(#trough-label, #basket-label) {
   padding: 0.38em 0.85em;
   border-radius: 2em;
@@ -1908,6 +1939,9 @@ body > #bag-count.full:not([hidden]) {
   inset: 0;
   overflow: hidden;
 }
+#pen-rate {
+  background: #13687b;
+}
 #work-stock {
   white-space: normal;
 }
@@ -1964,6 +1998,15 @@ body > #bag-count.full:not([hidden]) {
   color: #fff4ce;
   border-color: #ffe8a6;
   box-shadow: 0 0.16em #622d0a6b;
+}
+.site-tag.pasture-flag::after {
+  content: '';
+  position: absolute;
+  left: 100%;
+  top: 50%;
+  transform: translateY(-50%);
+  border: 0.45em solid transparent;
+  border-left: 0.6em solid #ffe8a6;
 }
 .site-tag.station.running {
   background: #176f87;

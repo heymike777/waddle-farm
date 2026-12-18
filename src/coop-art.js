@@ -2,7 +2,7 @@ import { group, ball, box, cyl, ring, line, shade, PI } from './toys.js'
 import { beaver } from './beaver.js'
 import { yarn } from './animals.js'
 import { counter } from './farm.js'
-import { penAt, basket, feeder, nests } from './coop.js'
+import { penAt, basket, feeder, nests, pastureRows, flockSize } from './coop.js'
 
 function egg(parent, x, y, z, size = 1) {
   const o = group(parent, x, y, z)
@@ -132,9 +132,19 @@ export function penScene(root, plots, grain, critter, zone) {
   const pack = sheep ? woolBundle : carton
   const perLayer = sheep ? 3 : 6
   const g = group(root)
+  const extensions = sheep
+    ? pastureRows.map((row) => {
+        const patch = group(g, -4.65, 0, row[0].z)
+        box(patch, 0x854523, 0, 0.12, 0, 1.77, 0.24, 0.82, 0.08)
+        box(patch, 0xace042, 0, 0.25, 0, 1.73, 0.1, 0.79, 0.04)
+        for (const d of [-1, 1]) box(patch, 0xffbc53, d * 0.85, 0.21, 0, 0.1, 0.28, 0.82, 0.04)
+        return patch
+      })
+    : []
+  if (sheep) plots = plots.concat(...pastureRows)
   const plants = plots.map((p, j) => {
     const crop = sheep ? tuft(g, j) : grain(g, false)
-    crop.position.set(p.x, 0.66, p.z)
+    crop.position.set(p.x, j < 20 ? 0.66 : 0.28, p.z)
     crop.rotation.y = 0.45 * Math.sin(j)
     return crop
   })
@@ -160,6 +170,8 @@ export function penScene(root, plots, grain, critter, zone) {
     o.rotation.set(back ? -0.32 : 0.28, 0.18 * Math.sin(j), -x * 0.18)
     return o
   })
+  let arrival = -10,
+    newRow = -10
   const animals = Array.from({ length: sheep ? 8 : 5 }, () => critter(g, zone))
   const beds = sheep
     ? []
@@ -263,6 +275,8 @@ export function penScene(root, plots, grain, critter, zone) {
       }
     },
     changed(old, s, job) {
+      if (job.op === 8 && job.arg === 0) arrival = time
+      if (sheep && job.op === 8 && job.arg === 1) newRow = time
       if (!bag) return
       const worker = job.zone !== undefined
       const op = worker ? [0, 1, job.arg === 6 ? 13 : 12, 7][job.op - 14] : job.op
@@ -317,9 +331,14 @@ export function penScene(root, plots, grain, critter, zone) {
       stock = s.stock
       time = t
       const { eggs, stored, cut, feed, next } = penAt(s, now, zone)
+      const growth = Math.min(1, (t - newRow) * 1.6)
+      const rowScale = (j) =>
+        j >= s.upgrades[1] ? 0.001 : j === s.upgrades[1] - 1 ? growth + 0.32 * Math.sin(PI * growth) : 1
+      extensions.forEach((patch, j) => patch.scale.setScalar(rowScale(j)))
       plants.forEach((o, j) => {
         if (sheep) o.scale.set(1.37, cut & (1 << j) ? 0.22 : 1.37, 1.37)
         else o.scale.setScalar(cut & (1 << j) ? 0.18 : 1.27)
+        if (j >= 20) o.scale.multiplyScalar(rowScale(Math.floor((j - 20) / 2)))
         o.rotation.z = 0.14 * Math.sin(t * 2.7 + j)
       })
       for (const f of clippings) {
@@ -353,23 +372,27 @@ export function penScene(root, plots, grain, critter, zone) {
         o.position.y = 0.46 + 0.046 * Math.sin(t * 3 + j)
       })
       lastEggs = eggs
+      const total = flockSize(s, zone)
       animals.forEach((h, j) => {
+        const age = j === total - 1 ? Math.min(1, (t - arrival) / 0.88) : 1
+        const jump = Math.abs(Math.sin(age * PI * 2)) * (1 - age) * 0.95
+        h.base.scale.setScalar(
+          j < total ? (sheep ? 0.87 : 0.83) * Math.min(1, age * 4) * (1 + jump * 0.28) : 0.001,
+        )
         const feeding = !!next
         const phase = t * 1.6 + j * 2.1
         if (sheep) {
           const row = Math.floor(j / 3)
-          h.base.scale.setScalar(j < 3 + s.upgrades[0] ? 0.87 : 0.001)
           h.base.position.set(
             -2.51 + (j % 3) * 1.32 + (row === 2 ? 0.52 : 0) + 0.21 * Math.sin(phase * 0.66),
-            0,
+            jump,
             -0.5 + row * 1.12 + 0.19 * Math.cos(phase),
           )
           h.base.rotation.y = 0.34 + 0.6 * Math.cos(phase * 0.5)
           h.pose(t + 0.36 * j, feeding, true)
           return
         }
-        h.base.scale.setScalar(j < 2 + s.upgrades[0] ? 0.83 : 0.001)
-        h.base.position.set(-2.51 + j * 0.765 + 0.16 * Math.sin(phase), 0, -0.65 + 0.33 * Math.cos(phase))
+        h.base.position.set(-2.51 + j * 0.765 + 0.16 * Math.sin(phase), jump, -0.65 + 0.33 * Math.cos(phase))
         h.base.rotation.y = (feeding ? -2.68 : 0) + 0.4 * Math.cos(phase)
         h.pose(t + 0.36 * j, feeding, false)
       })
