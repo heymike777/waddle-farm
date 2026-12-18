@@ -1520,7 +1520,6 @@ function updateCustomers() {
     const s = account.state
     const special = stage === 9 && s.stalls[0] % 10 === 9
     const label = ([id, n]) => {
-      if (stage === 4) return 'Flour × ' + n
       if (stage === 9 && distance(sale) <= saleRadius && s.stock[id] < n)
         return icons[id] + ' ' + s.stock[id] + '/' + n
       return icons[id] + ' ' + n
@@ -1532,7 +1531,7 @@ function updateCustomers() {
     if (order !== shownOrder) {
       shownOrder = order
       $('need').textContent = order
-      orderUI.setAttribute('aria-label', order)
+      orderUI.setAttribute('aria-label', order.replace(icons[4], 'Flour ×'))
       pop(orderUI)
     }
     return

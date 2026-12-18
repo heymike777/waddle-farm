@@ -921,7 +921,8 @@ try {
         .waitFor()
       if (i === 4) {
         assert.match(await page.locator('[data-site="station-2"]').innerText(), /3 wheat → 1 flour/)
-        await wait('need', 'Flour × 2')
+        await wait('need', '🥣 2')
+        assert.equal(await page.locator('#order').getAttribute('aria-label'), 'Flour × 2')
       }
       assert.equal(
         await page.locator('#work button, #work-menu, #work-list, #work-shop, #work-next').count(),
