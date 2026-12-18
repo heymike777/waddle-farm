@@ -1,3 +1,4 @@
+import { capacity, upgradePad, crewOutside, fits } from './backpack.js'
 import {
   activeCrew,
   isHire,
@@ -69,7 +70,7 @@ function snapshot(profile) {
   }
 }
 
-function play(s, i, { type, x, z, plot, at }, other) {
+function play(s, i, { type, x, z, plot, at }) {
   const potatoes = i === 1
   const hand = type === 'hand'
   if (hand) {
@@ -91,7 +92,7 @@ function play(s, i, { type, x, z, plot, at }, other) {
     const id = Number(plot === 3)
     const p = pads[id]
     const cost = padPrice(s, id, i, Math.floor(at / 1000))
-    if (!cost || (!id && plot !== s.bag) || Math.hypot(x - p.x, z - p.z) > 0.78 || s.coins < cost)
+    if (!cost || (!id && plot !== upgradePad(s.bag)) || Math.hypot(x - p.x, z - p.z) > 0.78 || s.coins < cost)
       throw Error('Unavailable pad')
     s.coins -= cost
     if (id) {
@@ -104,7 +105,7 @@ function play(s, i, { type, x, z, plot, at }, other) {
     if (hand) {
       if (s.hand.cargo >= largestOrder) throw Error('Unavailable crop')
       s.hand.cargo++
-    } else if (s.inventory + other >= 4 + s.bag * 2 || !Number.isInteger(plot) || plot < 0 || plot >= 20)
+    } else if (s.inventory >= capacity(s) || !Number.isInteger(plot) || plot < 0 || plot >= 20)
       throw Error('Bag full or invalid crop')
     else s.inventory++
     s.ready[plot] = at + gardenDelayMs(potatoes, onShift(s, 0, Math.floor(at / 1000)))
@@ -156,20 +157,20 @@ function shift(s, t) {
   if (!crewReady(s, t)) return
   const stock = s.stock,
     flags = activeCrew(s, t)
-  if (flags & 1 && stock[0] <= 246 && s.ready[0] <= t) {
-    stock[0] += 9
+  if (flags & 1 && fits(s, 0) && s.ready[0] <= t) {
+    stock[0] += Math.min(9, capacity(s) - stock[0] - (s.outside?.[0] ?? 0))
     s.ready[0] = t + regrow.wheat
     delete s.plotEnds
   }
-  if (flags & 2 && stock[0] && stock[2] <= 252) {
+  if (flags & 2 && stock[0] && fits(s, 2, 3)) {
     stock[0]--
     stock[2] += 3
   }
-  if (flags & 4 && stock[0] >= 6 && stock[4] <= 253) {
+  if (flags & 4 && stock[0] >= 6 && fits(s, 4, 2)) {
     stock[0] -= 6
     stock[4] += 2
   }
-  if (flags & 8 && stock[4] >= 2 && stock[6] < 255) {
+  if (flags & 8 && stock[4] >= 2 && fits(s, 6)) {
     stock[4] -= 2
     stock[6]++
   }
@@ -193,8 +194,9 @@ function runJob(s, i, job, t) {
   const { slot, product, amount, op, arg } = job
   if (op === 7) return deliver(s, i, arg)
   if (s.jobs[slot - 1]) {
-    s.stock[product] += amount
-    s.jobs[slot - 1] = 0
+    const picked = Math.min(amount, capacity(s) - s.stock[product])
+    s.stock[product] += picked
+    s.jobs[slot - 1] = amount === picked ? 0 : (product << 4) | (amount - picked)
     if (i === 6 && op === 4) {
       s.flags |= 1 << (product - 6)
       if (product === 9) s.extra++
@@ -338,10 +340,11 @@ export function localFarm(storage) {
         for (const action of payload) {
           const zone = action.type === 'hand' ? action.zone : i
           if (zone !== 0 && zone !== 1) throw Error('Invalid garden')
-          play(current.fields[zone], zone, action, current.fields[1 - zone].inventory)
+          play(current.fields[zone], zone, action)
         }
       } else if (op === 7 && Number.isInteger(payload) && payload !== i && unlocked(current, payload)) {
         const crew = current.fields[8]
+        crew.outside = crewOutside(current.fields)
         crew.flags = activeCrew(crew, now)
         if (crew.flags && !crew.jobs[3]) {
           if (!crew.ready[4]) crew.ready[4] = now + 8
@@ -352,6 +355,7 @@ export function localFarm(storage) {
           }
           if (crew.ready[4] <= now) crew.ready[4] = now + 8
         }
+        delete crew.outside
         current.active = payload
       } else if (op === 12) {
         const { plot, x, z, at } = payload

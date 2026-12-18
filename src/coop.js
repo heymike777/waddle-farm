@@ -1,3 +1,4 @@
+import { capacity } from './backpack.js'
 import { plotAt, regrow, sale } from './rules.js'
 
 export const feeder = { x: -2.32, z: -1.84 }
@@ -148,14 +149,14 @@ export function contact(s, player, now, zone = 2) {
   if (s.stock[zone] && near(player, sale, 975)) return { op: 7, arg: 0 }
   if (room > 0 && (s.stock[0] || (zone === 2 && s.stock[1])) && near(player, feeder, 870))
     return { op: 1, arg: 0 }
-  if (s.stock[zone] < 255) {
+  if (s.stock[zone] < capacity(s)) {
     if (stored && atBasket(player)) return { op: 13, arg: 0, product: zone }
     if (zone === 2) {
       const j = nests.findIndex((p, k) => eggs & (1 << k) && near(player, p, 605))
       if (j >= 0) return { op: 12, arg: j, product: 2 }
     }
   }
-  if (s.stock[0] < 255 && player.z < -2.6 && harvestMask(s, player, cut, zone))
+  if (s.stock[0] < capacity(s) && player.z < -2.6 && harvestMask(s, player, cut, zone))
     return { op: 0, arg: 0, product: 0 }
 }
 
@@ -179,7 +180,7 @@ export function penVisit(s, action, zone = 2, hand = false) {
   if (op === 0) {
     const mask = harvestMask(s, action, cut, zone)
     saveCut(s, cut, Math.ceil(at / 1000) + (zone === 3 ? regrow.grass : regrow.wheat))
-    for (let j = 0; j < penPlots(s, zone).length && s.stock[0] < 255; j++) {
+    for (let j = 0; j < penPlots(s, zone).length && s.stock[0] < capacity(s); j++) {
       if (!(mask & (1 << j))) continue
       s.extra |= 1 << j
       s.stock[0]++
@@ -194,7 +195,7 @@ export function penVisit(s, action, zone = 2, hand = false) {
     s.site &= ~(1 << arg)
     s.stock[zone]++
   } else if (op === 13) {
-    const n = Math.min((hand ? 6 : 255) - s.stock[zone], stored)
+    const n = Math.min((hand ? 6 : capacity(s)) - s.stock[zone], stored)
     s.stock[zone] += n
     s.stalls[1] -= n
   }

@@ -186,8 +186,8 @@ test('a full trough keeps producing into the basket while away, including a part
   const full = penAt(s, 9999)
   assert.deepEqual([full.eggs, full.stored, full.feed, full.next], [63, 53, 0, 0])
   penVisit(s, { ...basket, at: 9999000, op: 13, arg: 0 })
-  assert.equal(s.stock[2], 54)
-  assert.equal(s.stalls[1], 0)
+  assert.equal(s.stock[2], 10)
+  assert.equal(s.stalls[1], 44)
   assert.throws(() => penVisit(s, { ...basket, at: 10000000, op: 13, arg: 0 }))
 })
 test('old paused pens catch up, reserve room for feed and keep excess eggs or grain', () => {
@@ -204,8 +204,11 @@ test('old paused pens catch up, reserve room for feed and keep excess eggs or gr
   assert.equal(contact(s, feeder, 100), undefined)
   assert.equal(penAt(s, 100).stored, 600)
   s.stock[2] = 250
+  assert.equal(contact(s, basket, 100), undefined)
+  assert.equal(s.stock[2], 250)
+  s.stock[2] = 5
   penVisit(s, { ...basket, at: 100000, op: 13, arg: 0 })
-  assert.equal(s.stock[2], 255)
+  assert.equal(s.stock[2], 10)
   assert.equal(s.stalls[1], 595)
   assert.equal(contact(s, basket, 101), undefined)
 })
@@ -270,12 +273,13 @@ test('sheep graze through stored grass and old paid jobs finish exactly once', (
   assert.equal(penAt(s, 16, 3).stored, 12)
   assert.equal(penAt(s, 999, 3).stored, 484)
   penVisit(s, { ...basket, op: 13, arg: 0, at: 999000 }, 3)
-  assert.deepEqual([s.stock[3], s.stalls[1], s.stalls[0], s.jobs[0]], [255, 229, 0, 0])
+  assert.deepEqual([s.stock[3], s.stalls[1], s.stalls[0], s.jobs[0]], [10, 474, 0, 0])
   assert.equal(contact(s, basket, 1000, 3), undefined)
 })
 
 test('all twenty pen timers survive staggered cuts, a trough visit and a save', () => {
   const s = empty()
+  s.bag = 2
   for (let j = 19; j >= 0; j--) penVisit(s, { ...plotAt(j), op: 0, arg: 0, at: (29 - j) * 1000 }, 3)
   penVisit(s, { ...feeder, op: 1, arg: 0, at: 29500 }, 3)
   const restored = structuredClone(s)

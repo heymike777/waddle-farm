@@ -8,11 +8,11 @@ Run `node scripts/economy.mjs` to reproduce the estimates. Each zone starts with
 
 | Zone | Land | Starter | Upgraded | Minutes to next |
 |---|---:|---:|---:|---:|
-| Carrot Valley | Free | 120 | 176 | 4.0 |
-| Potato Hills | 480 | 177 | 221 | 6.8 |
-| Sunny Coop | 1,200 | 146 | 400 | 16.4 |
-| Woolly Meadows | 2,400 | 194 | 972 | 20.6 |
-| Windmill Fields | 4,000 | 269 | 557 | 20.1 |
+| Carrot Valley | Free | 176 | 176 | 2.7 |
+| Potato Hills | 480 | 221 | 226 | 5.4 |
+| Sunny Coop | 1,200 | 154 | 400 | 15.6 |
+| Woolly Meadows | 2,400 | 186 | 972 | 21.5 |
+| Windmill Fields | 4,000 | 281 | 557 | 19.2 |
 | Milk Creek | 5,400 | 430 | 570 | 16.7 |
 | Honeybread Village | 7,200 | 498 | 596 | 18.1 |
 | Blossom Orchard | 9,000 | 246 | 1,225 | 46.7 |
@@ -41,7 +41,7 @@ Each number is the price of one level. Levels are purchased in order on the matc
 
 | Area | Prices |
 |---|---|
-| Vegetable bag | 6 slots for 20, 8 for 80, 10 for 220 |
+| Backpack | 10 per product at the start, then five more per product at each level · 20 / 40 / 80 / 160 / 320 / 640 / 1,280 / 2,560 |
 | Sunny Coop | Hen 60 / 160 / 320 · Faster feeding 120 / 300 · Three nests 80 · Big basket 240 |
 | Woolly Meadows | Sheep 90 / 180 / 320 / 520 / 800 · Pasture 180 / 440 · Shears 160 / 400 · More shelves 80 · Big basket 240 |
 | Windmill Fields | Second mill 480 · Double wheat 720 |
@@ -49,6 +49,10 @@ Each number is the price of one level. Levels are purchased in order on the matc
 | Honeybread Village | Oven 450 / 950 · Double wheat 1,100 |
 | Blossom Orchard | Six hives at 300 each |
 | Harvest Festival | Vegetables 200 / 450 · Dairy 650 / 1,500 · Bakery 850 / 1,900 · Honey 750 / 1,700 |
+
+Eight upgrades cost 5,100 coins together. Every purchase raises the limit for each product at once. The limit follows the player across all Adventure zones. Identical goods can supply compatible recipes or orders elsewhere. Grass and wheat remain distinct. The timer bytes in a stock record never represent carried goods.
+
+Each worker basket and station has separate storage. When a batch exceeds free space, the remaining output stays at its source. Existing saves keep their purchased levels and excess goods. Use or sell the excess before gathering more of that product.
 
 ## Order payouts
 

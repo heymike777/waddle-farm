@@ -87,6 +87,9 @@ mod economy {
     include!(concat!(env!("OUT_DIR"), "/economy.rs"));
 }
 use economy::{BAG, GARDEN_HIRE, LAND, SHIFT};
+fn capacity(tier: u8) -> u8 {
+    economy::BAG_START + economy::BAG_STEP * tier.min(BAG.len() as u8)
+}
 
 #[derive(BorshDeserialize, BorshSerialize, Default)]
 struct Field {
@@ -211,6 +214,44 @@ impl Farm {
             f.bag = tier;
         }
     }
+    // Route transferable items to the current zone. Unused product bytes in
+    // other records can encode timers. Move only the slots listed in SHARED.
+    #[inline(never)]
+    fn share_goods(&mut self, data: &mut [u8]) {
+        for (id, zones) in economy::SHARED.iter().enumerate() {
+            let dest = if zones.contains(&self.active) {
+                self.active
+            } else if id == 1 {
+                0
+            } else {
+                continue;
+            };
+            let index = |z| chapter::range(z).start + 20 + id;
+            let mut n = if dest == 0 {
+                self.fields[0].inventory
+            } else {
+                data[index(dest)]
+            };
+            for &z in *zones {
+                if z == dest {
+                    continue;
+                }
+                let from = if z == 0 {
+                    &mut self.fields[0].inventory
+                } else {
+                    &mut data[index(z)]
+                };
+                let take = (*from).min(255 - n);
+                *from -= take;
+                n += take;
+            }
+            if dest == 0 {
+                self.fields[0].inventory = n
+            } else {
+                data[index(dest)] = n
+            }
+        }
+    }
     // Move the entire treasury into the current zone. Older accounts may
     // have nonzero balances in several zones. Sum them exactly once.
     fn pool(&mut self, info: &AccountInfo) -> ProgramResult {
@@ -322,6 +363,9 @@ impl Farm {
     }
     fn save(&mut self, info: &AccountInfo) -> ProgramResult {
         self.share_bag();
+        if self.version == 3 {
+            self.share_goods(&mut info.try_borrow_mut_data()?);
+        }
         self.fields[0].land.tag = 2;
         self.pool(info)?;
         self.rev = self.rev.checked_add(1).ok_or(INVALID)?;
@@ -396,12 +440,12 @@ impl Field {
     }
     // 0..24 are player actions. Each hired hand has 20 plots and one
     // delivery action. The field is encoded so it can work across zone changes.
-    fn play(&mut self, action: Action, now: i64, hills: bool, other: u8) -> ProgramResult {
+    fn play(&mut self, action: Action, now: i64, hills: bool) -> ProgramResult {
         let Action { kind, position, at } = action;
         let latest = self.at.max(self.hand_at);
         check(at >= now - 20000 && at <= now + 2000 && at >= latest)?;
         let working = self.worker && at / 1000 < i64::from(self.until);
-        let hand = kind >= 25;
+        let hand = (25..=66).contains(&kind);
         let kind = if hand {
             let code = kind - 25;
             check(working && code / 21 == u8::from(hills))?;
@@ -431,9 +475,11 @@ impl Field {
         }
         let order = ORDERS[self.sales as usize % ORDERS.len()];
         let potatoes = hills;
-        if (21..=23).contains(&kind) {
-            check(self.bag == kind - 21 && near(position, (-2100, 1800), 780))?;
-            let cost = BAG[self.bag as usize];
+        if (21..=23).contains(&kind) || kind >= 67 {
+            // Reserve 24 for hiring and 25..=66 for the two beavers.
+            let tier = if kind >= 67 { kind - 64 } else { kind - 21 };
+            check(self.bag == tier && near(position, (-2100, 1800), 780))?;
+            let cost = *BAG.get(tier as usize).ok_or(INVALID)?;
             self.coins = self
                 .coins
                 .checked_sub(cost)
@@ -473,7 +519,7 @@ impl Field {
                 check(self.cargo < 6)?;
                 self.cargo += 1;
             } else {
-                check(self.inventory + other < 4 + 2 * self.bag && at >= self.pick_at)?;
+                check(self.inventory < capacity(self.bag) && at >= self.pick_at)?;
                 self.inventory += 1;
                 self.pick_at = at + 108;
             }
@@ -657,7 +703,8 @@ fn process(program: &Pubkey, accounts: &[AccountInfo], data: &[u8]) -> ProgramRe
         }
     }
     if state.version == 3 {
-        let data = farm.try_borrow_data()?;
+        let mut data = farm.try_borrow_mut_data()?;
+        state.share_goods(&mut data);
         for (zone, slot, index) in chapter::ROLES {
             let end = &mut state.fields[0].shifts[index];
             if *end == 0 && data[chapter::range(zone).start + 32 + slot] != 0 {
@@ -673,21 +720,31 @@ fn process(program: &Pubkey, accounts: &[AccountInfo], data: &[u8]) -> ProgramRe
             check(!payload.is_empty() && payload.len() <= 32 * 13 && payload.len() % 13 == 0)?;
             for bytes in payload.chunks_exact(13) {
                 let action = Action::try_from_slice(bytes)?;
-                let zone = if action.kind >= 25 {
+                let zone = if (25..=66).contains(&action.kind) {
                     (action.kind - 25) / 21
                 } else {
                     state.active
                 };
                 check(zone < 2 && (zone == 0 || state.version >= 2))?;
-                let other = state.fields[1 - zone as usize].inventory;
-                state.fields[zone as usize].play(action, now, zone == 1, other)?;
+                state.fields[zone as usize].play(action, now, zone == 1)?;
             }
         }
         7 if payload.len() == 1 => {
             if state.version == 3 {
                 let mut bytes = farm.try_borrow_mut_data()?;
+                let mut stage = Stage::try_from_slice(&bytes[chapter::range(8)])?;
+                stage.bag = state.fields[0].bag;
+                for (id, zones) in economy::SHARED.iter().enumerate() {
+                    if zones.contains(&8) {
+                        for &z in *zones {
+                            if z != 8 {
+                                stage.outside[id] = stage.outside[id]
+                                    .saturating_add(bytes[chapter::range(z).start + 20 + id]);
+                            }
+                        }
+                    }
+                }
                 let record = &mut bytes[chapter::range(8)];
-                let mut stage = Stage::try_from_slice(record)?;
                 stage.expire_crew(&state.fields[0].shifts, seconds);
                 stage.away(seconds)?;
                 stage.serialize(&mut &mut record[..])?;
@@ -711,6 +768,7 @@ fn process(program: &Pubkey, accounts: &[AccountInfo], data: &[u8]) -> ProgramRe
             let range = chapter::range(zone);
             let mut bytes = farm.try_borrow_mut_data()?;
             let mut stage = Stage::try_from_slice(&bytes[range.clone()])?;
+            stage.bag = state.fields[0].bag;
             stage.timed_visit(zone, action, now, &mut state.fields[0].shifts)?;
             stage.serialize(&mut &mut bytes[range])?;
         }

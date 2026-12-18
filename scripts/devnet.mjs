@@ -4,6 +4,7 @@ import assert from 'node:assert/strict'
 import { sessionSigner, storeFor, farmFor, rpc, program } from '../src/chain.js'
 import { backendRpc } from './backend-rpc.mjs'
 import { penAt, basket, feeder, nests, eggsDue } from '../src/coop.js'
+import { capacity } from '../src/backpack.js'
 import { landCost, landPad } from '../src/estate.js'
 import { plotAt, sale } from '../src/rules.js'
 import { orderSize, soldCarrots } from '../src/market.js'
@@ -108,7 +109,7 @@ if (process.argv.includes('--shop')) {
     assert.equal(state.version, 3)
     console.log('Adventure', state.active, state.sales, state.xp, state.stars)
     async function deliver() {
-      const count = Math.min(4 + state.bag * 2, orderSize(state.sales) - state.received)
+      const count = Math.min(capacity(state), orderSize(state.sales) - state.received)
       const plots = !state.active
         ? [0, 1, 2, 3, 7, 6]
         : state.sales % 2
@@ -149,7 +150,7 @@ if (process.argv.includes('--shop')) {
       const sizes = state.fields.slice(0, 2).map((f) => orderSize(f.sales))
       const [a, b] = sizes
       assert.ok(state.fields.slice(0, 2).every((f, i) => !f.received && f.inventory <= sizes[i]))
-      assert.ok(a + b <= 4 + 2 * state.bag)
+      assert.ok(Math.max(a, b) <= capacity(state))
       const batch = async (type, count) => {
         await wait(2400)
         const actions = []
@@ -211,10 +212,10 @@ if (process.argv.includes('--shop')) {
         for (let n = 0; n < 5 && !project().stored && project().next; n++)
           await wait(Math.max(100, project().next * 1000 - Date.now() + 100))
         const before = project()
-        assert.ok(before.stored > 0 && state.stock[2] < 255)
+        assert.ok(before.stored > 0 && state.stock[2] < capacity(state))
         const held = state.stock[2]
         await visit(13, basket)
-        assert.ok(state.stock[2] > held)
+        assert.ok(state.stock[2] > held && state.stock[2] <= capacity(state))
         assert.equal(state.site, 63)
         assert.equal(state.stock[2] + state.stalls[0] + state.stalls[1], held + before.stored + before.feed)
         console.log('Verified overflow pickup with six occupied nests', state.stock[2] - held)

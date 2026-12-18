@@ -83,6 +83,8 @@ try {
       if (ix.data[0] === 9) {
         assert.equal(payer, address)
         farm = Buffer.alloc(chapterSize)
+        farm.write('FD1', 273)
+        farm.write('FD1', 472)
         farm[0] = 3
         farm.writeBigUInt64LE(14n, 478)
         farm.set(publicKey, 1)
@@ -307,7 +309,7 @@ try {
     await tap('#bag-pad')
     await wait('total', 4)
     await page.waitForTimeout(1400)
-    await wait('bag-count', '🎒 0 / 6')
+    await wait('bag-count', '🎒 🥕 0/15  🥔 0/15')
     await page.locator('#east').tap()
     await wait('mode-progress', '50 / 50')
     await wait('total', 4)
@@ -315,13 +317,13 @@ try {
     await page.locator('#west').tap()
     await wait('mode-progress', '0 / 20')
     assert.ok(await page.evaluate(() => window.estateTest))
-    await wait('bag-count', '🎒 0 / 6')
+    await wait('bag-count', '🎒 🥕 0/15  🥔 0/15')
     // The second purchase extends the lane across map pages.
     await finishOrder(19, 4)
     await fundAndExpand(1)
     await wait('mode-progress', '0 / 40')
     assert.ok(await page.locator('#modes').isHidden())
-    // An unattended coop can finish the whole trough. Collect its surplus in one visit.
+    // An unattended coop can finish the whole trough. Only take the eggs that fit.
     await page.evaluate(() => {
       const key = 'pocket-harvest.local.v1'
       const profile = JSON.parse(localStorage.getItem(key))
@@ -336,15 +338,21 @@ try {
     await wait('basket-label', '🥚 60 · Collect')
     await page.waitForTimeout(700)
     await tap('#basket-label')
-    await wait('basket-label', '🥚 0')
+    // The route may also pick up eggs from the nests. Check conservation below.
+    const filled = page.locator('#basket-label').filter({ hasText: '🥚 full' })
+    await filled.waitFor()
+    const remaining = await filled.textContent()
     await page.reload()
-    await wait('basket-label', '🥚 0')
+    await wait('basket-label', remaining)
     const collected = await page.evaluate(() => JSON.parse(localStorage['pocket-harvest.local.v1']).fields[2])
     const pickup = collected.position
     assert.ok(atBasket(pickup))
     assert.ok(Math.hypot(pickup.x - basketBody.b.x, pickup.z - basketBody.b.z) >= basketBody.radius - 1e-6)
-    assert.equal(collected.stalls[0] + collected.stalls[1], 0)
-    assert.equal(collected.stock[2] + collected.site.toString(2).replaceAll('0', '').length, 66)
+    assert.equal(collected.stock[2], 15)
+    assert.equal(
+      collected.stalls[1] + collected.stock[2] + collected.site.toString(2).replaceAll('0', '').length,
+      66,
+    )
     await page.evaluate(() => {
       const key = 'pocket-harvest.local.v1'
       const profile = JSON.parse(localStorage.getItem(key))
@@ -364,7 +372,7 @@ try {
     await wait('work-stock', 'Sheep are grazing')
     await wait('basket-label', '🧶 3/16 · Collect')
     await tap('#basket-label')
-    await wait('work-stock', '🧶 3')
+    await wait('work-stock', '🧶 3/15')
     await page.waitForTimeout(1000)
     await tap('#order')
     await wait('total', coins + 27)
@@ -715,12 +723,12 @@ try {
   await page.waitForTimeout(450)
   await page.screenshot({ path: 'test-results/eggs.png' })
   await page.touchscreen.tap(86, 531)
-  await wait('work-stock', '🥚 1')
+  await wait('work-stock', '🥚 1/10')
   // The camera pans to keep the upgrade pads visible. Follow the row of
   // nests instead of tapping a stale coordinate beyond the fence.
   await page.waitForTimeout(1150)
   await page.keyboard.down('d')
-  await wait('work-stock', '🥚 2')
+  await wait('work-stock', '🥚 2/10')
   await page.keyboard.up('d')
   await tap('#order')
   await wait('total', 220)

@@ -3,6 +3,7 @@ export const {
   shiftSeconds,
   land,
   bag,
+  bagStep,
   gardenHire,
   products,
   orderMultiplier,

@@ -186,9 +186,10 @@ test('local Adventure plays through all ten islands, with saved hires, stock and
     if (i < 9) buyLand(i + 1)
   }
   const xp = s.xp
+  const inventory = valley.inventory + s.stock[1]
   update(7, 0)
   assert.equal(s.xp, xp)
-  assert.deepEqual(s.fields[0], { ...valley, coins: s.coins })
+  assert.deepEqual(s.fields[0], { ...valley, inventory, coins: s.coins })
   assert.deepEqual(localFarm(db).state, s)
 })
 
@@ -217,11 +218,12 @@ test('one estate preserves mixed cargo and pays only the matching line, with loc
   assert.equal(s.coins, 328)
   visit(1)
   act(pick(2), pick(3))
-  assert.throws(() => act(pick(6)), /Bag full/)
+  act(pick(6))
+  assert.equal(s.inventory, 3)
   assert.throws(() => act(pad(0, 0)), /Unavailable/)
   act(pad(0))
   assert.throws(() => act(pad(0)), /Unavailable/)
-  act(pick(7), pick(8))
+  act(pick(7))
   act(sell(), sell())
   assert.equal(s.received, 2)
   assert.equal(s.coins, 308)

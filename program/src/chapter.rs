@@ -94,6 +94,11 @@ pub struct Stage {
     pub site: u8,
     pub stars: u8,
     pub flags: u8,
+    // Derived from the profile. Keep the 88-byte on-chain stage layout.
+    #[borsh(skip)]
+    pub bag: u8,
+    #[borsh(skip)]
+    pub outside: [u8; 12],
 }
 pub fn range(i: u8) -> std::ops::Range<usize> {
     let offset = super::PROFILE_SIZE + (usize::from(i) - 2) * SIZE;
@@ -125,6 +130,11 @@ impl Stage {
             ],
             _ => [false; 3],
         }
+    }
+    fn room(&self, id: usize) -> u8 {
+        super::capacity(self.bag)
+            .saturating_sub(self.stock[id])
+            .saturating_sub(self.outside[id])
     }
     fn add(&mut self, k: usize, n: u8) -> ProgramResult {
         self.stock[k] = self.stock[k].checked_add(n).ok_or(INVALID)?;
@@ -266,19 +276,19 @@ impl Stage {
         }
         // Settle at the old speed before adding a mill. Only visits transfer goods.
         if !upgrading {
-            let room = (255 - self.stock[FLOUR])
-                .checked_sub(ready)
-                .and_then(|n| n.checked_sub(queue))
+            let pickup = ready.min(self.room(FLOUR));
+            let room = (255u8 - (ready - pickup))
+                .checked_sub(queue)
                 .and_then(|n| n.checked_sub(batch))
                 .ok_or(INVALID)?;
             let load = room.min(self.stock[GRAIN] / 3);
-            check(load > 0 || ready > 0)?;
-            self.add(FLOUR, ready)?;
+            check(load > 0 || pickup > 0)?;
+            self.add(FLOUR, pickup)?;
             self.extra = self
                 .extra
-                .checked_add(u32::from(ready) * 3)
+                .checked_add(u32::from(pickup) * 3)
                 .ok_or(INVALID)?;
-            ready = 0;
+            ready -= pickup;
             self.take(GRAIN, load * 3)?;
             queue += load;
             if batch == 0 && queue > 0 {
@@ -305,8 +315,12 @@ impl Stage {
             check(t >= self.ready[slot])?;
             let job = self.jobs[slot - 1];
             check((op == 5) == (usize::from(job >> 4) == HONEY))?;
-            self.add((job >> 4) as usize, job & 15)?;
-            self.jobs[slot - 1] = 0;
+            let product = usize::from(job >> 4);
+            check(product < 12)?;
+            let n = (job & 15).min(self.room(product));
+            check(n > 0)?;
+            self.add(product, n)?;
+            self.jobs[slot - 1] = if n == job & 15 { 0 } else { job - n };
             if i == 6 && op == 4 {
                 let recipe = (job >> 4) as usize - BREAD;
                 self.flags |= 1 << recipe;
@@ -356,7 +370,7 @@ impl Stage {
             5 if i == 9 => (HONEY, 3, 7),
             _ => return Err(INVALID),
         };
-        check(self.stock[item] <= 255 - count)?;
+        check(self.room(item) > 0)?;
         self.ready[slot] = t.checked_add(seconds).ok_or(INVALID)?;
         self.jobs[slot - 1] = (item as u8) << 4 | count;
         Ok(())
@@ -405,20 +419,20 @@ impl Stage {
         let [farmer, rancher, carrier, baker, seller] =
             [active(0), active(1), active(2), active(3), active(4)];
         let before = self.stock;
-        if farmer && self.stock[GRAIN] <= 246 && t >= self.ready[0] {
-            self.add(GRAIN, 9)?;
+        if farmer && self.room(GRAIN) > 0 && t >= self.ready[0] {
+            self.add(GRAIN, self.room(GRAIN).min(9))?;
             self.ready[0] = t + FIELD_SECONDS;
             self.save_clocks(8, [0; 10]);
         }
-        if rancher && self.stock[GRAIN] > 0 && self.stock[EGG] <= 252 {
+        if rancher && self.stock[GRAIN] > 0 && self.room(EGG) >= 3 {
             self.take(GRAIN, 1)?;
             self.add(EGG, 3)?;
         }
-        if carrier && self.stock[GRAIN] >= 6 && self.stock[FLOUR] <= 253 {
+        if carrier && self.stock[GRAIN] >= 6 && self.room(FLOUR) >= 2 {
             self.take(GRAIN, 6)?;
             self.add(FLOUR, 2)?;
         }
-        if baker && self.stock[FLOUR] >= 2 && self.stock[BREAD] < 255 {
+        if baker && self.stock[FLOUR] >= 2 && self.room(BREAD) > 0 {
             self.take(FLOUR, 2)?;
             self.add(BREAD, 1)?;
         }
@@ -600,7 +614,7 @@ impl Stage {
                     if self.extra & (1 << j) != 0 && expiry > t {
                         cut |= 1 << j;
                         offsets[j / 6] |= (end - expiry) << shift;
-                    } else if self.stock[GRAIN] < 255
+                    } else if self.room(GRAIN) > 0
                         && near(a.position, plot, if sheep { 680 } else { 950 })
                     {
                         cut |= 1 << j;
@@ -637,6 +651,7 @@ impl Stage {
                     if k < 3 { 550 } else { 1880 },
                 );
                 check(near(a.position, nest, 605) && self.site & (1 << k) != 0)?;
+                check(self.room(EGG) > 0)?;
                 self.site &= !(1 << k);
                 self.add(EGG, 1)?;
             }
@@ -644,8 +659,9 @@ impl Stage {
                 // Match the oval pickup area at the basket rim in coop.js.
                 let rim = (a.position.0.clamp(-1560, -840), 3730);
                 check(near(a.position, rim, 1240))?;
-                let limit = if hand { 6 } else { 255 };
-                let amount = self.stalls[1].min(u16::from(limit - self.stock[product]));
+                let limit = if hand { 6 } else { super::capacity(self.bag) };
+                let amount =
+                    self.stalls[1].min(u16::from(limit.saturating_sub(self.stock[product])));
                 check(amount > 0)?;
                 self.stalls[1] -= amount;
                 self.add(product, amount as u8)?;
@@ -835,16 +851,14 @@ impl Stage {
                 } else {
                     GRAIN
                 };
-                if self.stock[item] == 255
-                    || !near(self.position, p, if i == 7 { 1050 } else { 880 })
+                if self.room(item) == 0 || !near(self.position, p, if i == 7 { 1050 } else { 880 })
                 {
                     continue;
                 }
                 picked |= (op == 6) == (item == ROOT);
                 let bonus = item == APPLE && self.site & 37 & (1 << (j / 4 + j % 4 / 2)) != 0;
-                self.stock[item] = self.stock[item].saturating_add(
-                    1 + u8::from(bonus || (matches!(i, 4 | 6) && self.upgrades[1] > 0)),
-                );
+                let n = 1 + u8::from(bonus || (matches!(i, 4 | 6) && self.upgrades[1] > 0));
+                self.stock[item] += n.min(self.room(item));
                 0
             };
             next[j / 2] = (next[j / 2] & !(15 << shift)) | (offset << shift);
@@ -903,10 +917,10 @@ mod tests {
         s.away(116).unwrap();
         assert_eq!(s.stock[GRAIN], 9);
         s.away(133).unwrap();
-        assert_eq!(s.stock[GRAIN], 18);
+        assert_eq!(s.stock[GRAIN], 10);
         s.away(10000).unwrap();
         s.away(10000).unwrap();
-        assert_eq!(s.stock[GRAIN], 90);
+        assert_eq!(s.stock[GRAIN], 10);
     }
     fn act(s: &mut Stage, i: u8, op: u8, k: usize) {
         let t = s
@@ -1094,14 +1108,19 @@ mod tests {
         assert!(s.act(4, 3, 0, 11).is_err());
         pen_visit(&mut s, 4, 2, 0, point, 39).unwrap();
         assert_eq!((s.stock[FLOUR], s.ready[2]), (10, 40));
+        assert!(pen_visit(&mut s, 4, 2, 0, point, 40).is_err());
+        s.bag = 1;
         pen_visit(&mut s, 4, 2, 0, point, 40).unwrap();
         assert_eq!((s.stock[FLOUR], s.extra), (12, 36));
         assert!(pen_visit(&mut s, 4, 2, 0, point, 41).is_err());
         s.stock[FLOUR] = 254;
         s.stock[GRAIN] = 9;
         s.act(4, 2, 0, 42).unwrap();
-        s.act(4, 2, 0, 5000).unwrap();
-        assert_eq!((s.stock[GRAIN], s.stock[FLOUR]), (6, 255));
+        assert!(s.act(4, 2, 0, 5000).is_err());
+        assert_eq!((s.stock[GRAIN], s.stock[FLOUR]), (0, 254));
+        s.stock[FLOUR] = 14;
+        s.act(4, 2, 0, 5001).unwrap();
+        assert_eq!((s.stock[FLOUR], s.jobs[2]), (15, 2));
     }
     #[test]
     fn second_mill_does_not_speed_up_elapsed_batches() {
@@ -1297,9 +1316,11 @@ mod tests {
         let mut s = Stage::default();
         for n in 1..=90 {
             let t = n * 40;
-            pen_visit(&mut s, 3, 0, 0, FIELD, t).unwrap();
-            pen_visit(&mut s, 3, 1, 0, FEED, t + 2).unwrap();
-            pen_visit(&mut s, 3, 13, 0, BASKET_POINT, t + 24).unwrap();
+            if s.stock[WOOL] < 5 {
+                pen_visit(&mut s, 3, 0, 0, FIELD, t).unwrap();
+                pen_visit(&mut s, 3, 1, 0, FEED, t + 2).unwrap();
+                pen_visit(&mut s, 3, 13, 0, BASKET_POINT, t + 24).unwrap();
+            }
             pen_visit(&mut s, 3, 7, 0, super::super::SALE, t + 25).unwrap();
             if s.upgrades[0] < 5 && s.coins >= UPGRADES[3][0][s.upgrades[0] as usize] {
                 pen_visit(&mut s, 3, 8, 0, build_site(3, 0).unwrap(), t + 27).unwrap();
@@ -1383,7 +1404,8 @@ mod tests {
                 assert_eq!((s.stalls[1], s.stalls[0]), (48, 44));
             }
             pen_visit(&mut s, zone, 13, 0, BASKET_POINT, 2700).unwrap();
-            assert_eq!(s.stock[usize::from(zone)], if zone == 2 { 54 } else { 180 });
+            assert_eq!(s.stock[usize::from(zone)], 10);
+            assert_eq!(s.stalls[1], if zone == 2 { 44 } else { 170 });
             assert_eq!(s.stalls[0], 0);
             s.coins = 1000;
             assert!(pen_visit(&mut s, zone, 8, slot as u8, pad, 2800).is_err());
@@ -1424,7 +1446,7 @@ mod tests {
         visit(&mut s, 13, 0, basket, 10000).unwrap();
         assert_eq!(
             (s.stalls[0], s.stalls[1], s.stock[EGG], s.ready[1]),
-            (0, 0, 54, 0)
+            (0, 44, 10, 0)
         );
         assert!(visit(&mut s, 13, 0, basket, 10001).is_err());
     }
@@ -1442,8 +1464,11 @@ mod tests {
         s.stock[GRAIN] = 3;
         assert!(visit(&mut s, 1, 0, FEED, 500).is_err());
         s.stock[EGG] = 254;
+        assert!(visit(&mut s, 13, 0, (-1200, 3730), 501).is_err());
+        assert_eq!(s.stock[EGG], 254);
+        s.stock[EGG] = 9;
         visit(&mut s, 13, 0, (-1200, 3730), 501).unwrap();
-        assert_eq!((s.stock[EGG], s.stalls[1]), (255, 599));
+        assert_eq!((s.stock[EGG], s.stalls[1]), (10, 599));
         visit(&mut s, 1, 0, FEED, 503).unwrap();
         assert_eq!((s.stock[GRAIN], s.stalls[0]), (2, 1));
     }
@@ -1532,5 +1557,30 @@ mod tests {
             s.ship(9, k).unwrap();
             assert_eq!(s.coins, coins);
         }
+    }
+
+    #[test]
+    fn capacity_applies_to_part_batches_and_crew_catchup() {
+        let mut s = Stage::default();
+        s.stock[MILK] = 9;
+        s.jobs[2] = 0x53;
+        s.act(5, 3, 0, 10).unwrap();
+        assert_eq!((s.stock[MILK], s.jobs[2]), (10, 0x52));
+        assert!(s.act(5, 3, 0, 11).is_err());
+        s.stock[MILK] = 8;
+        s.act(5, 3, 0, 12).unwrap();
+        assert_eq!((s.stock[MILK], s.jobs[2]), (10, 0));
+        let mut crew = Stage {
+            flags: 1,
+            ..Stage::default()
+        };
+        crew.outside[GRAIN] = 8;
+        crew.away(10).unwrap();
+        crew.away(1000).unwrap();
+        assert_eq!(crew.stock[GRAIN], 2);
+        crew.bag = 1;
+        crew.away(2000).unwrap();
+        assert_eq!(crew.stock[GRAIN], 7);
+        assert_eq!(borsh::to_vec(&crew).unwrap().len(), SIZE);
     }
 }

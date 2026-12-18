@@ -10,7 +10,9 @@ fn main() {
         ("ROUND_BONUS", "roundBonus", "u32"),
         ("SHIFT", "shiftSeconds", "u32"),
         ("LAND", "land", "[u16;10]"),
-        ("BAG", "bag", "[u32;3]"),
+        ("BAG", "bag", "[u32;8]"),
+        ("BAG_START", "bagStart", "u8"),
+        ("BAG_STEP", "bagStep", "u8"),
         ("GARDEN_HIRE", "gardenHire", "[u32;2]"),
         ("PRICES", "products", "[u32;12]"),
         ("ORDER_MULTIPLIER", "orderMultiplier", "[u32;10]"),
@@ -18,6 +20,11 @@ fn main() {
     ] {
         out.push_str(&format!("pub const {name}: {ty} = {};\n", cfg[key]));
     }
+    out.push_str("pub const SHARED: [&[u8];12] = [");
+    for zones in cfg["sharedProducts"].as_array().unwrap() {
+        out.push_str(&format!("&{zones},"));
+    }
+    out.push_str("];");
     out.push_str("pub const UPGRADES: [&[&[u32]];10] = [");
     for zone in cfg["upgrades"].as_array().unwrap() {
         out.push_str("&[");

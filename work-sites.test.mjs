@@ -213,8 +213,9 @@ test('Windmill Fields accepts 37 wheat alongside an old batch and runs unattende
   assert.equal(status(129).ready, 10)
   assert.equal(status(130).ready, 12)
   const collected = visit(1, 130)
-  assert.equal(collected.stock[4], 14)
-  assert.equal(collected.extra, 42)
+  assert.equal(collected.stock[4], 10)
+  assert.equal(collected.jobs[2], 4)
+  assert.equal(collected.extra, 30)
   assert.throws(() => visit(2, 131), /Task unavailable/)
 })
 
@@ -260,7 +261,8 @@ test('pen storage is bought in two steps, with no lost feed or instant catch-up 
     assert.equal(penObstacles(zone, final).includes(basketBody), true)
     assert.deepEqual([final.site, final.stalls[1], final.stalls[0]], coop ? [63, 0, 54] : [0, 48, 44])
     const picked = visit(2700, 13, basket)
-    assert.equal(picked.stock[zone], coop ? 54 : 180)
+    assert.equal(picked.stock[zone], 10)
+    assert.equal(picked.stalls[1], coop ? 44 : 170)
     assert.equal(picked.stalls[0], 0)
     assert.throws(() => buy(2800), /Upgrade unavailable/)
     const short = visitZone(zone, 319)
@@ -277,7 +279,13 @@ test('old overflow stays collectible and clearing a full starter pen restarts it
     if (zone === 2) s.site = 63
     assert.ok(penObstacles(zone, s).includes(basketBody))
     penVisit(s, { ...basket, at: 1e6, op: 13, arg: 0 }, zone)
-    assert.equal(s.stock[zone], 87)
+    assert.equal(s.stock[zone], 10)
+    assert.equal(s.stalls[1], 77)
+    for (let left = 77; left > 0; left -= 10) {
+      s.stock[zone] = 0
+      penVisit(s, { ...basket, at: 1e6, op: 13, arg: 0 }, zone)
+      assert.equal(s.stock[zone], Math.min(left, 10))
+    }
     if (zone === 2) {
       assert.ok(!penObstacles(zone, s).includes(basketBody))
       penVisit(s, { ...nests[5], at: 2e6, op: 12, arg: 5 })

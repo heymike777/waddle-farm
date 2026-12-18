@@ -1,4 +1,5 @@
-import { onShift, timeLeft, shiftLabel } from './economy.js'
+import { capacity as bagCapacity, upgradePad } from './backpack.js'
+import { onShift, timeLeft, shiftLabel, bagStep } from './economy.js'
 import { resolveWorkers } from './worker-motion.js'
 import { shopper } from './shoppers.js'
 import { farmhand, handAction, stepHand } from './farmhand.js'
@@ -360,7 +361,7 @@ function aimSign(e, x, z) {
       (e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom) ||
       Math.hypot(x - pads[j].x, z - pads[j].z) < 0.89
     ) {
-      if (j === 1 && !onShift(account.state, 0) && latched === 1 && hold === 1 && !purchasing) hold = 0
+      if ((j === 0 || !onShift(account.state, 0)) && latched === j && hold === 1 && !purchasing) hold = 0
       aim(pads[j].x, pads[j].z)
       return true
     }
@@ -405,12 +406,15 @@ function projectSigns() {
     label.hidden = practice || (!cost && !hired)
     if (label.hidden) continue
     const p = pos.copy(places[j]).project(camera)
-    label.style.left = ((1 + p.x) * width) / 2 + 'px'
+    const x = ((1 + p.x) * width) / 2
+    label.style.left = x > -45 && x < width + 45 ? 'clamp(6.7em, ' + x + 'px, calc(100% - 6.7em))' : x + 'px'
     label.style.top = ((1 - p.y) * height) / 2 + 'px'
     label.classList.toggle('ready', roster.coins >= cost)
     label.lastElementChild.hidden = hired
     label.style.setProperty('--paid', (latched === j ? Math.max(0, hold) : 0) * 100 + '%')
-    const text = hired ? '⏱ ' + timeLeft(account.state, 0) : (j ? 'Hire ' + shiftLabel : '+2') + ' · ' + cost
+    const text = hired
+      ? '⏱ ' + timeLeft(account.state, 0)
+      : (j ? 'Hire ' + shiftLabel : capacity + ' → ' + (capacity + bagStep) + ' each') + ' · ' + cost
     if (label.firstChild.textContent !== text) label.firstChild.textContent = text
     label.setAttribute(
       'aria-label',
@@ -422,33 +426,31 @@ function projectSigns() {
   if (!info.hidden) {
     const carrots = stage === 0 ? inventory : otherCrops(),
       spuds = stage === 1 ? inventory : otherCrops()
-    const stock = account.state.fields[2]?.stock
-    const pasture = account.state.fields[3]?.stock
-    info.textContent =
-      '🎒 ' +
-      (carrots + spuds) +
-      ' / ' +
-      capacity +
-      (carrots ? '   🥕 ' + carrots : '') +
-      (spuds ? '   🥔 ' + spuds : '') +
-      (stock?.[0] ? '   🌾 ' + stock[0] : '') +
-      (stock?.[2] ? '   🥚 ' + stock[2] : '') +
-      (pasture?.[0] ? '   🌿 ' + pasture[0] : '') +
-      (pasture?.[3] ? '   🧶 ' + pasture[3] : '')
-    info.classList.toggle('full', carrots + spuds >= capacity)
+    const counts = [['🥕', carrots]]
+    if (account.state.frontier >= 1) counts.push(['🥔', spuds])
+    const goods = account.state.fields
+    for (const id of [0, 2, 3]) {
+      const n = goods.reduce((sum, f, z) => sum + (z < 2 || (z === 3 && id === 0) ? 0 : f.stock[id]), 0)
+      if (n) counts.push([icons[id], n])
+    }
+    const grass = goods[3]?.stock[0]
+    if (grass) counts.push(['🌿', grass])
+    const label = '🎒 ' + counts.map(([icon, n]) => icon + ' ' + n + '/' + capacity).join('  ')
+    if (info.textContent !== label) info.textContent = label
+    info.classList.toggle('full', inventory >= capacity)
   }
 }
 async function purchase(j) {
   purchasing = true
   enableControls(false)
   const tier = account.state.bag
-  account.record('pad', player, previous, j ? 3 : tier)
+  account.record('pad', player, previous, j ? 3 : upgradePad(tier))
   const confirmed = await account.settle()
   if (confirmed === undefined) return
   roster.syncCoins()
   updateLevel()
   const bonus = gameModes.sold(line.sales)
-  toast(bonus || (j ? 'Farmhand hired · ' + shiftLabel : copy.capacity(capacity, true)))
+  toast(bonus || (j ? 'Farmhand hired · ' + shiftLabel : 'Backpack upgraded! ' + capacity + ' of each item'))
   particles(pads[j].x, 1, pads[j].z, 18)
   note(784, 0)
   note(1046, 0.11)
@@ -1190,7 +1192,7 @@ function harvest() {
       p.ready > now ||
       clock < nextHarvest ||
       distance(p) > harvestRadius ||
-      inventory + otherCrops() >= capacity ||
+      inventory >= capacity ||
       purchasing
     )
       continue
@@ -1198,9 +1200,9 @@ function harvest() {
     nextHarvest = clock + harvestDelay
     p.ready = now + gardenDelayMs(line.potatoes, !gameModes.active && onShift(account.state, 0))
     p.model.scale.setScalar(0.001)
-    flights.set(inventory, { at: clock, from: p.model.position.clone() })
+    flights.set(visibleRoots(inventory + 1) - 1, { at: clock, from: p.model.position.clone() })
     inventory++
-    note(370 * 2 ** (inventory / 12))
+    note(370 * 2 ** (Math.min(inventory, 10) / 12))
     particles(p.x, 0.8, p.z, 4)
   }
 }
@@ -1214,7 +1216,7 @@ function updateLevel() {
       ? line.sales
       : account.state.fields.reduce((sum, s, i) => sum + (i === stage ? line.sales : s.sales), 0)
   level = levelFor(sales)
-  capacity = saved && !gameModes.active ? 4 + 2 * account.state.fields[0].bag : capacityFor(line.sales)
+  capacity = saved && !gameModes.active ? bagCapacity(account.state.fields[0]) : capacityFor(line.sales)
   $('level').textContent = level
   $('progress').style.width = ((sales % 3) * 33.33 || 12) + '%'
 }
@@ -1229,6 +1231,10 @@ if (!saved || (account.local && saved.rev === 0)) {
   }
 }
 const pos = new T.Vector3()
+// Render a sample of each crop and keep the active crop on the lower links.
+function visibleRoots(n) {
+  return Math.min(n, load.length - Math.min(load.length / 2, otherCrops()))
+}
 function stack(dt) {
   const links = updateStack(
     dt,
@@ -1246,7 +1252,16 @@ function stack(dt) {
   const roots =
     mixed && stage >= 2 ? account.state.fields[0].inventory + account.state.fields[1].inventory : 0
   const count = Math.min(10, inventory + otherCrops() + roots)
-  const potatoes = estate ? (hills ? inventory : (account.state.fields[1]?.inventory ?? 0)) : 0
+  const potatoes = !estate
+    ? 0
+    : hills
+      ? visibleRoots(inventory)
+      : stage === 0
+        ? count - visibleRoots(inventory)
+        : Math.min(
+            account.state.fields[1]?.inventory ?? 0,
+            count - Math.min(5, account.state.fields[0].inventory),
+          )
   let height = count
   for (const { zone, layers } of penCargo) {
     const stock = mixed && stage !== zone && account.state.fields[zone]?.stock
@@ -1360,9 +1375,11 @@ function trade(hand) {
     handAction(hand, 20)
     return
   }
-  item.from.copy(load[--inventory].position)
-  item.rotation.copy(load[inventory].rotation)
-  hide(load[inventory])
+  const top = load[visibleRoots(inventory) - 1]
+  item.from.copy(top.position)
+  item.rotation.copy(top.rotation)
+  hide(top)
+  inventory--
 }
 let helperReward = false
 async function receive(byHand) {

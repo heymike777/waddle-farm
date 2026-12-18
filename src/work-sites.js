@@ -1,3 +1,4 @@
+import { capacity } from './backpack.js'
 import { plotAt, regrow } from './rules.js'
 
 // World anchors are shared by the models, tap targets, walker and local wallet.
@@ -107,7 +108,7 @@ export function gather(i, s, p) {
   for (const [j, plot] of plots.entries()) {
     const id = cropAt(i, j)
     if (id < 0 || plotEnd(s, j) > now || !nearSite(p, plot, i === 7 ? 1050 : 880)) continue
-    if (s.stock[id] >= 255) continue
+    if (s.stock[id] >= capacity(s)) continue
     indices.push(j)
   }
   if (!indices.length) return
@@ -122,10 +123,10 @@ export function applyCut(i, s, p) {
   s.plotEnds ??= Array(20).fill(s.ready[0])
   for (const j of cut.indices) {
     const id = cropAt(i, j)
-    if (s.stock[id] >= 255) continue
+    if (s.stock[id] >= capacity(s)) continue
     const blossom = id === 10 && s.site & 37 & (1 << (Math.floor(j / 4) + (j % 4) / 2))
     const doubleWheat = (i === 4 || i === 6) && s.upgrades[1]
-    s.stock[id] = Math.min(255, s.stock[id] + (blossom || doubleWheat ? 2 : 1))
+    s.stock[id] = Math.min(capacity(s), s.stock[id] + (blossom || doubleWheat ? 2 : 1))
     s.plotEnds[j] = end
   }
   s.ready[0] = end

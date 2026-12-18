@@ -234,7 +234,15 @@ export function encodeActions(actions) {
   actions.forEach(({ type, plot, x, z, at, zone }, n) => {
     const i = n * 13
     data[i] =
-      type === 'hand' ? 25 + zone * 21 + plot : type === 'give' ? 20 : type === 'pad' ? 21 + plot : plot
+      type === 'hand'
+        ? 25 + zone * 21 + plot
+        : type === 'give'
+          ? 20
+          : type === 'pad'
+            ? plot > 3
+              ? 63 + plot
+              : 21 + plot
+            : plot
     view.setInt16(i + 1, Math.round(x * 1000), true)
     view.setInt16(i + 3, Math.round(z * 1000), true)
     view.setBigInt64(i + 5, BigInt(at), true)

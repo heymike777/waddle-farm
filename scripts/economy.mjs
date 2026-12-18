@@ -1,6 +1,8 @@
 // Reproducible baseline, not a forecast of player behaviour. Run with node scripts/economy.mjs.
 // Use the actual wallet and routes, no network. Start each 10-minute run with ripe crops,
 // empty stock and no coins. Treat installed upgrades as sunk costs.
+import { capacity } from '../src/backpack.js'
+import { bag } from '../src/economy.js'
 import { localFarm } from '../src/local-farm.js'
 import { stepHand, farmhand, handAction } from '../src/farmhand.js'
 import { penHand, stepPenHand } from '../src/pen-hands.js'
@@ -22,12 +24,13 @@ function run(z, max, staff) {
   p.fields[0].inventory = 0
   p.frontier = 9
   p.active = z
+  p.fields[0].bag = max ? bag.length : 0
   const f = p.fields[z]
   let wages = 0
   if (z < 2) {
     f.ready.fill(0)
     f.inventory = 0
-    f.bag = max ? 3 : 0
+
     if (staff) {
       f.worker = true
       wages = gardenHire[z]
@@ -111,7 +114,7 @@ function run(z, max, staff) {
     const t = Math.floor(at / 1000)
     if (z < 2) {
       const crop = nearest(plots, (j) => s.ready[j] <= at)
-      if (crop && s.inventory < 4 + s.bag * 2) {
+      if (crop && s.inventory < capacity(s)) {
         walk(crop.q, 135)
         update(1, [{ type: 'pick', plot: crop.j, x: pos.x, z: pos.z, at }])
       } else if (s.inventory) {
@@ -127,7 +130,7 @@ function run(z, max, staff) {
       const r = penAt(s, t, z),
         crop = nearest(penPlots(s, z), (j) => !(r.cut & (1 << j)))
       if (s.stock[z] >= 12 || (s.stock[z] && distance(sale) < 0.1)) work(7, 0, sale)
-      else if (r.feed <= 3 && s.stock[0] < 14 && crop) work(0, 0, crop.q)
+      else if (r.feed <= 3 && s.stock[0] < Math.min(14, capacity(s)) && crop) work(0, 0, crop.q)
       else if (r.feed <= 3 && s.stock[0]) work(1, 0, feeder)
       else if (r.stored && (r.full || r.stored >= 12 || !r.feed)) work(13, 0, basket)
       else if (r.eggs && (r.full || !r.feed || s.stock[z])) {
@@ -141,7 +144,7 @@ function run(z, max, staff) {
       const r = millAt(s, t),
         crop = nearest(plots, (j) => plotEnd(s, j) <= t)
       if (s.stock[4]) work(7, 0, sale)
-      else if (s.stock[0] < 18 && crop) work(0, 0, crop.q)
+      else if (s.stock[0] < Math.min(18, capacity(s)) && crop) work(0, 0, crop.q)
       else if (r.load || r.ready >= 4 || (r.ready && !r.batch)) work(2, 0, station(z, 2))
       else at += 250
       continue

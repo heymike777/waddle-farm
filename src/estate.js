@@ -1,3 +1,4 @@
+import { shareGoods } from './backpack.js'
 import { bag, land, gardenHire, onShift } from './economy.js'
 // Neighbouring zones use local coordinates for interaction with the program.
 // The camera and player cross the shared lane without a page load.
@@ -20,7 +21,8 @@ export function joinEstate(fields, active) {
     }
     bag = Math.max(bag, f.bag)
   }
-  for (const f of fields.slice(0, 2)) f.bag = bag
+  for (const f of fields) f.bag = bag
+  shareGoods(fields, active)
 }
 export const landCost = (plot) => land[plot]
 export const landPad = { x: -4.72, z: 0.34 }

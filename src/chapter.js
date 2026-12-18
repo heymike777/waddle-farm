@@ -1,3 +1,4 @@
+import { fits, capacity } from './backpack.js'
 import { costs, activeCrew, roundBonus } from './economy.js'
 import { millAt } from './mill.js'
 import { sale } from './rules.js'
@@ -16,7 +17,7 @@ export const farms = [
 ]
 export const hints = [
   'Stand on the coin platform to the left to open Potato Hills. Each star gives 250 XP.',
-  'Deliver potatoes to the purple stall. Walk right to visit the carrot stand. Both crops share your bag.',
+  'Deliver potatoes to the purple stall. Walk right to visit the carrot stand. Each product has its own limit. Upgrade all limits at the backpack pad.',
   'Bring wheat to the trough. Collect eggs from the nests. Buy three more nests, then a basket for 600 extra eggs.',
   'Fill the trough with grass. Collect wool at the shelves and sell it at the teal stall. Expand the shelves, then buy a big basket.',
   'Bring wheat to the mill. Every 3 wheat makes 1 sack of flour. Pick up the sacks and sell them at the purple stall.',
@@ -186,7 +187,7 @@ export function jobsFor(i, s, now, stall = 0) {
     }
     const wait = !slot && ripe(i, s, now, product) >= 0 ? 0 : Math.max(0, s.ready[slot] - now)
     const missing = inputs.find(([id, n]) => stock[id] < n)
-    const full = stock[product] + amount > 255
+    const full = stock[product] >= capacity(s)
     list.push({
       op,
       arg,
@@ -207,9 +208,9 @@ export function jobsFor(i, s, now, stall = 0) {
   if ([5, 6, 8].includes(i)) job(1, 0, 2, 'Feed hens', 3, [[0, 1]])
   if (i === 4) {
     const mill = millAt(s, now)
-    const { ready, load, batch, wait } = mill
-    const disabled = !ready && !load
-    const full = stock[4] === 255
+    const { pickup, load, batch, wait } = mill
+    const disabled = !pickup && !load
+    const full = stock[4] >= capacity(s)
     const missing = disabled && !batch && !full ? [0, 3] : undefined
     list.push({
       op: 2,
@@ -218,8 +219,8 @@ export function jobsFor(i, s, now, stall = 0) {
       product: 4,
       icon: icons[4],
       mill,
-      verb: ready ? 'Collect flour' : 'Mill flour',
-      amount: ready || load || batch || 1,
+      verb: pickup ? 'Collect flour' : 'Mill flour',
+      amount: pickup || load || batch || 1,
       inputs: missing ? [missing] : [],
       wait: disabled ? wait : 0,
       missing,
@@ -260,10 +261,10 @@ export function crewReady(s, t) {
   // the current order needs bread and only the player can bake it.
   if (!(f & 8) && !bread && flour >= 2 && s.sales % 4 !== 3) return false
   return !!(
-    (f & 1 && w <= 246 && s.ready[0] <= t) ||
-    (f & 2 && w > 0 && egg <= 252) ||
-    (f & 4 && w >= 6 && flour <= 253) ||
-    (f & 8 && flour >= 2 && bread < 255) ||
+    (f & 1 && fits(s, 0) && s.ready[0] <= t) ||
+    (f & 2 && w > 0 && fits(s, 2, 3)) ||
+    (f & 4 && w >= 6 && fits(s, 4, 2)) ||
+    (f & 8 && flour >= 2 && fits(s, 6)) ||
     (f & 16 && (s.sales % 4 === 3 ? egg >= 2 : bread >= 1))
   )
 }

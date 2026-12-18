@@ -22,9 +22,9 @@ fn action(kind: u8, at: i64) -> Action {
 fn wire_layout_and_sales() {
     let mut farm = initial();
     assert_eq!(borsh::object_length(&farm).unwrap(), 199);
-    assert!(farm.play(action(20, 100), 100, false, 0).is_err());
+    assert!(farm.play(action(20, 100), 100, false).is_err());
     for (kind, at) in [(0, 2000), (1, 2200), (20, 4300), (20, 4480)] {
-        farm.play(action(kind, at), at, false, 0).unwrap();
+        farm.play(action(kind, at), at, false).unwrap();
     }
     assert_eq!(
         (farm.coins, farm.inventory, farm.sales, farm.received),
@@ -35,20 +35,20 @@ fn wire_layout_and_sales() {
     farm.hire(false, 4480).unwrap();
     assert_eq!(farm.coins, 4);
     assert!(farm.hire(false, 4480).is_err());
-    farm.play(action(0, 27_000), 27_000, false, 0).unwrap();
+    farm.play(action(0, 27_000), 27_000, false).unwrap();
     assert_eq!(farm.grow_ms[0], 20_000);
 }
 #[test]
 fn impossible_moves_and_capacity() {
     let mut f = initial();
-    assert!(f.play(action(0, 100), 100, false, 0).is_err());
-    assert!(f.play(action(0, 3000), 0, false, 0).is_err());
-    f.play(action(0, 3000), 3000, false, 0).unwrap();
-    assert!(f.play(action(0, 4000), 4000, false, 0).is_err());
-    assert!(f.play(action(1, 3050), 3050, false, 0).is_err());
-    assert!(f.play(action(20, 3400), 3400, false, 0).is_err());
-    f.inventory = 4;
-    assert!(f.play(action(1, 4200), 4200, false, 0).is_err());
+    assert!(f.play(action(0, 100), 100, false).is_err());
+    assert!(f.play(action(0, 3000), 0, false).is_err());
+    f.play(action(0, 3000), 3000, false).unwrap();
+    assert!(f.play(action(0, 4000), 4000, false).is_err());
+    assert!(f.play(action(1, 3050), 3050, false).is_err());
+    assert!(f.play(action(20, 3400), 3400, false).is_err());
+    f.inventory = 10;
+    assert!(f.play(action(1, 4200), 4200, false).is_err());
     assert!(f
         .play(
             Action {
@@ -57,8 +57,7 @@ fn impossible_moves_and_capacity() {
                 at: 9900
             },
             9900,
-            false,
-            0
+            false
         )
         .is_err());
 }
@@ -108,18 +107,18 @@ fn legacy_upgrade_and_travel() {
 fn bag_and_helpers_require_coins_and_location() {
     let mut f = initial();
     f.sales = 30;
-    f.inventory = 4;
-    assert!(f.play(action(1, 3000), 3000, false, 0).is_err());
+    f.inventory = 10;
+    assert!(f.play(action(1, 3000), 3000, false).is_err());
     let buy = |kind, position| Action {
         kind,
         position,
         at: 4000,
     };
-    assert!(f.play(buy(21, (-2100, 1800)), 4000, false, 0).is_err());
+    assert!(f.play(buy(21, (-2100, 1800)), 4000, false).is_err());
     f.coins = 320;
-    assert!(f.play(buy(21, SALE), 4000, false, 0).is_err());
-    f.play(buy(21, (-2100, 1800)), 4000, false, 0).unwrap();
-    assert!(f.play(buy(21, (-2100, 1800)), 4000, false, 0).is_err());
+    assert!(f.play(buy(21, SALE), 4000, false).is_err());
+    f.play(buy(21, (-2100, 1800)), 4000, false).unwrap();
+    assert!(f.play(buy(21, (-2100, 1800)), 4000, false).is_err());
     assert_eq!((f.bag, f.coins), (1, 300));
     f.play(
         Action {
@@ -129,28 +128,26 @@ fn bag_and_helpers_require_coins_and_location() {
         },
         5600,
         false,
-        0,
     )
     .unwrap();
     assert_eq!((f.worker, f.coins), (true, 0));
 }
 #[test]
-fn hills_accepts_every_plot_but_respects_shared_capacity() {
+fn hills_accepts_every_plot_with_independent_capacity() {
     let mut f = Field::default();
     for (i, k) in [2, 3, 7].into_iter().enumerate() {
         let t = 3000 + 200 * i as i64;
-        f.play(action(k, t), t, true, 1).unwrap();
+        f.play(action(k, t), t, true).unwrap();
     }
     assert_eq!(f.grow_ms[2], 29_600);
-    assert!(f.play(action(6, 3600), 3600, true, 1).is_err());
+    f.play(action(6, 3600), 3600, true).unwrap();
     for t in [6000, 6200, 6400] {
-        f.play(action(20, t), t, true, 1).unwrap();
+        f.play(action(20, t), t, true).unwrap();
     }
-    assert!(f.play(action(20, 6600), 6600, true, 1).is_err());
-    f.play(action(5, 9000), 9000, true, 1).unwrap();
-    f.play(action(20, 12000), 12000, true, 1).unwrap();
+    assert_eq!(f.inventory, 1);
+    f.play(action(20, 12000), 12000, true).unwrap();
     assert_eq!((f.coins, f.sales, f.inventory), (24, 1, 0));
-    f.play(action(0, 15000), 15000, true, 1).unwrap();
+    f.play(action(0, 15000), 15000, true).unwrap();
     assert_eq!(f.grow_ms[0], 30_000);
 }
 #[test]
@@ -197,20 +194,20 @@ fn farmhand_shares_harvest_and_queue_but_not_player_inventory() {
             PLOTS[kind as usize]
         },
     };
-    assert!(field.play(worker(3, 2000), 2000, true, 0).is_err());
+    assert!(field.play(worker(3, 2000), 2000, true).is_err());
     field.hire(true, 0).unwrap();
-    assert!(field.play(worker(3, 2000), 2000, false, 0).is_err());
-    assert!(field.play(worker(20, 2000), 2000, true, 0).is_err());
-    field.play(worker(3, 2000), 2000, true, 0).unwrap();
+    assert!(field.play(worker(3, 2000), 2000, false).is_err());
+    assert!(field.play(worker(20, 2000), 2000, true).is_err());
+    field.play(worker(3, 2000), 2000, true).unwrap();
     assert_eq!(
         (field.inventory, field.cargo, field.position, field.at),
         (1, 1, SALE, 0)
     );
-    assert!(field.play(action(3, 2000), 2000, true, 0).is_err());
-    assert!(field.play(worker(20, 2300), 2300, true, 0).is_err());
-    field.play(action(20, 2400), 2400, true, 0).unwrap();
+    assert!(field.play(action(3, 2000), 2000, true).is_err());
+    assert!(field.play(worker(20, 2300), 2300, true).is_err());
+    field.play(action(20, 2400), 2400, true).unwrap();
     assert_eq!((field.coins, field.received, field.cargo), (0, 3, 1));
-    field.play(worker(20, 5000), 5000, true, 0).unwrap();
+    field.play(worker(20, 5000), 5000, true).unwrap();
     assert_eq!(
         (
             field.coins,
@@ -221,7 +218,7 @@ fn farmhand_shares_harvest_and_queue_but_not_player_inventory() {
         ),
         (24, 1, 0, 0, 0)
     );
-    assert!(field.play(worker(20, 7000), 7000, true, 0).is_err());
+    assert!(field.play(worker(20, 7000), 7000, true).is_err());
     assert_eq!(field.coins, 24);
 }
 
@@ -243,7 +240,6 @@ fn helper_cargo_and_field_clock_survive_save() {
         },
         4000,
         false,
-        0,
     )
     .unwrap();
     let mut bytes = borsh::to_vec(&farm).unwrap();
@@ -268,10 +264,10 @@ fn garden_regrowth_is_per_plot_and_shared_with_the_farmhand() {
             let mut f = initial();
             f.worker = worker;
             f.until = 600;
-            f.play(action(0, 3000), 3000, hills, 0).unwrap();
-            f.play(action(1, 3300), 3300, hills, 0).unwrap();
+            f.play(action(0, 3000), 3000, hills).unwrap();
+            f.play(action(1, 3300), 3300, hills).unwrap();
             let at = 3000 + delay - i64::from(early);
-            assert_eq!(f.play(action(0, at), at, hills, 0).is_ok(), !early);
+            assert_eq!(f.play(action(0, at), at, hills).is_ok(), !early);
             if !early {
                 assert_eq!(f.grow_ms[1], 300);
             }
@@ -342,8 +338,8 @@ fn garden_contracts_stop_on_deadline_and_preserve_cargo() {
             position: PLOTS[j as usize],
             at,
         };
-        f.play(pick(0, 1_595_000), 1_595_000, hills, 0).unwrap();
-        assert!(f.play(pick(1, 1_600_000), 1_600_000, hills, 0).is_err());
+        f.play(pick(0, 1_595_000), 1_595_000, hills).unwrap();
+        assert!(f.play(pick(1, 1_600_000), 1_600_000, hills).is_err());
         assert_eq!((f.coins, f.cargo), (cost, 1));
         f.hire(hills, 1_600_000).unwrap();
         assert_eq!((f.coins, f.cargo, f.until), (0, 1, 2200));
@@ -393,5 +389,73 @@ fn old_deposits_only_migrate_once_and_deadlines_use_reserved_bytes() {
     assert_eq!(
         LAND[8] - Farm::decode(&bytes).unwrap().fields[0].land.paid,
         3877
+    );
+}
+
+#[test]
+fn independent_limits_and_every_bag_opcode() {
+    let mut f = Farm::default();
+    f.fields[0].coins = 5100;
+    for field in &mut f.fields {
+        field.inventory = 9;
+        field.play(action(0, 3000), 3000, false).unwrap();
+        assert!(field.play(action(1, 3700), 3700, false).is_err());
+        assert_eq!(field.inventory, 10);
+    }
+    for (tier, &cost) in BAG.iter().enumerate() {
+        let at = 10000 + 3000 * tier as i64;
+        let kind = if tier < 3 { 21 + tier } else { 64 + tier } as u8;
+        let pad = || Action {
+            kind,
+            position: (-2100, 1800),
+            at,
+        };
+        let field = &mut f.fields[0];
+        assert_eq!(cost, 20 << tier);
+        let balance = field.coins;
+        field.play(pad(), at, false).unwrap();
+        assert_eq!(field.coins, balance - cost);
+        assert!(!field.worker);
+        assert!(field.play(pad(), at, false).is_err());
+        f.share_bag();
+        assert_eq!(capacity(f.fields[1].bag), 15 + 5 * tier as u8);
+    }
+    assert_eq!(f.fields[0].coins, 0);
+}
+
+#[test]
+fn shared_goods_preserve_legacy_excess_and_reserved_bytes() {
+    let mut profile = Farm {
+        version: 3,
+        active: 6,
+        ..Farm::default()
+    };
+    let mut data = vec![0; chapter::LENGTH];
+    let slot = |i: u8, k: usize| chapter::range(i).start + 20 + k;
+    data[slot(2, 0)] = 180;
+    data[slot(6, 0)] = 100;
+    data[slot(3, 0)] = 10;
+    data[slot(2, 4)] = 234;
+    data[slot(6, 1)] = 243;
+    data[slot(9, 2)] = 192;
+    data[slot(2, 2)] = 10;
+    profile.fields[0].inventory = 10;
+    profile.share_goods(&mut data);
+    assert_eq!((data[slot(6, 0)], data[slot(2, 0)]), (255, 25));
+    assert_eq!((data[slot(6, 2)], data[slot(2, 2)]), (10, 0));
+    profile.active = 5;
+    profile.share_goods(&mut data);
+    assert_eq!((data[slot(5, 1)], profile.fields[0].inventory), (10, 0));
+    profile.active = 0;
+    profile.share_goods(&mut data);
+    assert_eq!((data[slot(5, 1)], profile.fields[0].inventory), (0, 10));
+    assert_eq!(
+        (
+            data[slot(3, 0)],
+            data[slot(2, 4)],
+            data[slot(6, 1)],
+            data[slot(9, 2)]
+        ),
+        (10, 234, 243, 192)
     );
 }

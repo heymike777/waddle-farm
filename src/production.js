@@ -1,3 +1,4 @@
+import { capacity } from './backpack.js'
 import { isHire, onShift, timeLeft, shiftLabel } from './economy.js'
 import {
   worldJobs,
@@ -95,7 +96,12 @@ export function production({ account, player, walk, changed, upgradeNotice }) {
   const pickupOpen = () => sheep || hasBasket(s, i)
   function draw() {
     last = seconds()
-    const stock = s.stock.flatMap((n, id) => (n ? [[id, n]] : []))
+    const limit = capacity(s)
+    const stock = s.stock.flatMap((n, id) => (n ? [[id, n + '/' + limit]] : []))
+    $('work-stock').classList.toggle(
+      'full',
+      s.stock.some((n) => n >= limit),
+    )
     prices.forEach((el, j) => {
       const [label, max, cost] = upgradeOffer(i, j, s)
       const rental = isHire(i, j)
@@ -150,7 +156,7 @@ export function production({ account, player, walk, changed, upgradeNotice }) {
         ' ' +
         stored +
         (shelf ? '/' + woolCapacity[storageLevel(s, i)] : '') +
-        (stored ? ' · Collect' : '')
+        (stored ? (s.stock[i] >= limit ? ' · ' + icons[i] + ' full' : ' · Collect') : '')
       $('basket-label').classList.toggle('basket-empty', !stored)
       $('trough-label').textContent =
         (sheep ? '🌿 ' : '🌾 ') +
@@ -200,11 +206,11 @@ export function production({ account, player, walk, changed, upgradeNotice }) {
       const el = badges.get(id)
       el.hidden = false
       if (job.mill) {
-        const { ready, batch, queue, load, wait } = job.mill
+        const { ready, pickup, batch, queue, load, wait } = job.mill
         const [wheat, , , , flour] = s.stock
         Object.assign(millPoint, s.upgrades[0] ? buildSites[4][0] : station(i, 2))
-        const action = ready
-          ? 'Collect flour × ' + ready
+        const action = pickup
+          ? 'Collect flour × ' + pickup
           : load
             ? 'Unload ' + load * 3 + ' wheat'
             : batch
@@ -218,20 +224,20 @@ export function production({ account, player, walk, changed, upgradeNotice }) {
             ? 'Unload ' + load * 3 + ' wheat'
             : '3 wheat → 1 flour'
         el.classList.add('mill')
-        el.classList.toggle('done', !!ready)
+        el.classList.toggle('done', !!pickup)
         el.classList.toggle('running', !!batch)
         el.textContent = action + '\n' + detail
         el.setAttribute('aria-label', 'Mill · ' + action + ' · ' + detail)
         $('work-stock').textContent = flour
-          ? 'Flour × ' + flour + ' → Purple stall'
+          ? 'Flour × ' + flour + '/' + limit + ' → Purple stall'
           : load
-            ? 'Wheat × ' + wheat + ' → Mill'
+            ? 'Wheat × ' + wheat + '/' + limit + ' → Mill'
             : ready
               ? 'Pick up flour at the mill'
               : batch
                 ? 'Next flour in ' + wait + 's'
                 : wheat
-                  ? 'Wheat ' + wheat + '/3'
+                  ? 'Wheat ' + wheat + '/' + limit + ' · Need 3'
                   : 'Walk through wheat'
         continue
       }
@@ -242,7 +248,7 @@ export function production({ account, player, walk, changed, upgradeNotice }) {
         op === 7
           ? (s.stalls[arg] % 10 === 9 ? '★ ' : '') + text(inputs)
           : job.full
-            ? 'Bag full'
+            ? icons[product] + ' full'
             : queued
               ? icons[product] + ' ' + amount + (wait ? ' · ' + wait + 's' : ' ✓')
               : (inputs.length ? text(inputs) + ' → ' : '') + icons[product] + ' ' + amount
