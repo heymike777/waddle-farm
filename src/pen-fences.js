@@ -1,3 +1,4 @@
+import { windmills } from './work-sites.js'
 import { henSlot } from './economy.js'
 import { eggBin } from './mixed-pen.js'
 import { basketBody, hasBasket } from './coop.js'
@@ -14,7 +15,10 @@ const pens = [
   rail(1.24, -1.72, 1.24, 0.3, 2),
 ]
 const penWithBasket = [...pens, basketBody]
+const mills = windmills.map((point) => ({ a: point, b: point, radius: point.radius }))
+const singleMill = mills.slice(0, 1)
 export function penObstacles(stage, state) {
+  if (stage === 4) return state?.upgrades?.[0] ? mills : singleMill
   if (
     stage >= 4 &&
     henSlot[stage] >= 0 &&
@@ -60,9 +64,10 @@ export function resolveFences(p, fences) {
       if (d >= radius - 1e-8) continue
       hit = true
       if (d < 1e-8) {
-        // A save from before collisions could be directly on the fence.
-        p.x += ((b.z - a.z) * radius) / distance(a, b)
-        p.z -= ((b.x - a.x) * radius) / distance(a, b)
+        // Older saves can start on a rail or at the centre of a round tower.
+        const length = distance(a, b)
+        p.x += length ? ((b.z - a.z) * radius) / length : radius
+        if (length) p.z -= ((b.x - a.x) * radius) / length
       } else {
         p.x += ((p.x - nearest.x) * (radius - d)) / d
         p.z += ((p.z - nearest.z) * (radius - d)) / d
@@ -106,7 +111,7 @@ export function penRoute(start, goal, fences, player, radius) {
     }
   }
   for (const { a, b, radius: r } of fences) {
-    for (const end of [a, b]) {
+    for (const end of a === b ? [a] : [a, b]) {
       if (r) around(end, r)
       else
         for (const dx of [-0.74, 0, 0.74])

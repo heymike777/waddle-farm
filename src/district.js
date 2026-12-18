@@ -1,11 +1,12 @@
 import { shopper } from './shoppers.js'
 import { beaver, workCap } from './beaver.js'
 import * as T from 'three'
-import { barn, windmill, fence, tree, flower, garden, stall, counter, shore, lily, clump } from './farm.js'
+import { barn, windmill, fence, tree, flower, garden, stall, counter, lily, clump } from './farm.js'
 import { group, bake, ball, cyl, ring, shade, PI } from './toys.js'
 import { carrot, potato, customers } from './animals.js'
 import { colors, landscape } from './chapter-art.js'
 import { market } from './market.js'
+import { shore, span } from './grounds.js'
 import { pads } from './estate.js'
 
 function hirePlatform(parent, point) {
@@ -29,10 +30,10 @@ export function district(i, field) {
     actors = new T.Group()
   const autumn = [1, 4, 8].includes(i)
   let sails
-  if (autumn) sails = windmill(world, -3.32, -10.07, actors)
+  if (autumn) sails = windmill(world, -3.32, -11.48, actors)
   else {
     const home = group(world)
-    barn(home, -3.32, -10.07)
+    barn(home, -3.32, -11.48)
     if (i > 1)
       home.traverse((o) => {
         if ([0xe83e30, 0xf73a28, 0xcf2e27, 0xae2622, 0xb11f22].includes(o.tint?.getHex()))
@@ -64,10 +65,10 @@ export function district(i, field) {
       lily(world, x, z, r, a)
   }
   for (const [x, z] of [
-    [-4.9, 4.68],
-    [-5.23, i === 3 ? -5.7 : -4.48],
-    [0.61, -8.68],
-    [4.83, 5.3],
+    [-6.94, 5.3],
+    [-7.27, i === 3 ? -5.7 : -4.48],
+    [0.61, -9.38],
+    [5.84, 6.24],
   ])
     clump(world, x, z, 0.83)
   const plots = garden(world)
@@ -89,21 +90,24 @@ export function district(i, field) {
         o.rotation.z = d * (0.1 + n * 0.16)
       }
   }
-  if (i >= 5) fence(world, 0, -8.97, 5, -8.35, 4)
-  else fence(world, -0.04, -9.037, 4.64, -4.53, 4)
-  fence(world, -6, 5.75, -1.2, 8.52, 5)
-  fence(world, 4.33, 6.55, 6, 5.75, 2)
-  // Keep the entire canopy clear of both animal pads at the lowest camera pitch.
-  const pen = i >= 2
+  // One fence per shared boundary, with an opening onto the connecting lane.
+  const edge = span / 2
+  if (i === 0) fence(world, 0.97, -9.7, 4.35, -4.36, 5)
+  else fence(world, -0.04, -9.82, 6.85, -9.35, 5)
+  fence(world, -edge, -8.35, -edge, -3.84, 3)
+  fence(world, -edge, 3.18, -edge, 7.66, 3)
+  fence(world, -edge, 8.86, -1.72, 9.02, 5)
+  fence(world, 4.58, 7.4, 7.12, 6.6, 2)
   for (const [x, z, r] of [
-    [0.67, -9.41, 0.815],
-    pen ? [-5.65, 10.6, 0.86] : [-5.65, 7.84, 1.18],
-    i >= 5 ? [4.8, -9.6, 0.92] : [4.54, -3.59, 1.02],
-    pen ? [-3.24, 11.1, 0.76] : [-4.8, 4.95, 0.87],
-    [2.65, -13, 1.3],
-    [-1.2, -14, 1.2],
+    [0.56, -10.46, 0.84],
+    [-edge, -7.52, 0.92],
+    [-edge, 7.98, 0.88],
+    i === 0 ? [4.96, -3.48, 0.84] : [5.66, -10.39, 1.08],
+    [-4.25, 12.35, 0.83],
+    ...(i ? [[2.65, -13, 1.3]] : []),
+    [-2.08, -14, 1.2],
     [1, 15, 1.5],
-    [-5.1, 13, 1.3],
+    [-6.68, 13.42, 1.15],
   ])
     tree(world, x, z, r, autumn)
   for (const [x, z] of [
@@ -111,17 +115,35 @@ export function district(i, field) {
     [2.5, -5.11],
     [-3.44, -2.4],
     [-3.62, 3.21],
-    [-4.9, 1.935],
-    [-5.4, -2.21],
+    [-6.49, 2.64],
+    [-6.01, -2.76],
+    [-6.51, -3.08],
+    [-5.48, 7.16],
+    [-5.92, 7.57],
+    [-2.7, 8.42],
+    ...(i
+      ? [
+          [5.82, -5.9],
+          [6.24, -6.33],
+          [5.4, -2.12],
+        ]
+      : []),
     [0.12, 7.22],
     [4.3, 6.22],
     [1.6, -7.3],
   ])
     flower(world, x, z, 1.13)
   for (let n = 0; n < 140; n++) {
-    const x = 5.9 * Math.sin(n * 57),
+    const x = (edge - 0.5) * Math.sin(n * 57),
       z = 9 * Math.cos(n * 16)
-    if (Math.abs(x) < 3 || Math.abs(z) < 1.9 || (x > 0 && z > 1) || (x < 0 && z < -3)) continue
+    if (
+      Math.abs(x) < 3 ||
+      Math.abs(z) < 1.9 ||
+      (x > 0 && z > 1) ||
+      (x < 0 && x > -5 && z < -3) ||
+      (!i && x > shore(z) - 0.5)
+    )
+      continue
     for (let d = -1; d <= 1; d++)
       ball(world, 0x92bd29, x + d * 0.07, 0.06, z, 0.08, 0.16 + 0.09 * Math.sin(n), 0.07).rotation.z =
         -d * 0.55

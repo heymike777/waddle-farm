@@ -458,16 +458,13 @@ export function production({ account, player, walk, destination, changed, upgrad
       if (!hold || hold === 1) upgradeNotice()
       intent = -1
     },
-    project(screen) {
+    project(screen, pixelsPerUnit) {
+      const head = screen(player, 2.38)
       for (const marker of markers) {
         const { point, el } = marker
         if (el.hidden) continue
         const buy = el.classList.contains('build')
         const owned = el.classList.contains('owned')
-        const overHead =
-          Math.abs(player.x - point.x) < 1.02 &&
-          player.z - point.z > -0.86 &&
-          player.z - point.z < (i >= 5 ? 4.5 : 2.1)
         const base = buy && (!owned || pen)
         const h = base
           ? 0.08
@@ -483,19 +480,22 @@ export function production({ account, player, walk, destination, changed, upgrad
           ? screen({ x: 1.16, z: station(i, 3).z }, 0.98)
           : screen(point, aboveCow ? 0.34 : h)
         if (buy) marker.icon = screen(point, 0.78)
-        const lift = overHead && y > screen(player, 2.38).y && y < screen(player, 0.12).y + (base ? 0 : 22)
-        const underFoot = base && nearSite(player, point, 940)
         const mill = el.classList.contains('mill')
+        const offscreen = x < -8 || x > innerWidth + 8
+        // Keep prices legible when the camera reveals just the edge of a pad.
+        const margin = mill || (buy && !offscreen) ? el.offsetWidth / 2 + 4 : 0
+        const tagX = margin ? Math.max(margin, Math.min(innerWidth - margin, x)) : x
+        const lift =
+          Math.abs(tagX - head.x) < el.offsetWidth / 2 + 0.52 * pixelsPerUnit &&
+          y + (base ? el.offsetHeight : 0) > head.y &&
+          y < screen(player, 0.12).y + (base ? 0 : 22)
+        const underFoot = base && nearSite(player, point, 940)
         const projected = underFoot ? screen(player, -0.52).y : lift ? screen(player, 2.62).y : y
         const top = mill ? Math.max(innerHeight * 0.17 + el.offsetHeight, projected) : projected
-        el.style.opacity =
-          !buy && !mill && top < innerHeight * (aboveCow ? 0.13 : 0.19) && !nearSite(player, point, 2400)
-            ? '0'
-            : '1'
-        // Keep a partially visible price readable at the edge of a phone.
-        const margin = mill || (buy && x >= -8 && x <= innerWidth + 8) ? el.offsetWidth / 2 + 4 : 0
-        const tagX = margin ? Math.max(margin, Math.min(innerWidth - margin, x)) : x
-        if (sheep && el === prices[2]) {
+        const underHud =
+          !buy && top < innerHeight * (aboveCow ? 0.13 : 0.19) && !nearSite(player, point, 2400)
+        el.style.opacity = !mill && (offscreen || underHud) ? '0' : '1'
+        if (sheep && !offscreen && el === prices[2]) {
           // The shears price and pickup count share a row on small screens.
           const count = $('basket-label')
           const right = tagX + el.offsetWidth / 2

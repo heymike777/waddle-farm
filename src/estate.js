@@ -1,8 +1,5 @@
 import { shareGoods } from './backpack.js'
 import { bag, land, gardenHire, onShift } from './economy.js'
-// Neighbouring zones use local coordinates for interaction with the program.
-// The camera and player cross the shared lane without a page load.
-export const span = 12
 export const bagPrices = bag
 export const pads = [
   { x: 13.45, z: -0.66, name: 'Bag' },

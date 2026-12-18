@@ -11,7 +11,16 @@ import { grazingPatch, henPace, penScene, produceBasket, feedTrough, nestBeds } 
 import { grazingMotion } from './grazing-motion.js'
 import { carrot } from './animals.js'
 import { windmill, fence, counter } from './farm.js'
-import { buildSites, station, cropAt, plotEnd, nearSite, dairyCow, secondCow } from './work-sites.js'
+import {
+  buildSites,
+  station,
+  cropAt,
+  plotEnd,
+  nearSite,
+  dairyCow,
+  secondCow,
+  windmills,
+} from './work-sites.js'
 import { prime, festivalStalls, orderFor, upgrades, storagePad } from './chapter.js'
 const sides = [-1, 1],
   ivory = 0xfff9df,
@@ -386,11 +395,11 @@ function workshops(root, i, plots) {
     }
   }
   if ([4, 6, 8, 9].includes(i)) {
-    const mills = i === 4 ? group(g, 2.2, 0, -4.58) : group(g, 1.23, 0, -6.32)
+    const mills = i === 4 ? group(g, windmills[0].x, 0, windmills[0].z) : group(g, 1.23, 0, -6.32)
     mills.scale.setScalar(0.565)
     const rotor = windmill(mills, 0, 0)
     if (i === 4) {
-      const second = here(group(g), 2.94, -2.32, 0.43)
+      const second = here(group(g), windmills[1].x, windmills[1].z, 0.43)
       const blades = windmill(second, 0, 0)
       show(second, (s) => s.upgrades[0])
       const mainDeck = millDeck(g, station(i, 2))

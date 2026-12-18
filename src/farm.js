@@ -1,3 +1,4 @@
+import { shore, span, laneZ, laneHalfWidth } from './grounds.js'
 import { bed, sale, plotAt } from './rules.js'
 export { bed, sale }
 import * as T from 'three'
@@ -14,10 +15,9 @@ function rand() {
   return seed / 2147483647
 }
 const sides = [-1, 1]
-export const shore = (z) => 7.31 + 0.578 * z + 0.145 * Math.sin(z * 1.6)
 export function terrain(scene, hills, linked = false) {
   // Keep the shoreline, path and detail in the ground material to avoid large texture downloads.
-  const geo = new T.PlaneGeometry(80, 80).rotateX(-PI / 2)
+  const geo = new T.PlaneGeometry(112, 80).rotateX(-PI / 2)
   const mat = new T.MeshPhongMaterial({ specular: 0x060300 })
   const time = { value: 0 }
   const bounds = { value: new T.Vector2() }
@@ -47,14 +47,15 @@ export function terrain(scene, hills, linked = false) {
       float n=noise(p*2.7)-.5;
       float bank=p.x-(7.31+.578*p.y+.145*sin(1.6*p.y));
       vec2 world=p;
-      ${linked ? 'bank-=bounds.y*12.;p.x-=clamp(floor((p.x+6.)/12.),bounds.x,bounds.y)*12.;' : ''}
+      const float spacing = ${span.toFixed(2)};
+      ${linked ? 'bank-=bounds.y*spacing;p.x-=clamp(floor(p.x/spacing+.5),bounds.x,bounds.y)*spacing;' : ''}
       float dist=min(
         max(abs(p.x+1.39-.291*p.y)-1.79, p.y-1.6),
         max(abs(p.x-.71*p.y+.7)-2.89,-p.y-.56));
       dist=min(dist,length((p-vec2(-.62,1.06))*vec2(1.,.96))-2.39);
       dist=min(dist,length((p-vec2(-2.01,-5.5))*vec2(1.,1.16))-1.61);
       dist=max(dist,-p.y-5.77);
-      ${linked ? 'p=world;dist=min(dist,max(abs(p.y-.34)-1.04,max(bounds.x*12.-p.x,p.x-bounds.y*12.)));' : ''}
+      ${linked ? `p=world;dist=min(dist,max(abs(p.y-${laneZ})-${laneHalfWidth},max(bounds.x*spacing-p.x,p.x-bounds.y*spacing)));` : ''}
       dist+=.175*n+.123*(noise(p*10.)-.5)+.063*(noise(19.*p)-.5)+.024*grain;
       vec3 grass=mix(vec3(.242,.451,.023),vec3(.407,.585,.048),noise(p*.74));
       vec3 sand=vec3(.948,.44,.162)*(.926+.086*noise(p*1.1));

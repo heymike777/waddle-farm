@@ -19,6 +19,10 @@ export const buildIcons = [
   ['🌾', '🐔', '🥣', '🍞', '🪙', ...coopIcons],
   ['🥕', '🥛', '🍞', '🍯', ...dairyIcons, '🧺'],
 ]
+export const windmills = [
+  { x: 2.2, z: -4.58, radius: 1.1 },
+  { x: 2.94, z: -2.32, radius: 0.94 },
+]
 export const secondCow = { x: 2.14, z: -5.15, size: 1.44 }
 // The cow stands behind the feeding point so its muzzle reaches the player.
 export const dairyCow = { x: 2.18, z: -3.1, size: 1.5 }

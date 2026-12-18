@@ -168,7 +168,7 @@ b {
   color: #53280e;
   filter: drop-shadow(0 0.32em 0 #64331277) drop-shadow(0 0.2em 0.22em #5e371a26);
   transform: translate(-50%, -100%);
-  font-size: clamp(6px, min(2.05vw, 1.43vh), 20px);
+  font-size: clamp(6px, min(1.86vw, 1.31vh), 18px);
 }
 #order[hidden] {
   display: none;
@@ -1963,6 +1963,10 @@ body > .route:not([hidden]) {
 #east {
   right: max(7px, env(safe-area-inset-right));
 }
+/* Leave the strip between the two rows of hive prices for navigation. */
+body.orchard > .route:not([hidden]) {
+  top: 52%;
+}
 body > .pad-price:not([hidden]),
 body > #bag-count:not([hidden]) {
   display: flex;
@@ -2075,7 +2079,7 @@ body > #bag-count.full:not([hidden]) {
   top: 0;
   white-space: pre;
   text-align: center;
-  font-size: clamp(10px, min(3vw, 1.75vh), 16px);
+  font-size: clamp(10px, min(2.8vw, 1.62vh), 15px);
   line-height: 1.13;
   color: #65300e;
   background: linear-gradient(#fffef3, #ffe196);
@@ -2201,8 +2205,11 @@ body > #land-pad:not([hidden]) {
 }
 #land-pad.edge {
   left: max(0.6em, env(safe-area-inset-left)) !important;
-  top: 50% !important;
+  top: var(--land-edge, 50%) !important;
   transform: translateY(-50%) !important;
+}
+.orchard #land-pad.edge {
+  --land-edge: 54%;
 }
 .producing #land-pad.edge {
   scale: 0.78;

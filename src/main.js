@@ -22,7 +22,7 @@ import { freightPanel } from './freight.js'
 import { dock, cargoDue, canUnloadAt } from './truck.js'
 import { catalog } from './catalog.js'
 import { landMarker, landPlatform } from './land.js'
-import { pads, padPrice, unlocked, span, landPad, onLandPad, landCost } from './estate.js'
+import { pads, padPrice, unlocked, landPad, onLandPad, landCost } from './estate.js'
 import { farms, icons, orderFor } from './chapter.js'
 import { cargoModels, showBag } from './bag-display.js'
 import { improvement } from './improvements.js'
@@ -45,7 +45,8 @@ import { copy } from './en.js'
 import * as T from 'three'
 import { group, ball, cyl, ring, bake, PI, disposeModel } from './toys.js'
 import { softLight } from './light.js'
-import { farm, bed, counter, sale, shore, terrain } from './farm.js'
+import { farmBounds, laneZ, shore, span } from './grounds.js'
+import { farm, bed, counter, sale, terrain } from './farm.js'
 import { characters } from './characters.js'
 import { carrotStack, cargoLayout } from './cargo.js'
 import { carrot, potato, customers } from './animals.js'
@@ -97,7 +98,7 @@ function resize() {
   pitch = 0.56 + 0.17 * portrait
   foreshorten = Math.sin(pitch)
   camera.rotation.x = -pitch
-  viewH = Math.max(7.1 / aspect, 10.36 + 3.06 * portrait)
+  viewH = Math.max(8.4 / aspect, 11.85 + 3.95 * portrait)
   viewW = viewH * aspect
   renderer.setPixelRatio(Math.min(2, devicePixelRatio, Math.sqrt(3300000 / (width * height))))
   renderer.setSize(width, height, false)
@@ -195,12 +196,14 @@ function updateCamera(dt) {
     work.project((point, h) => {
       const p = pos.set(point.x, h, point.z).project(camera)
       return { x: ((1 + p.x) * width) / 2, y: ((1 - p.y) * height) / 2 }
-    })
+    }, width / viewW)
   const buyer = shoppers[line.bubble(clock).id].base.position
   const close = 1 - squash((distance(customerSpot) - 1.75) / 1.1)
-  const bubble = new T.Vector3(buyer.x - 0.129 + close * 0.63, 2.51 + 0.23 * close, buyer.z - 0.394).project(
-    camera,
-  )
+  const bubble = new T.Vector3(
+    buyer.x - 0.129 + close * 0.63,
+    (inPen() || stage === 7 ? 2.12 : 2.51) + 0.23 * close,
+    buyer.z - 0.394,
+  ).project(camera)
   const x = ((1 + bubble.x) * width) / 2
   const maxX = width - orderUI.offsetWidth / 2 - 9
   orderUI.style.left = Math.min(x, maxX) + 'px'
@@ -335,7 +338,7 @@ async function travelTo(next, crossing = false) {
     focus.set(0.22, 0, -1.49)
     velocity.set(0, 0)
   }
-  if (crossing && walkTarget !== undefined) aim(-0.2, 0.34)
+  if (crossing && walkTarget !== undefined) aim(-0.2, laneZ)
   latched = pads.findIndex((p) => distance(p) < 0.75)
   hold = latched < 0 ? 0 : 1
   depositTime = 0
@@ -512,10 +515,11 @@ for (const [i, el] of routes.entries()) {
     walkTarget = stage + (i ? -1 : 1)
     const sign = i ? 1 : -1
     // Approach the lane from beyond the pen before crossing the zone boundary.
-    const exit = { x: sign * 7, z: 0.34 }
-    if (!penObstacles(stage, account.state).length) aim(Math.max(-4, Math.min(1, player.x)), 0.34, exit)
+    const exit = { x: sign * (span / 2 + 1), z: laneZ }
+    if (player.x > 5.75 && player.z > 1.5) aim(player.x, laneZ, exit)
+    else if (!penObstacles(stage, account.state).length) aim(Math.max(-4, Math.min(1, player.x)), laneZ, exit)
     else if (sign > 0 && player.z > 1.1 && player.x < 2) aim(1.24, 1.1, exit)
-    else aim(sign * 4.65, 0.34, exit)
+    else aim(sign * 4.65, laneZ, exit)
   }
 }
 function projectSigns() {
@@ -560,11 +564,14 @@ function projectSigns() {
     label.style.height = hired ? (clockSign.scale.y * height) / viewH + 'px' : ''
     const p = pos.copy(hired ? clockSign.position : places[j])
     if (!j) p.z += 0.4 + 0.98 * (1 - T.MathUtils.smoothstep(distance(pads[0]), 0.8, 1.9))
+    // Keep the offer above the spinning cap and clear of the main walking lane.
+    const offer = j === 1 && !hired
+    if (offer) p.y = 1.16
     p.project(camera)
     const x = ((1 + p.x) * width) / 2
     label.style.left =
       !hired && x > -45 && x < width + 45 ? 'clamp(6.7em, ' + x + 'px, calc(100% - 6.7em))' : x + 'px'
-    label.style.top = ((1 - p.y) * height) / 2 + 'px'
+    label.style.top = ((1 - p.y) * height) / 2 - (offer ? label.offsetHeight : 0) + 'px'
     label.classList.toggle('ready', roster.coins >= cost)
     label.querySelector('i').hidden = hired || !cost
     if (!j) {
@@ -913,7 +920,7 @@ function updateEstate(dt) {
       continue
     }
     z.scene.position.x = (stage - i) * span
-    z.scene.visible = !practiceMode && Math.abs(z.scene.position.x - player.x) < viewW / 2 + 7
+    z.scene.visible = !practiceMode && Math.abs(z.scene.position.x - focus.x) < viewW / 2 + span / 2 + 1.5
     if (!z.scene.visible) continue
     const s = state.fields[i]
     if (z.sails) z.sails.rotation.z = 0.62 - clock * 0.48
@@ -1195,24 +1202,15 @@ function walk(dt) {
   if (saved && !gameModes.active) {
     const fences = penObstacles(stage, account.state)
     resolveFences(player, fences)
-    const road = Math.abs(player.z - 0.34) < 1.36
-    const left = unlocked(account.state, stage + 1),
-      right = stage > 0
-    const limit = span / 2 + 0.01
-    player.z = T.MathUtils.clamp(player.z, -7.75, 5.87)
-    // Keep an open east-west lane between the gardens and the customers.
-    if (oldX < -5.29 || (right && oldX > 5.29)) player.z = T.MathUtils.clamp(player.z, -0.98, 1.66)
-    player.x = Math.max(player.x, road && left ? -limit : -5.28)
+    farmBounds(player, oldX, stage, unlocked(account.state, stage + 1))
     if (stage === 0) {
       workshopBounds(player, oldX, !!truck)
       if (oldX < bridge.x && onIsland(player)) toast('Gear Workshop')
-    } else player.x = Math.min(player.x, road && right ? limit : 5.28)
-    if ((stage < 5 || gameModes.active || stage === 7) && player.x > 2 && player.x <= 5.28 && player.z < -1.7)
-      player.x = 2
+    }
     const workers = stage < 2 ? [hands[stage]] : (staff[stage] ?? chapter?.crew)
     if (workers?.length) resolveWorkers(player, workers, fences, { x: oldX, z: oldZ }, dt * speedLimit)
     if (
-      (player.x < -span / 2 || (right && player.x > span / 2)) &&
+      (player.x < -span / 2 || (stage > 0 && player.x > span / 2)) &&
       !payout &&
       !work?.busy &&
       !purchasing &&
@@ -1710,6 +1708,7 @@ function frame(now) {
   requestAnimationFrame(frame)
 }
 function mountWork() {
+  document.body.classList.toggle('orchard', stage === 7 && !!chapter)
   document.body.classList.remove('producing', 'pen', 'coop', 'pasture')
   $('work').hidden = $('trough-label').hidden = $('basket-label').hidden = true
   $('site-tags').replaceChildren()
