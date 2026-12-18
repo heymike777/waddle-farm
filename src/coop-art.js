@@ -16,6 +16,31 @@ import {
 
 export const henPace = 0.5
 
+// Stagger the rows so a grazing sheep reaches into a gap in the next row.
+// Each patch has a fixed ground position and a heading in radians.
+const sheepPatches = [
+  [-2.61, -0.76, -0.24],
+  [-0.34, 0.47, 0.03],
+  [-1.13, 1.74, 0.38],
+  [0.46, -0.83, 0.32],
+  [-1.86, 0.47, -0.07],
+  [-2.67, 1.61, 0.85],
+  [-1.1, -0.76, -0.02],
+  [0.48, 1.76, -0.24],
+]
+
+export function grazingPatch(parent, x, z, angle) {
+  const patch = group(parent, x, 0, z)
+  patch.rotation.y = angle
+  for (const side of [-1, 1]) {
+    const grass = group(patch, side * 0.23, 0, 1)
+    for (const blade of [-1, 0, 1])
+      ball(grass, blade ? 0x57ad25 : 0xa2df36, blade * 0.064, 0.087, 0, 0.09, 0.23, 0.085).rotation.z =
+        -blade * 0.55
+  }
+  return patch
+}
+
 function egg(parent, x, y, z, size = 1) {
   const o = group(parent, x, y, z)
   ball(o, 0xfffcf2, 0, 0, 0, 0.41, 0.51, 0.41)
@@ -209,7 +234,20 @@ export function penScene(root, plots, grain, critter, zone) {
   })
   let arrival = -10,
     newRow = -10
-  const animals = Array.from({ length: sheep ? 8 : 5 }, () => critter(g, zone))
+  const animals = sheep
+    ? sheepPatches.map((p, j) => {
+        const patch = grazingPatch(g, ...p)
+        const animal = critter(patch, zone)
+        const pace = 1.06 + 0.1 * Math.sin(j * 2.4)
+        return {
+          base: patch,
+          animate(t, jump) {
+            animal.base.position.y = jump
+            animal.pose(t * pace + j * 5.37)
+          },
+        }
+      })
+    : Array.from({ length: 5 }, () => critter(g, zone))
   const beds = sheep
     ? []
     : nests.map(({ x, z }, j) => {
@@ -415,29 +453,23 @@ export function penScene(root, plots, grain, critter, zone) {
       })
       lastEggs = eggs
       const total = flockSize(s, zone)
-      const walkTime = sheep ? t : t * henPace
+      const walkTime = t * henPace
       animals.forEach((h, j) => {
         const age = j === total - 1 ? Math.min(1, (t - arrival) / 0.88) : 1
         const jump = Math.abs(Math.sin(age * PI * 2)) * (1 - age) * 0.95
         h.base.scale.setScalar(
-          j < total ? (sheep ? 0.87 : 0.83) * Math.min(1, age * 4) * (1 + jump * 0.28) : 0.001,
+          j < total ? (sheep ? 0.81 : 0.83) * Math.min(1, age * 4) * (1 + jump * 0.28) : 0.001,
         )
-        const feeding = !!next
-        const phase = walkTime * 1.6 + j * 2.1
+        if (j >= total) return
         if (sheep) {
-          const row = Math.floor(j / 3)
-          h.base.position.set(
-            -2.51 + (j % 3) * 1.32 + (row === 2 ? 0.52 : 0) + 0.21 * Math.sin(phase * 0.66),
-            jump,
-            -0.5 + row * 1.12 + 0.19 * Math.cos(phase),
-          )
-          h.base.rotation.y = 0.34 + 0.6 * Math.cos(phase * 0.5)
-          h.pose(t + 0.36 * j, feeding, true)
+          h.animate(t, jump)
           return
         }
+        const feeding = !!next
+        const phase = walkTime * 1.6 + j * 2.1
         h.base.position.set(-2.51 + j * 0.765 + 0.16 * Math.sin(phase), jump, -0.65 + 0.33 * Math.cos(phase))
         h.base.rotation.y = (feeding ? -2.68 : 0) + 0.4 * Math.cos(phase)
-        h.pose(walkTime + 0.36 * j, feeding, false)
+        h.pose(walkTime + 0.36 * j, feeding)
       })
     },
     clearStack() {

@@ -4,9 +4,9 @@ function ease(x) {
 }
 
 // Two short strides towards the grass. Feet are ordered hind, front on each side.
-const stride = 0.19
-
-export function cowMotion(base, body, face, muzzle, feet) {
+export function grazingMotion(base, body, face, muzzle, feet, sheep = false) {
+  const stride = sheep ? 0.15 : 0.19
+  const muzzleHeight = muzzle.position.y
   const rest = feet.map(({ leg }) => leg.position.z)
   return (time) => {
     const t = time % 14
@@ -41,10 +41,13 @@ export function cowMotion(base, body, face, muzzle, feet) {
     // Reach down and forward from the shoulders, then crop the grass.
     const bite = 0.5 + 0.5 * Math.sin(time * 3.4)
     const search = Math.sin(time * 1.65) * grazing
-    face.position.set(0.055 * search, 0.67 - grazing * (0.193 + 0.026 * bite), 0.48 + 0.16 * grazing)
-    face.rotation.x = grazing * (0.65 + 0.07 * bite) + 0.035 * sway
+    // The sheep's short nose needs a deeper bow to reach the blades.
+    const drop = sheep ? 0.28 : 0.193
+    const pitch = sheep ? 0.83 : 0.65
+    face.position.set(0.055 * search, 0.67 - grazing * (drop + 0.026 * bite), 0.48 + 0.16 * grazing)
+    face.rotation.x = grazing * (pitch + 0.07 * bite) + 0.035 * sway
     face.rotation.y = 0.16 * search
     muzzle.position.x = 0.014 * chewing
-    muzzle.position.y = -0.138 + 0.008 * chewing
+    muzzle.position.y = muzzleHeight + 0.008 * chewing
   }
 }

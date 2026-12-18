@@ -5,8 +5,8 @@ import { walkWorker } from './worker-motion.js'
 import { beaver, workCap } from './beaver.js'
 import { group, ball, cyl, ring, box, shade, PI, TAU } from './toys.js'
 import { penFences } from './pen-fences.js'
-import { henPace, penScene } from './coop-art.js'
-import { cowMotion } from './cow-motion.js'
+import { grazingPatch, henPace, penScene } from './coop-art.js'
+import { grazingMotion } from './grazing-motion.js'
 import { carrot } from './animals.js'
 import { windmill, fence, counter } from './farm.js'
 import { buildSites, station, cropAt, plotEnd, nearSite, dairyCow, secondCow } from './work-sites.js'
@@ -69,20 +69,22 @@ function critter(parent, kind) {
     for (const s of sides) ball(muzzle, 0x804437, 0.12 * s, 0.016, 0.126, 0.057)
     ring(body, 0xe72d24, 0, 0.47, 0.32, 0.346, 0.044)
     ball(body, gold, 0, 0.325, 0.69, 0.17)
-    return { base, pose: cowMotion(base, body, face, muzzle, feet) }
+    return { base, pose: grazingMotion(base, body, face, muzzle, feet) }
   } else {
     for (const s of [-1, 0, 1]) ball(face, ivory, 0.169 * s, 0.237, 0.135, 0.251, 0.22, 0.266)
-    ball(face, 0xf3a4a0, 0, -0.073, 0.32, 0.127, 0.083, 0.061)
+    const muzzle = group(face, 0, -0.073, 0.32)
+    ball(muzzle, 0x805645, 0, -0.045, -0.03, 0.25, 0.16, 0.125)
+    ball(muzzle, 0xf3a4a0, 0, 0, 0.027, 0.127, 0.083, 0.061)
+    return { base, pose: grazingMotion(base, body, face, muzzle, feet, true) }
   }
   return {
     base,
-    pose(t, working, wool) {
+    pose(t, working) {
       const step = Math.sin(t * 7)
       body.position.y = 0.045 * Math.abs(step)
       face.rotation.x = working ? 0.5 + 0.4 * Math.sin(t * 6) : 0.045 * Math.sin(t * 3)
       face.rotation.z = 0.1 * Math.sin(t * 2)
       feet.forEach(({ leg }, j) => (leg.rotation.x = (j % 2 ? 1 : -1) * 0.34 * step))
-      fleece.scale.setScalar(wool ? 1 : 0.001)
     },
   }
 }
@@ -251,7 +253,6 @@ function constructionPad(parent, i, j, point) {
     const miniature = critter(item, i)
     miniature.base.scale.setScalar(0.78)
     miniature.base.position.y = -0.38
-    miniature.pose(0, false, i === 3)
   } else if (i === 3 && j === 1) {
     grain(item, true).scale.setScalar(0.76)
     item.rotation.x = 0.36
@@ -356,21 +357,15 @@ function workshops(root, i, plots) {
           -1.05 + Math.cos(phase * 1.3) * (feeding ? 0.46 : 1.15),
         )
         a.base.rotation.y = feeding ? -2.16 : 0.48 + 0.65 * Math.cos(phase)
-        a.pose(walkTime + 0.53 * j, feeding, !feeding)
+        a.pose(walkTime + 0.53 * j, feeding)
       })
     }
   }
   if ([5, 6, 9].includes(i)) {
     function pasture({ x, z, size }, angle, rate, offset) {
-      const patch = here(group(g), x, z, size)
-      patch.rotation.y = angle
+      const patch = grazingPatch(g, x, z, angle)
+      patch.scale.setScalar(size)
       const cow = critter(patch, 5)
-      for (const side of sides) {
-        const tuft = group(patch, side * 0.23, 0, 1)
-        for (const blade of [-1, 0, 1])
-          ball(tuft, blade ? 0x57ad25 : 0xa2df36, blade * 0.064, 0.087, 0, 0.09, 0.23, 0.085).rotation.z =
-            -blade * 0.55
-      }
       tick.push((s, t) => cow.pose(t * rate + offset))
       return patch
     }
