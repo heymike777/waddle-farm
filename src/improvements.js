@@ -1,3 +1,4 @@
+import { isHire, shiftLabel } from './economy.js'
 import { markets, prime, sites, workers, storagePad } from './chapter.js'
 import { cycleSeconds, flockSize, penPlots } from './coop.js'
 
@@ -5,6 +6,10 @@ import { cycleSeconds, flockSize, penPlots } from './coop.js'
 // comparison as its preview, only after the wallet confirms the upgrade.
 export function improvement(i, j, s) {
   const level = s.upgrades[j]
+  if (isHire(i, j)) {
+    const name = i === 8 ? workers[j] : j === i ? 'Feed keeper' : i === 2 ? 'Egg seller' : 'Wool seller'
+    return [name + ' hired', shiftLabel + ' · Real time · No auto-renewal']
+  }
   const increase = (n) => n + ' → ' + (n + 1)
   const faster = (seconds) => seconds + 's → ' + (seconds - 1) + 's'
   if (i === 2 || i === 3) {
@@ -19,10 +24,6 @@ export function improvement(i, j, s) {
       return hens
         ? ['Hen added', increase(n) + ' hens · up to ' + (n + 1) + ' eggs per cycle']
         : ['Sheep added', increase(n) + ' sheep · ' + (n + 1) + ' wool per bundle']
-    if (j === i)
-      return ['Feed keeper hired', hens ? 'Carries wheat to the hens' : 'Carries grass to the flock']
-    if (j === i + 1)
-      return ['Seller hired', hens ? 'Delivers eggs to customers' : 'Delivers wool to customers']
     if (hens) return ['Faster feeding', 'Egg cycle · ' + time]
     if (j === 1)
       return [
@@ -46,17 +47,6 @@ export function improvement(i, j, s) {
       increase(1 + s.upgrades.reduce((n, k) => n + k, 0)) +
         ' honey per batch' +
         (prime.includes(j) ? ' · −2s' : ''),
-    ]
-  if (i === 8)
-    return [
-      workers[j] + ' hired',
-      [
-        'Harvests wheat',
-        'Feeds hens to produce eggs',
-        'Takes wheat to the mill',
-        'Bakes bread from flour',
-        'Delivers orders for coins',
-      ][j],
     ]
   return [markets[j] + ' stall', 'Sales bonus · +' + 25 * level + '% → +' + 25 * (level + 1) + '%']
 }

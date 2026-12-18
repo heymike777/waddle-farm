@@ -20,7 +20,20 @@ const BREAD: usize = 6;
 const CAKE: usize = 9;
 const APPLE: usize = 10;
 const HONEY: usize = 11;
-const PRICES: [u32; 12] = [2, 4, 8, 9, 10, 12, 24, 36, 40, 74, 6, 14];
+use super::economy::{
+    FESTIVAL_PRICES, ORDER_BONUS, ORDER_MULTIPLIER, PRICES, ROUND_BONUS, SHIFT, UPGRADES,
+};
+pub const ROLES: [(u8, usize, usize); 9] = [
+    (2, 2, 0),
+    (2, 3, 1),
+    (3, 3, 2),
+    (3, 4, 3),
+    (8, 0, 4),
+    (8, 1, 5),
+    (8, 2, 6),
+    (8, 3, 7),
+    (8, 4, 8),
+];
 const RECIPES: [[u8; 3]; 4] = [[2, 0, 0], [2, 1, 0], [1, 1, 1], [3, 2, 2]];
 fn build_site(zone: u8, k: usize) -> Option<(i16, i16)> {
     let sites: &[(i16, i16)] = match zone {
@@ -123,25 +136,15 @@ impl Stage {
     }
     fn buy(&mut self, i: u8, k: usize) -> ProgramResult {
         check(k < 6)?;
-        let (limit, price) = match i {
-            2 | 3 if k == usize::from(i) + 2 => (2, if self.upgrades[k] == 0 { 80 } else { 240 }),
-            4 | 6 if k == 1 => (1, 96),
-            5 if k == 2 => (1, 160),
-            2 => [(3, 24), (2, 40), (1, 32), (1, 48), (0, 0), (0, 0)][k],
-            3 => [(5, 24), (2, 40), (2, 32), (1, 32), (1, 48), (0, 0)][k],
-            4 if k == 0 => (1, 60),
-            5 if k < 2 => (2, 48),
-            6 if k == 0 => (2, 60),
-            7 => {
-                check(self.site & (1 << k) == 0)?;
-                self.site |= 1 << k;
-                (1, 36)
-            }
-            8 if k < 5 => (1, 48),
-            9 if k < 4 => (2, 48),
-            _ => return Err(INVALID),
-        };
-        check(self.upgrades[k] < limit)?;
+        let price = *UPGRADES
+            .get(usize::from(i))
+            .and_then(|zone| zone.get(k))
+            .and_then(|levels| levels.get(usize::from(self.upgrades[k])))
+            .ok_or(INVALID)?;
+        if i == 7 {
+            check(self.site & (1 << k) == 0)?;
+            self.site |= 1 << k;
+        }
         self.coins = self.coins.checked_sub(price).ok_or(INVALID)?;
         self.upgrades[k] += 1;
         if i == 8 {
@@ -185,7 +188,15 @@ impl Stage {
             any |= n > 0;
             done &= self.delivered[j] == amount;
             value = value
-                .checked_add(PRICES[kind].checked_mul(u32::from(amount)).ok_or(INVALID)?)
+                .checked_add(
+                    (if i == 9 {
+                        FESTIVAL_PRICES[k]
+                    } else {
+                        PRICES[kind]
+                    })
+                    .checked_mul(u32::from(amount))
+                    .ok_or(INVALID)?,
+                )
                 .ok_or(INVALID)?;
         }
         // Independent festival queues accept complete deliveries only.
@@ -199,6 +210,12 @@ impl Stage {
         if kind != ROOT {
             self.units = self.units.checked_add(n.into()).ok_or(INVALID)?;
         }
+        let round = i == 9
+            && self
+                .stalls
+                .iter()
+                .enumerate()
+                .all(|(j, &v)| j == k || v > self.stalls[k]);
         if i == 9 {
             self.stalls[k] = self.stalls[k].checked_add(1).ok_or(INVALID)?;
             if self.stalls[k].is_multiple_of(10) {
@@ -214,6 +231,11 @@ impl Stage {
                 )
                 .ok_or(INVALID)?;
         }
+        value = value
+            .checked_mul(ORDER_MULTIPLIER[i as usize])
+            .and_then(|v| v.checked_add(ORDER_BONUS[i as usize]))
+            .and_then(|v| v.checked_add(if round { ROUND_BONUS } else { 0 }))
+            .ok_or(INVALID)?;
         self.coins = self.coins.checked_add(value).ok_or(INVALID)?;
         self.xp = self.xp.checked_add(10 + value / 2).ok_or(INVALID)?;
         Ok(())
@@ -635,7 +657,7 @@ impl Stage {
             8 => {
                 self.buy(i, k)?;
                 if (hire..hire + 2).contains(&k) {
-                    self.jobs[k - hire + 1] = 0;
+                    // Preserve worker cargo across shifts.
                     self.set_hand_time(k - hire, t);
                 }
             }
@@ -651,7 +673,56 @@ impl Stage {
         }
         Ok(())
     }
-    pub fn visit(&mut self, i: u8, payload: &[u8], now: i64) -> ProgramResult {
+    pub fn expire_crew(&mut self, ends: &[u32; 9], now: u32) {
+        for j in 0..5 {
+            if ends[4 + j] <= now {
+                self.flags &= !(1 << j);
+            }
+        }
+    }
+
+    pub fn timed_visit(
+        &mut self,
+        i: u8,
+        payload: &[u8],
+        now: i64,
+        ends: &mut [u32; 9],
+    ) -> ProgramResult {
+        check(payload.len() == 14)?;
+        let seconds = u32::try_from(now / 1000).map_err(|_| INVALID)?;
+        let op = payload[0];
+        let k = usize::from(payload[13]);
+        if i == 8 {
+            self.expire_crew(ends, seconds);
+        }
+        let slot = if matches!(op, 14..=17) {
+            usize::from(i) + usize::from(op >= 16)
+        } else {
+            k
+        };
+        let role = ROLES.iter().find(|&&(zone, j, _)| zone == i && j == slot);
+        if matches!(op, 14..=17) || (i == 8 && op == 10) {
+            let &(_, _, index) = role.ok_or(INVALID)?;
+            // A signed move already in flight may settle under the normal timestamp window.
+            let at = i64::from_le_bytes(payload[5..13].try_into().map_err(|_| INVALID)?);
+            check(at / 1000 < i64::from(ends[index]) && (op != 10 || seconds < ends[index]))?;
+        }
+        if op == 8 {
+            if let Some(&(_, _, index)) = role {
+                check(seconds >= ends[index])?;
+                self.upgrades[k] = 0;
+                self.visit(i, payload, now)?;
+                ends[index] = seconds.checked_add(SHIFT).ok_or(INVALID)?;
+                // Never let a new shift collect work from before its purchase.
+                if i == 8 {
+                    self.ready[4] = self.ready[4].max(seconds);
+                }
+                return Ok(());
+            }
+        }
+        self.visit(i, payload, now)
+    }
+    fn visit(&mut self, i: u8, payload: &[u8], now: i64) -> ProgramResult {
         check(payload.len() == 14)?;
         let a = super::Action::try_from_slice(&payload[..13])?;
         let k = usize::from(payload[13]);
@@ -903,8 +974,12 @@ mod tests {
                 _ => &[0, 1, 2, 3, 0, 1, 2, 3],
             };
             let mut bought = 0;
-            for step in 0..120 {
-                if s.coins >= 60 && bought < upgrades.len() {
+            for step in 0..240 {
+                if bought < upgrades.len()
+                    && s.coins
+                        >= UPGRADES[i as usize][upgrades[bought]]
+                            [s.upgrades[upgrades[bought]] as usize]
+                {
                     act(&mut s, i, 8, upgrades[bought]);
                     bought += 1;
                 }
@@ -968,11 +1043,11 @@ mod tests {
                 let mut s = Stage::default();
                 let p = build_site(zone, j).unwrap();
                 assert!(pen_visit(&mut s, zone, 8, j as u8, p, 5).is_err());
-                s.coins = 200;
+                s.coins = 2000;
                 assert!(pen_visit(&mut s, zone, 8, j as u8, (0, 810), 5).is_err());
                 pen_visit(&mut s, zone, 8, j as u8, p, 5).unwrap();
                 assert_eq!(s.upgrades[j], 1);
-                assert!(s.coins < 200);
+                assert!(s.coins < 2000);
                 assert_eq!(s.position, p);
             }
         }
@@ -1031,7 +1106,7 @@ mod tests {
     #[test]
     fn second_mill_does_not_speed_up_elapsed_batches() {
         let mut s = Stage::default();
-        s.coins = 60;
+        s.coins = 480;
         s.stock[GRAIN] = 30;
         s.act(4, 2, 0, 10).unwrap();
         s.act(4, 8, 0, 22).unwrap();
@@ -1042,7 +1117,7 @@ mod tests {
     #[test]
     fn walking_to_mill_processes_and_sells_an_upgraded_batch() {
         let mut s = Stage {
-            coins: 60,
+            coins: 480,
             ..Stage::default()
         };
         pen_visit(&mut s, 4, 0, 0, super::super::PLOTS[0], 10).unwrap();
@@ -1057,7 +1132,7 @@ mod tests {
         pen_visit(&mut s, 4, 2, 0, (1000, -4230), 20).unwrap();
         assert!(pen_visit(&mut s, 4, 7, 0, pad, 22).is_err());
         pen_visit(&mut s, 4, 7, 0, super::super::SALE, 22).unwrap();
-        assert_eq!((s.coins, s.units, s.sales), (20, 2, 1));
+        assert_eq!((s.coins, s.units, s.sales), (48, 2, 1));
     }
     #[test]
     fn production_fields_respect_harvest_timers() {
@@ -1088,7 +1163,7 @@ mod tests {
                 2
             )
             .is_err());
-            s.coins = 80;
+            s.coins = if zone == 2 { 750 } else { 650 };
             pen_visit(
                 &mut s,
                 zone,
@@ -1137,7 +1212,7 @@ mod tests {
             assert!(pen_visit(&mut s, zone, 17, 0, FIELD, 20).is_err());
             let mut restored = Stage::try_from_slice(&borsh::to_vec(&s).unwrap()).unwrap();
             pen_visit(&mut restored, zone, 17, 0, super::super::SALE, 20).unwrap();
-            assert_eq!(restored.coins, if zone == 2 { 16 } else { 27 });
+            assert_eq!(restored.coins, if zone == 2 { 24 } else { 27 });
             assert_eq!(restored.units, u32::from(zone));
             assert_eq!(restored.sales, 1);
             assert_eq!(&restored.stock[..4], player.as_slice());
@@ -1152,7 +1227,7 @@ mod tests {
     #[test]
     fn seller_finishes_partial_orders_and_keeps_surplus() {
         let mut s = Stage {
-            coins: 48,
+            coins: 450,
             ..Stage::default()
         };
         s.stalls[1] = 9;
@@ -1162,10 +1237,10 @@ mod tests {
         visit(&mut s, 16, 6, BASKET_POINT, 5).unwrap();
         assert_eq!((s.jobs[2], s.stalls[1]), (6, 3));
         visit(&mut s, 17, 0, super::super::SALE, 7).unwrap();
-        assert_eq!((s.jobs[2], s.coins, s.units), (5, 16, 2));
+        assert_eq!((s.jobs[2], s.coins, s.units), (5, 24, 2));
         assert!(visit(&mut s, 17, 0, super::super::SALE, 8).is_err());
         visit(&mut s, 17, 0, super::super::SALE, 9).unwrap();
-        assert_eq!((s.jobs[2], s.coins, s.units), (2, 40, 5));
+        assert_eq!((s.jobs[2], s.coins, s.units), (2, 60, 5));
     }
     #[test]
     fn pasture_checks_contact_cooldown_and_old_jobs() {
@@ -1192,7 +1267,7 @@ mod tests {
     #[test]
     fn pasture_upgrades_unlock_real_grass_and_improve_the_flock() {
         let mut s = Stage {
-            coins: 136,
+            coins: 870,
             ..Stage::default()
         };
         for zone in [2, 3] {
@@ -1226,9 +1301,9 @@ mod tests {
             pen_visit(&mut s, 3, 1, 0, FEED, t + 2).unwrap();
             pen_visit(&mut s, 3, 13, 0, BASKET_POINT, t + 24).unwrap();
             pen_visit(&mut s, 3, 7, 0, super::super::SALE, t + 25).unwrap();
-            if s.upgrades[0] < 5 && s.coins >= 24 {
+            if s.upgrades[0] < 5 && s.coins >= UPGRADES[3][0][s.upgrades[0] as usize] {
                 pen_visit(&mut s, 3, 8, 0, build_site(3, 0).unwrap(), t + 27).unwrap();
-            } else if s.upgrades[1] < 2 && s.coins >= 40 {
+            } else if s.upgrades[1] < 2 && s.coins >= UPGRADES[3][1][s.upgrades[1] as usize] {
                 pen_visit(&mut s, 3, 8, 1, build_site(3, 1).unwrap(), t + 27).unwrap();
             }
             if s.stars == 7 {
@@ -1258,7 +1333,7 @@ mod tests {
         assert_eq!((s.coins, s.delivered[0]), (0, 1));
         visit(&mut s, 12, 1, (-1030, 550), 12).unwrap();
         visit(&mut s, 7, 0, super::super::SALE, 13).unwrap();
-        assert_eq!((s.coins, s.units, s.sales), (16, 2, 1));
+        assert_eq!((s.coins, s.units, s.sales), (24, 2, 1));
     }
     #[test]
     fn collect_only_within_reach_of_the_oval_basket() {
@@ -1317,7 +1392,7 @@ mod tests {
     #[test]
     fn extra_cow_and_wheat_only_boost_future_work() {
         let mut s = Stage::default();
-        s.coins = 160;
+        s.coins = 950;
         s.stock[GRAIN] = 4;
         s.act(5, 3, 0, 10).unwrap();
         s.act(5, 8, 2, 11).unwrap();
@@ -1328,7 +1403,7 @@ mod tests {
         assert_eq!(s.stock[MILK], 9);
         for zone in [4, 6] {
             let mut field = Stage::default();
-            field.coins = 96;
+            field.coins = if zone == 4 { 720 } else { 1100 };
             field.act(zone, 8, 1, 1).unwrap();
             pen_visit(&mut field, zone, 0, 0, super::super::PLOTS[0], 10).unwrap();
             assert_eq!(field.stock[GRAIN], 6);
@@ -1390,7 +1465,7 @@ mod tests {
                 .unwrap();
             }
             visit(&mut s, 7, 0, super::super::SALE, t + 25).unwrap();
-            if s.coins >= 24 && s.upgrades[0] < 3 {
+            if s.upgrades[0] < 3 && s.coins >= UPGRADES[2][0][s.upgrades[0] as usize] {
                 visit(&mut s, 8, 0, build_site(2, 0).unwrap(), t + 27).unwrap();
             }
             if s.stars == 7 {
@@ -1411,6 +1486,51 @@ mod tests {
         supply(&mut dairy, 5, EGG, 2);
         supply(&mut dairy, 5, ROOT, 3);
         act(&mut dairy, 5, 7, 0);
-        assert_eq!((dairy.delivered, dairy.coins, dairy.sales), ([0; 3], 52, 1));
+        assert_eq!((dairy.delivered, dairy.coins, dairy.sales), ([0; 3], 84, 1));
+    }
+
+    #[test]
+    fn all_hires_require_a_new_payment_after_ten_minutes() {
+        for (zone, k, index) in ROLES {
+            let mut ends = [0; 9];
+            let price = UPGRADES[zone as usize][k][0];
+            let mut s = Stage {
+                coins: 2 * price,
+                ..Stage::default()
+            };
+            let hire = |s: &mut Stage, ends: &mut [u32; 9], at: i64| {
+                let p = borsh::to_vec(&(8u8, build_site(zone, k).unwrap(), at, k as u8)).unwrap();
+                s.timed_visit(zone, &p, at, ends)
+            };
+            hire(&mut s, &mut ends, 1_000_000).unwrap();
+            assert_eq!(ends[index], 1600);
+            assert_eq!(ends.iter().filter(|&&e| e != 0).count(), 1);
+            assert!(hire(&mut s, &mut ends, 1_599_999).is_err());
+            assert_eq!(s.coins, price);
+            if zone == 8 {
+                s.expire_crew(&ends, 1600);
+                assert_eq!(s.flags, 0);
+                let before = s.clone();
+                s.away(50_000).unwrap();
+                assert_eq!(s, before);
+            } else if k == zone as usize {
+                let p = borsh::to_vec(&(14u8, super::super::PLOTS[0], 1_600_000i64, 0u8)).unwrap();
+                assert!(s.timed_visit(zone, &p, 1_600_000, &mut ends).is_err());
+            }
+            hire(&mut s, &mut ends, 1_600_000).unwrap();
+            assert_eq!((s.coins, ends[index], s.upgrades[k]), (0, 2200, 1));
+        }
+    }
+
+    #[test]
+    fn festival_round_reward_needs_all_four_stalls() {
+        let mut s = Stage {
+            stock: [10; 12],
+            ..Stage::default()
+        };
+        for (k, coins) in [(0, 48), (0, 96), (1, 160), (3, 208), (2, 808), (2, 1108)] {
+            s.ship(9, k).unwrap();
+            assert_eq!(s.coins, coins);
+        }
     }
 }

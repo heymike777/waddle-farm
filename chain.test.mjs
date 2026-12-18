@@ -162,8 +162,34 @@ test('v3 reads the original route once, then respects only confirmed land deposi
   data[175] = 1
   data.writeUInt16LE(3245, 176)
   const state = decodeFarm(data, wallet)
-  assert.equal(state.frontier, 1)
-  assert.equal(state.paid, 3245)
+  assert.equal(state.frontier, 2)
+  assert.equal(state.paid, 0)
+  assert.equal(state.coins, 2045)
   data[475] = 2
   assert.throws(() => decodeFarm(data, wallet))
+})
+
+test('FD1 decodes eleven independent shift deadlines without changing account size', () => {
+  const { wallet } = sessionSigner()
+  const data = Buffer.alloc(1190)
+  data[0] = 3
+  data.set(bs58.decode(wallet), 1)
+  data.write('FD1', 273)
+  data.write('FD1', 472)
+  data[174] = 2
+  data[175] = 9
+  data.writeUInt32LE(99, 185)
+  data.writeUInt32LE(100, 384)
+  for (let j = 0; j < 9; j++) data.writeUInt32LE(101 + j, 189 + j * 4)
+  const { fields } = decodeFarm(data, wallet)
+  assert.deepEqual(
+    [
+      fields[0].until[0],
+      fields[1].until[0],
+      ...fields[2].until.slice(2, 4),
+      ...fields[3].until.slice(3, 5),
+      ...fields[8].until.slice(0, 5),
+    ],
+    Array.from({ length: 11 }, (_, j) => 99 + j),
+  )
 })

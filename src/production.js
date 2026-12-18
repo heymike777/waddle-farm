@@ -1,3 +1,4 @@
+import { isHire, onShift, timeLeft, shiftLabel } from './economy.js'
 import {
   worldJobs,
   jobPoint,
@@ -97,8 +98,9 @@ export function production({ account, player, walk, changed, upgradeNotice }) {
     const stock = s.stock.flatMap((n, id) => (n ? [[id, n]] : []))
     prices.forEach((el, j) => {
       const [label, max, cost] = upgradeOffer(i, j, s)
-      const owned = s.upgrades[j] >= max
-      el.hidden = owned && i !== 8 && !(i === 7 && s.upgrades.includes(0))
+      const rental = isHire(i, j)
+      const owned = rental ? onShift(s, j, last) : s.upgrades[j] >= max
+      el.hidden = owned && !rental && !(i === 7 && s.upgrades.includes(0))
       if (el.hidden) return
       const title =
         i === 7
@@ -111,18 +113,23 @@ export function production({ account, player, walk, changed, upgradeNotice }) {
             ? '✿ Hive'
             : 'Hive'
           : (storagePad(i, j) && s.upgrades[j] ? '🧺' : buildIcons[i][j]) + ' ' + title
-      el.lastChild.textContent = owned
-        ? i === 8
-          ? s.flags & (1 << j)
-            ? 'Ⅱ Pause'
-            : '▶ Resume'
-          : 'Move hive'
-        : (max > 1 ? s.upgrades[j] + '/' + max + ' · ' : '') + cost
+      el.lastChild.textContent = rental
+        ? owned
+          ? timeLeft(s, j, last) + (i === 8 ? (s.flags & (1 << j) ? ' · Ⅱ' : ' · ▶') : '')
+          : shiftLabel + ' · ' + cost
+        : owned
+          ? 'Move hive'
+          : (max > 1 ? s.upgrades[j] + '/' + max + ' · ' : '') + cost
       el.classList.toggle('owned', owned)
       el.classList.toggle('ready', !owned && s.coins >= cost)
       el.setAttribute(
         'aria-label',
-        owned ? title + ' · ' + el.lastChild.textContent : label + ' · ' + cost + ' coins',
+        owned
+          ? title +
+              ' · ' +
+              el.lastChild.textContent +
+              (i === 8 ? ' · ' + (s.flags & (1 << j) ? 'Pause work' : 'Resume work') : '')
+          : label + (rental ? ' · ' + shiftLabel : '') + ' · ' + cost + ' coins',
       )
     })
     if (pen) {
@@ -268,12 +275,17 @@ export function production({ account, player, walk, changed, upgradeNotice }) {
     }
     if (j < 0 || waiting || busy) return
     const [label, limit, cost] = upgradeOffer(i, j, s)
-    if (s.upgrades[j] >= limit) {
+    if (isHire(i, j) ? onShift(s, j) : s.upgrades[j] >= limit) {
+      hold = 1
       // A built hive or hired crew member only changes state on an explicit visit.
       if (j !== intent) return
       intent = -1
       if (i === 8 || (i === 7 && s.upgrades.includes(0))) void submit({ op: i === 8 ? 10 : 11, arg: j })
       return
+    }
+    if (intent === j) {
+      intent = -1
+      hold = 1
     }
     if (hold >= 1) return
     const start = hold < 0.22
@@ -374,7 +386,7 @@ export function production({ account, player, walk, changed, upgradeNotice }) {
         const owned = el.classList.contains('owned')
         const overHead =
           Math.abs(player.x - point.x) < 1.02 && player.z - point.z > -0.86 && player.z - point.z < 2.1
-        const base = buy && !owned
+        const base = buy && (!owned || pen)
         const h = base
           ? 0.08
           : el.classList.contains('buyer')

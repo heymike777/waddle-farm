@@ -1,3 +1,4 @@
+import { onShift } from './economy.js'
 import { millAt } from './mill.js'
 import { shopper } from './shoppers.js'
 import { walkWorker } from './worker-motion.js'
@@ -272,7 +273,7 @@ function constructionPad(parent, i, j, point) {
   }
   return (s, t, player) => {
     const owned = s.upgrades[j] >= upgrades[i][j][1]
-    base.position.y = owned && i !== 8 ? -60 : 0
+    base.position.y = owned && !hire ? -60 : 0
     item.position.y =
       player && nearSite(player, point, 650) ? -60 : (i === 7 ? 0.31 : 0.74) + 0.05 * Math.sin(t * 3 + j)
     item.rotation.y = 0.35 * Math.sin(t * 2 + j)
@@ -435,7 +436,8 @@ function workshops(root, i, plots) {
         side: Number(Math.cos(j) > 0),
       }
       tick.push((s, t, now, dt, player) => {
-        if (!s.upgrades[j]) {
+        if (!onShift(s, j, now)) {
+          crew[j] = null
           worker.base.position.y = -60
           return
         }

@@ -1,3 +1,4 @@
+import { onShift, timeLeft, shiftLabel } from './economy.js'
 import { resolveWorkers } from './worker-motion.js'
 import { shopper } from './shoppers.js'
 import { farmhand, handAction, stepHand } from './farmhand.js'
@@ -359,6 +360,7 @@ function aimSign(e, x, z) {
       (e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom) ||
       Math.hypot(x - pads[j].x, z - pads[j].z) < 0.89
     ) {
+      if (j === 1 && !onShift(account.state, 0) && latched === 1 && hold === 1 && !purchasing) hold = 0
       aim(pads[j].x, pads[j].z)
       return true
     }
@@ -399,16 +401,21 @@ function projectSigns() {
   }
   for (const [j, label] of badges.entries()) {
     const cost = stage < 2 ? padPrice(account.state, j) : 0
-    label.hidden = practice || !cost
+    const hired = j === 1 && stage < 2 && onShift(account.state, 0)
+    label.hidden = practice || (!cost && !hired)
     if (label.hidden) continue
     const p = pos.copy(places[j]).project(camera)
     label.style.left = ((1 + p.x) * width) / 2 + 'px'
     label.style.top = ((1 - p.y) * height) / 2 + 'px'
     label.classList.toggle('ready', roster.coins >= cost)
+    label.lastElementChild.hidden = hired
     label.style.setProperty('--paid', (latched === j ? Math.max(0, hold) : 0) * 100 + '%')
-    const text = (j ? 'Hire' : '+2') + ' · ' + cost
+    const text = hired ? '⏱ ' + timeLeft(account.state, 0) : (j ? 'Hire ' + shiftLabel : '+2') + ' · ' + cost
     if (label.firstChild.textContent !== text) label.firstChild.textContent = text
-    label.setAttribute('aria-label', pads[j].name + ' · ' + cost + ' coins')
+    label.setAttribute(
+      'aria-label',
+      hired ? 'Shift remaining ' + timeLeft(account.state, 0) : text + ' coins',
+    )
   }
   const info = $('bag-count')
   info.hidden = practice || stage >= 2
@@ -441,7 +448,7 @@ async function purchase(j) {
   roster.syncCoins()
   updateLevel()
   const bonus = gameModes.sold(line.sales)
-  toast(bonus || (j ? 'Farmhand hired · Harvesting & selling!' : copy.capacity(capacity, true)))
+  toast(bonus || (j ? 'Farmhand hired · ' + shiftLabel : copy.capacity(capacity, true)))
   particles(pads[j].x, 1, pads[j].z, 18)
   note(784, 0)
   note(1046, 0.11)
@@ -457,7 +464,10 @@ function updatePads(dt) {
   }
   if (near < 0 || settlingHand || purchasing || hold >= 1 || payout || delivery.some((f) => f.age < 1)) return
   const cost = padPrice(account.state, near)
-  if (!cost) return
+  if (!cost) {
+    hold = 1
+    return
+  }
   if (roster.coins < cost) {
     if (hold === 0) toast('Earn ' + (cost - roster.coins) + ' more coins')
     hold = -1
@@ -485,7 +495,10 @@ function updateHands(dt) {
   if (gameModes.active || movingZone || purchasing) return
   for (let i = 0; i < 2; i++) {
     const s = account.state.fields[i]
-    if (!s?.worker) continue
+    if (!onShift(s, 0)) {
+      hands[i] = null
+      continue
+    }
     const h = (hands[i] ??= farmhand(s))
     const here = stage === i
     const due = here ? line.remaining : orderSize(s.sales) - s.received
@@ -558,7 +571,10 @@ function updatePenHands(dt) {
     const field = account.state.fields[zone]
     if (!field) continue
     for (const role of [0, 1]) {
-      if (!field.upgrades[zone + role]) continue
+      if (!onShift(field, zone + role)) {
+        if (staff[zone]) staff[zone][role] = null
+        continue
+      }
       const pair = (staff[zone] ??= [])
       const h = (pair[role] ??= penHand(role))
       const action = stepPenHand(h, field, zone, dt, Date.now(), stage === zone ? player : null)
@@ -655,7 +671,7 @@ async function deposit() {
       toast(farms[next] + ' is open! Walk left')
     } else if (!state.coins) {
       landLatched = true
-      toast('Deposit saved · ' + (landCost - state.paid).toLocaleString('en-US') + ' coins left')
+      toast('Deposit saved · ' + (landCost(next) - state.paid).toLocaleString('en-US') + ' coins left')
     }
   } finally {
     purchasing = false
@@ -742,7 +758,7 @@ function updateEstate(dt) {
     if (z.helper) {
       drawHand(z, hands[i])
       z.platforms.forEach(({ g, item }, j) => {
-        g.scale.setScalar(padPrice(s, j) ? 1 : 0.001)
+        g.scale.setScalar(padPrice(s, j, i) || j === 1 ? 1 : 0.001)
         item.position.y = 0.57 + 0.062 * Math.sin(clock * 3 + j)
         item.rotation.y = 0.28 * Math.sin(clock * 2 + j)
       })
@@ -1180,7 +1196,7 @@ function harvest() {
       continue
     if (!gameModes.active) account.record('pick', player, previous, i)
     nextHarvest = clock + harvestDelay
-    p.ready = now + gardenDelayMs(line.potatoes, !gameModes.active && account.state?.worker)
+    p.ready = now + gardenDelayMs(line.potatoes, !gameModes.active && onShift(account.state, 0))
     p.model.scale.setScalar(0.001)
     flights.set(inventory, { at: clock, from: p.model.position.clone() })
     inventory++
@@ -1562,4 +1578,8 @@ function mountWork() {
 }
 mountWork()
 frame(previous)
-account.init?.(roster, stopMovement)
+account.init?.(roster, stopMovement, () => {
+  if (stage >= 2 || gameModes.active || purchasing || onShift(account.state, 0)) return
+  if (latched === 1) hold = 0
+  aim(pads[1].x, pads[1].z)
+})

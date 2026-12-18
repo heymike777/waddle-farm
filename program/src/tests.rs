@@ -30,11 +30,11 @@ fn wire_layout_and_sales() {
         (farm.coins, farm.inventory, farm.sales, farm.received),
         (24, 0, 2, 0)
     );
-    assert!(farm.hire().is_err());
-    farm.coins = 36;
-    farm.hire().unwrap();
+    assert!(farm.hire(false, 4480).is_err());
+    farm.coins = 304;
+    farm.hire(false, 4480).unwrap();
     assert_eq!(farm.coins, 4);
-    assert!(farm.hire().is_err());
+    assert!(farm.hire(false, 4480).is_err());
     farm.play(action(0, 27_000), 27_000, false, 0).unwrap();
     assert_eq!(farm.grow_ms[0], 20_000);
 }
@@ -116,11 +116,11 @@ fn bag_and_helpers_require_coins_and_location() {
         at: 4000,
     };
     assert!(f.play(buy(21, (-2100, 1800)), 4000, false, 0).is_err());
-    f.coins = 52;
+    f.coins = 320;
     assert!(f.play(buy(21, SALE), 4000, false, 0).is_err());
     f.play(buy(21, (-2100, 1800)), 4000, false, 0).unwrap();
     assert!(f.play(buy(21, (-2100, 1800)), 4000, false, 0).is_err());
-    assert_eq!((f.bag, f.coins), (1, 32));
+    assert_eq!((f.bag, f.coins), (1, 300));
     f.play(
         Action {
             kind: 24,
@@ -182,7 +182,7 @@ fn pooled_coins_move_without_duplication() {
 #[test]
 fn farmhand_shares_harvest_and_queue_but_not_player_inventory() {
     let mut field = Field {
-        coins: 32,
+        coins: 460,
         inventory: 1,
         received: 2,
         position: SALE,
@@ -198,7 +198,7 @@ fn farmhand_shares_harvest_and_queue_but_not_player_inventory() {
         },
     };
     assert!(field.play(worker(3, 2000), 2000, true, 0).is_err());
-    field.hire().unwrap();
+    field.hire(true, 0).unwrap();
     assert!(field.play(worker(3, 2000), 2000, false, 0).is_err());
     assert!(field.play(worker(20, 2000), 2000, true, 0).is_err());
     field.play(worker(3, 2000), 2000, true, 0).unwrap();
@@ -234,6 +234,7 @@ fn helper_cargo_and_field_clock_survive_save() {
     let f = &mut farm.fields[0];
     f.layout = FIELD_TAG;
     f.worker = true;
+    f.until = 600;
     f.play(
         Action {
             kind: 25,
@@ -266,6 +267,7 @@ fn garden_regrowth_is_per_plot_and_shared_with_the_farmhand() {
         for early in [true, false] {
             let mut f = initial();
             f.worker = worker;
+            f.until = 600;
             f.play(action(0, 3000), 3000, hills, 0).unwrap();
             f.play(action(1, 3300), 3300, hills, 0).unwrap();
             let at = 3000 + delay - i64::from(early);
@@ -307,9 +309,9 @@ fn land_deposits_persist_and_only_open_the_next_zone() {
     state = Farm::decode(&info.try_borrow_data().unwrap()).unwrap();
     assert_eq!(state.fields[0].land.paid, 234);
     assert!(state.travel(1).is_err());
-    state.fields[0].coins = 36000;
+    state.fields[0].coins = LAND.iter().map(|&v| u32::from(v)).sum();
     for target in 1..=9 {
-        for _ in 0..4 {
+        while state.fields[0].land.frontier < target {
             state.expand(&info, deposit(target), 3000).unwrap();
         }
         assert!(state.expand(&info, deposit(target), 3000).is_err());
@@ -322,4 +324,74 @@ fn land_deposits_persist_and_only_open_the_next_zone() {
     state.travel(0).unwrap();
     state.pool(&info).unwrap();
     assert_eq!(state.fields[0].coins, 234);
+}
+
+#[test]
+fn garden_contracts_stop_on_deadline_and_preserve_cargo() {
+    for hills in [false, true] {
+        let cost = GARDEN_HIRE[usize::from(hills)];
+        let mut f = Field {
+            coins: 2 * cost,
+            ..Field::default()
+        };
+        f.hire(hills, 1_000_000).unwrap();
+        assert_eq!(f.until, 1600);
+        assert!(f.hire(hills, 1_599_999).is_err());
+        let pick = |j: u8, at| Action {
+            kind: 25 + 21 * u8::from(hills) + j,
+            position: PLOTS[j as usize],
+            at,
+        };
+        f.play(pick(0, 1_595_000), 1_595_000, hills, 0).unwrap();
+        assert!(f.play(pick(1, 1_600_000), 1_600_000, hills, 0).is_err());
+        assert_eq!((f.coins, f.cargo), (cost, 1));
+        f.hire(hills, 1_600_000).unwrap();
+        assert_eq!((f.coins, f.cargo, f.until), (0, 1, 2200));
+    }
+}
+
+#[test]
+fn old_deposits_only_migrate_once_and_deadlines_use_reserved_bytes() {
+    let mut farm = Farm {
+        version: 3,
+        ..Farm::default()
+    };
+    for f in &mut farm.fields {
+        f.layout = FIELD_TAG;
+    }
+    farm.fields[0].land = Land {
+        tag: 1,
+        frontier: 0,
+        paid: 800,
+    };
+    farm.fields[0].until = 99;
+    farm.fields[1].until = 100;
+    farm.fields[0].shifts = std::array::from_fn(|i| 101 + i as u32);
+    let mut bytes = borsh::to_vec(&farm).unwrap();
+    bytes.resize(chapter::LENGTH, 0);
+    for (offset, expected) in [(185, 99), (384, 100), (189, 101), (221, 109)] {
+        assert_eq!(
+            u32::from_le_bytes(bytes[offset..offset + 4].try_into().unwrap()),
+            expected
+        );
+    }
+    for _ in 0..2 {
+        let restored = Farm::decode(&bytes).unwrap();
+        let f = &restored.fields[0];
+        assert_eq!(
+            (f.land.tag, f.land.frontier, f.land.paid, f.coins),
+            (2, 1, 0, 320)
+        );
+        bytes[..PROFILE_SIZE].copy_from_slice(&borsh::to_vec(&restored).unwrap());
+    }
+    farm.fields[0].land = Land {
+        tag: 1,
+        frontier: 7,
+        paid: 123,
+    };
+    bytes[..PROFILE_SIZE].copy_from_slice(&borsh::to_vec(&farm).unwrap());
+    assert_eq!(
+        LAND[8] - Farm::decode(&bytes).unwrap().fields[0].land.paid,
+        3877
+    );
 }

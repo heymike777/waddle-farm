@@ -148,7 +148,7 @@ export function modes({ account, roster, stopMovement, enterPractice, leavePract
       ]),
     )
     const issue = !here && travelIssue(selected)
-    const remaining = landCost - (selected === state?.frontier + 1 ? state.paid : 0)
+    const remaining = landCost(selected) - (selected === state?.frontier + 1 ? state.paid : 0)
     let note = hints[selected]
     if (current.stars === 3) note = 'All three stars earned!'
     if (locked)

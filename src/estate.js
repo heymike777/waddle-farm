@@ -1,7 +1,8 @@
+import { bag, land, gardenHire, onShift } from './economy.js'
 // Neighbouring zones use local coordinates for interaction with the program.
 // The camera and player cross the shared lane without a page load.
 export const span = 12
-export const bagPrices = [20, 40, 80]
+export const bagPrices = bag
 export const pads = [
   { x: -2.1, z: 1.8, name: 'Bag' },
   { x: 1.45, z: -2.72, name: 'Hire' },
@@ -21,7 +22,7 @@ export function joinEstate(fields, active) {
   }
   for (const f of fields.slice(0, 2)) f.bag = bag
 }
-export const landCost = 4000
+export const landCost = (plot) => land[plot]
 export const landPad = { x: -4.72, z: 0.34 }
 export function onLandPad({ x, z }) {
   return Math.abs(x - landPad.x) <= 0.72 && Math.abs(z - landPad.z) <= 0.63
@@ -34,6 +35,6 @@ export function legacyFrontier(active, stars) {
 export function unlocked(state, i) {
   return i === 0 || (i > 0 && !!state?.fields[i] && i <= state.frontier)
 }
-export function padPrice(s, i) {
-  return i ? (s.worker ? 0 : 32) : (bagPrices[s.bag] ?? 0)
+export function padPrice(s, i, zone = s.active ?? 0, now) {
+  return i ? (onShift(s, 0, now) ? 0 : gardenHire[zone]) : (bagPrices[s.bag] ?? 0)
 }

@@ -83,7 +83,10 @@ struct Land {
     frontier: u8,
     paid: u16,
 }
-const LAND_COST: u16 = 4000;
+mod economy {
+    include!(concat!(env!("OUT_DIR"), "/economy.rs"));
+}
+use economy::{BAG, GARDEN_HIRE, LAND, SHIFT};
 
 #[derive(BorshDeserialize, BorshSerialize, Default)]
 struct Field {
@@ -107,7 +110,12 @@ struct Field {
     // Only the first field holds the shared land ledger (profile offset 174).
     land: Land,
     padding: [u8; 7],
-    reserved: [[u8; 11]; 8],
+    // Ten u32 deadlines in the former padding at field offset 108.
+    // Each garden owns its own hand. Field zero also stores 2+2 pen roles and 5 crew.
+    until: u32,
+    shifts: [u32; 9],
+    spare: [u8; 4],
+    reserved: [[u8; 11]; 4],
     layout: [u8; 3],
 }
 
@@ -163,11 +171,31 @@ impl Farm {
                 land.frontier += 1;
             }
         }
+        check(state.active <= land.frontier && land.frontier < limit)?;
+        if land.tag == 1 {
+            check(land.paid < 4000)?;
+            if land.paid > 0 {
+                check(land.frontier + 1 < limit)?;
+                let cost = LAND[usize::from(land.frontier) + 1];
+                if land.paid >= cost {
+                    let refund = land.paid - cost;
+                    land.frontier += 1;
+                    land.paid = 0;
+                    state.fields[0].coins = state.fields[0]
+                        .coins
+                        .checked_add(u32::from(refund))
+                        .ok_or(INVALID)?;
+                } else {
+                    land.paid += cost.saturating_sub(4000);
+                }
+            }
+            land.tag = 2;
+        }
         check(
-            land.tag == 1
-                && state.active <= land.frontier
-                && land.frontier < limit
-                && land.paid < LAND_COST,
+            land.tag == 2
+                && (land.paid == 0
+                    || (land.frontier + 1 < limit
+                        && land.paid < LAND[usize::from(land.frontier) + 1])),
         )?;
         Ok(state)
     }
@@ -254,7 +282,8 @@ impl Farm {
         )?;
         check((-5440..=-4000).contains(&position.0) && (-290..=970).contains(&position.1))?;
         check(at >= now - 20000 && at <= now + 2000)?;
-        let remaining = LAND_COST - land.paid;
+        let cost = LAND[usize::from(kind)];
+        let remaining = cost - land.paid;
         let pay = |coins: &mut u32, origin: (i16, i16), last: i64| -> Result<u16, ProgramError> {
             check(at >= last && near(position, origin, (at - last).min(20000) * 625 / 100 + 30))?;
             let amount = (*coins).min(u32::from(remaining.min(1000)));
@@ -285,7 +314,7 @@ impl Farm {
         };
         let land = &mut self.fields[0].land;
         land.paid += amount;
-        if land.paid == LAND_COST {
+        if land.paid == cost {
             land.frontier = kind;
             land.paid = 0;
         }
@@ -293,7 +322,7 @@ impl Farm {
     }
     fn save(&mut self, info: &AccountInfo) -> ProgramResult {
         self.share_bag();
-        self.fields[0].land.tag = 1;
+        self.fields[0].land.tag = 2;
         self.pool(info)?;
         self.rev = self.rev.checked_add(1).ok_or(INVALID)?;
         self.progress();
@@ -332,7 +361,10 @@ impl Field {
         self.cargo = 0;
         self.land = Land::default();
         self.padding = [0; 7];
-        self.reserved = [[0; 11]; 8];
+        self.until = 0;
+        self.shifts = [0; 9];
+        self.spare = [0; 4];
+        self.reserved = [[0; 11]; 4];
         self.bag = (self.sales / 3).min(3) as u8;
         self.mixed_sales = if hills { self.sales } else { 0 };
         for (j, bytes) in timers.chunks_exact(8).enumerate() {
@@ -368,10 +400,11 @@ impl Field {
         let Action { kind, position, at } = action;
         let latest = self.at.max(self.hand_at);
         check(at >= now - 20000 && at <= now + 2000 && at >= latest)?;
+        let working = self.worker && at / 1000 < i64::from(self.until);
         let hand = kind >= 25;
         let kind = if hand {
             let code = kind - 25;
-            check(self.worker && code / 21 == u8::from(hills))?;
+            check(working && code / 21 == u8::from(hills))?;
             check(
                 at >= self.hand_at + 260
                     && near(
@@ -400,7 +433,7 @@ impl Field {
         let potatoes = hills;
         if (21..=23).contains(&kind) {
             check(self.bag == kind - 21 && near(position, (-2100, 1800), 780))?;
-            let cost = [20, 40, 80][self.bag as usize];
+            let cost = BAG[self.bag as usize];
             self.coins = self
                 .coins
                 .checked_sub(cost)
@@ -408,7 +441,7 @@ impl Field {
             self.bag += 1;
         } else if kind == 24 {
             check(near(position, (1450, -2720), 780))?;
-            self.hire()?;
+            self.hire(hills, now)?;
             self.hand_at = at;
         } else if kind == 20 {
             check(at >= self.throw_at && near(position, SALE, 1341))?;
@@ -444,8 +477,7 @@ impl Field {
                 self.inventory += 1;
                 self.pick_at = at + 108;
             }
-            self.grow_ms[i] =
-                (if potatoes { 30 } else { 25 }) * if self.worker { 800 } else { 1000 };
+            self.grow_ms[i] = (if potatoes { 30 } else { 25 }) * if working { 800 } else { 1000 };
         }
         if hand {
             self.hand_position = position;
@@ -456,12 +488,14 @@ impl Field {
         }
         Ok(())
     }
-    fn hire(&mut self) -> ProgramResult {
-        check(!self.worker)?;
+    fn hire(&mut self, hills: bool, now: i64) -> ProgramResult {
+        let start = u32::try_from(now / 1000).map_err(|_| INVALID)?;
+        check(!self.worker || start >= self.until)?;
         self.coins = self
             .coins
-            .checked_sub(32)
+            .checked_sub(GARDEN_HIRE[usize::from(hills)])
             .ok_or(ProgramError::InsufficientFunds)?;
+        self.until = start.checked_add(SHIFT).ok_or(INVALID)?;
         self.worker = true;
         self.hand_position = (-3860, -2510);
         self.hand_at = self.at;
@@ -615,7 +649,23 @@ fn process(program: &Pubkey, accounts: &[AccountInfo], data: &[u8]) -> ProgramRe
     )?;
     check(args.starts_with(&state.rev.to_le_bytes()))?;
     let payload = &args[4..];
-    if matches!(op, 1 | 2 | 10 | 12) {
+    let seconds = u32::try_from(now / 1000).map_err(|_| INVALID)?;
+    // First confirmed action grants one complimentary shift per legacy hire.
+    for field in &mut state.fields {
+        if field.worker && field.until == 0 {
+            field.until = seconds.checked_add(SHIFT).ok_or(INVALID)?;
+        }
+    }
+    if state.version == 3 {
+        let data = farm.try_borrow_data()?;
+        for (zone, slot, index) in chapter::ROLES {
+            let end = &mut state.fields[0].shifts[index];
+            if *end == 0 && data[chapter::range(zone).start + 32 + slot] != 0 {
+                *end = seconds.checked_add(SHIFT).ok_or(INVALID)?;
+            }
+        }
+    }
+    if matches!(op, 1 | 10 | 12) {
         state.pool(farm)?;
     }
     match op {
@@ -633,22 +683,13 @@ fn process(program: &Pubkey, accounts: &[AccountInfo], data: &[u8]) -> ProgramRe
                 state.fields[zone as usize].play(action, now, zone == 1, other)?;
             }
         }
-        2 if state.active < 2 && payload.is_empty() => {
-            let f = &mut state.fields[state.active as usize];
-            f.hire()?;
-            if now > f.at {
-                for timer in &mut f.grow_ms {
-                    *timer = timer.saturating_sub((now - f.at).min(65535) as u16);
-                }
-                f.hand_at = now;
-            }
-        }
         7 if payload.len() == 1 => {
             if state.version == 3 {
                 let mut bytes = farm.try_borrow_mut_data()?;
                 let record = &mut bytes[chapter::range(8)];
                 let mut stage = Stage::try_from_slice(record)?;
-                stage.away(u32::try_from(now / 1000).map_err(|_| INVALID)?)?;
+                stage.expire_crew(&state.fields[0].shifts, seconds);
+                stage.away(seconds)?;
                 stage.serialize(&mut &mut record[..])?;
             }
             state.travel(payload[0])?
@@ -670,7 +711,7 @@ fn process(program: &Pubkey, accounts: &[AccountInfo], data: &[u8]) -> ProgramRe
             let range = chapter::range(zone);
             let mut bytes = farm.try_borrow_mut_data()?;
             let mut stage = Stage::try_from_slice(&bytes[range.clone()])?;
-            stage.visit(zone, action, now)?;
+            stage.timed_visit(zone, action, now, &mut state.fields[0].shifts)?;
             stage.serialize(&mut &mut bytes[range])?;
         }
         3 if payload.is_empty() => {

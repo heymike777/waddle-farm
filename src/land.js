@@ -43,9 +43,9 @@ export function landMarker(roster, walk) {
     }
     if (shown !== state.paid) {
       shown = state.paid
-      const amount = (landCost - shown).toLocaleString('en-US')
+      const amount = (landCost(next) - shown).toLocaleString('en-US')
       left.textContent = amount + (shown ? ' left' : '')
-      button.style.setProperty('--paid', (100 * shown) / landCost + '%')
+      button.style.setProperty('--paid', (100 * shown) / landCost(next) + '%')
       button.setAttribute(
         'aria-label',
         'Walk to the ' + farms[next] + ' platform · ' + amount + ' coins left',

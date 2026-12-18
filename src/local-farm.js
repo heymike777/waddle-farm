@@ -1,3 +1,15 @@
+import {
+  activeCrew,
+  isHire,
+  onShift,
+  migrateDeposit,
+  products as prices,
+  shiftSeconds,
+  orderMultiplier,
+  orderBonus,
+  festivalPrices,
+  roundBonus,
+} from './economy.js'
 import { applyMill } from './mill.js'
 import { applyCut } from './work-sites.js'
 import { home } from './farmhand.js'
@@ -12,7 +24,6 @@ import { largestOrder, price, potatoPrice, orderSize, queueDelay } from './marke
 import { plotAt, sale, saleRadius, gardenDelayMs, regrow, harvestDelay, throwDelay } from './rules.js'
 
 const saveKey = 'pocket-harvest.local.v1'
-const prices = [2, 4, 8, 9, 10, 12, 24, 36, 40, 74, 6, 14]
 
 function freshField(i) {
   if (i >= 2) return readStage(new Uint8Array(stageSize))
@@ -65,7 +76,7 @@ function play(s, i, { type, x, z, plot, at }, other) {
     const last = s.hand ?? home
     const target = plot === 20 ? sale : plotAt(plot)
     if (
-      !s.worker ||
+      !onShift(s, 0, Math.floor(at / 1000)) ||
       !Number.isInteger(plot) ||
       plot < 0 ||
       plot > 20 ||
@@ -79,13 +90,14 @@ function play(s, i, { type, x, z, plot, at }, other) {
   if (type === 'pad') {
     const id = Number(plot === 3)
     const p = pads[id]
-    const cost = padPrice(s, id)
+    const cost = padPrice(s, id, i, Math.floor(at / 1000))
     if (!cost || (!id && plot !== s.bag) || Math.hypot(x - p.x, z - p.z) > 0.78 || s.coins < cost)
       throw Error('Unavailable pad')
     s.coins -= cost
     if (id) {
       s.worker = true
-      s.hand = { ...home, at }
+      s.until = [Math.floor(at / 1000) + shiftSeconds]
+      s.hand = { ...home, cargo: s.hand?.cargo ?? 0, at }
     } else s.bag++
   } else if (type === 'pick') {
     if (s.ready[plot] > at) throw Error('Unavailable crop')
@@ -95,7 +107,7 @@ function play(s, i, { type, x, z, plot, at }, other) {
     } else if (s.inventory + other >= 4 + s.bag * 2 || !Number.isInteger(plot) || plot < 0 || plot >= 20)
       throw Error('Bag full or invalid crop')
     else s.inventory++
-    s.ready[plot] = at + gardenDelayMs(potatoes, s.worker)
+    s.ready[plot] = at + gardenDelayMs(potatoes, onShift(s, 0, Math.floor(at / 1000)))
     if (!hand) s.pickAt = at + harvestDelay * 1000
   } else {
     if (hand) {
@@ -121,12 +133,13 @@ function deliver(s, i, stall) {
     const moved = Math.min(s.stock[id], n - s.delivered[j])
     s.stock[id] -= moved
     s.delivered[j] += moved
-    value += n * prices[id]
+    value += n * (i === 9 ? festivalPrices[stall] : prices[id])
   }
   if (orderFor(i, s, stall).length) return
   s.delivered.fill(0)
   s.sales++
   if (order[0][0] !== 1) s.units += order[0][1]
+  const round = i === 9 && s.stalls.every((v, k) => k === stall || v > s.stalls[stall])
   if (i === 9) {
     if (++s.stalls[stall] % 10 === 0) {
       s.extra++
@@ -134,6 +147,7 @@ function deliver(s, i, stall) {
     }
     value += Math.floor((value * s.upgrades[stall]) / 4)
   }
+  value = value * orderMultiplier[i] + orderBonus[i] + (round ? roundBonus : 0)
   s.coins += value
   s.stageXp += 10 + Math.floor(value / 2)
 }
@@ -141,7 +155,7 @@ function deliver(s, i, stall) {
 function shift(s, t) {
   if (!crewReady(s, t)) return
   const stock = s.stock,
-    flags = s.flags
+    flags = activeCrew(s, t)
   if (flags & 1 && stock[0] <= 246 && s.ready[0] <= t) {
     stock[0] += 9
     s.ready[0] = t + regrow.wheat
@@ -198,7 +212,7 @@ function tendPen(s, zone, { op, arg, x, z, at }) {
   const t = Math.floor(at / 1000)
   const cargo = s.jobs[role + 1]
   if (
-    !s.upgrades[zone + role] ||
+    !onShift(s, zone + role, t) ||
     t - s.handTimes[role] < 2 ||
     t < Math.max(...s.handTimes) ||
     at < s.position.at ||
@@ -222,6 +236,7 @@ function tendPen(s, zone, { op, arg, x, z, at }) {
 function production(s, i, { op, arg, at, x, z }) {
   const t = Math.floor(at / 1000)
   const u = s.upgrades
+  if (i === 8) s.flags = activeCrew(s, t)
   const pen = i === 2 || i === 3
   if (op === 8 || op === 10 || op === 11 || (!pen && op !== 0 && op !== 6 && op !== 9)) {
     if (!atJob(i, s, { op, arg }, { x, z, at })) throw Error('Out of reach')
@@ -233,15 +248,20 @@ function production(s, i, { op, arg, at, x, z }) {
   if (op === 8 || op === 10 || op === 11) s.position = { x, z, at }
   if (op === 8) {
     const [, limit, cost] = upgradeOffer(i, arg, s)
-    if (u[arg] >= limit || s.coins < cost) throw Error('Upgrade unavailable')
+    const rental = isHire(i, arg)
+    if ((rental ? onShift(s, arg, t) : u[arg] >= limit) || s.coins < cost) throw Error('Upgrade unavailable')
     if (i === 4) applyMill(s, t, true)
     s.coins -= cost
-    u[arg]++
+    if (rental) {
+      u[arg] = 1
+      s.until ??= Array(6).fill(0)
+      s.until[arg] = t + shiftSeconds
+      if (i === 8) s.ready[4] = Math.max(s.ready[4], t)
+    } else u[arg]++
     if (pen) resumePen(s, i, t)
     if (pen && arg >= i && arg < i + 2) {
       s.handTimes ??= [0, 0]
       s.handTimes[arg - i] = t
-      s.jobs[arg - i + 1] = 0
     }
     if (i === 7) s.site |= 1 << arg
     if (i === 8) s.flags |= 1 << arg
@@ -251,7 +271,7 @@ function production(s, i, { op, arg, at, x, z }) {
     applyCut(i, s, { op, arg, at, x, z })
     s.position = { x, z, at }
   } else if (op === 9 && i === 8) shift(s, t)
-  else if (op === 10 && i === 8 && u[arg]) s.flags ^= 1 << arg
+  else if (op === 10 && i === 8 && onShift(s, arg, t)) s.flags ^= 1 << arg
   else if (op === 11 && i === 7 && u[arg] && u.includes(0)) {
     const free = u.indexOf(0)
     u[free] = 1
@@ -277,6 +297,7 @@ export function localFarm(storage) {
     profile = {
       wallet: 'test-' + crypto.randomUUID(),
       rev: 0,
+      economy: 2,
       active: 0,
       frontier: 0,
       paid: 0,
@@ -289,6 +310,11 @@ export function localFarm(storage) {
     profile.paid = 0
     save(profile)
   }
+  if (profile.economy !== 2) {
+    migrateDeposit(profile)
+    profile.economy = 2
+    save(profile)
+  }
   const { wallet } = profile
   return {
     wallet,
@@ -297,6 +323,14 @@ export function localFarm(storage) {
       // Read a fresh copy so a stale tab cannot overwrite a newer save.
       const current = load()
       if (current.wallet !== wallet || current.rev !== rev) throw Error('Local save changed')
+      const now = Math.floor(Date.now() / 1000)
+      for (const [i, f] of current.fields.entries()) {
+        for (let j = 0; j < 6; j++)
+          if (isHire(i, j) && onShift(f, j, now) && !f.until?.[j]) {
+            f.until ??= Array(i < 2 ? 1 : 6).fill(0)
+            f.until[j] = now + shiftSeconds
+          }
+      }
       joinEstate(current.fields, current.active)
       const i = current.active,
         s = current.fields[i]
@@ -306,14 +340,10 @@ export function localFarm(storage) {
           if (zone !== 0 && zone !== 1) throw Error('Invalid garden')
           play(current.fields[zone], zone, action, current.fields[1 - zone].inventory)
         }
-      } else if (op === 2 && i < 2 && !s.worker && s.coins >= 32) {
-        s.coins -= 32
-        s.worker = true
-        s.hand = { ...home, at: Date.now() }
       } else if (op === 7 && Number.isInteger(payload) && payload !== i && unlocked(current, payload)) {
         const crew = current.fields[8]
+        crew.flags = activeCrew(crew, now)
         if (crew.flags && !crew.jobs[3]) {
-          const now = Math.floor(Date.now() / 1000)
           if (!crew.ready[4]) crew.ready[4] = now + 8
           for (let n = 0; n < 8 && crewReady(crew, now); n++) {
             // Skip idle time while the farmer waits for the next harvest.
@@ -333,11 +363,11 @@ export function localFarm(storage) {
           !s.coins
         )
           throw Error('Land unavailable')
-        const amount = Math.min(1000, s.coins, landCost - current.paid)
+        const amount = Math.min(1000, s.coins, landCost(plot) - current.paid)
         s.coins -= amount
         s.position = { x, z, at }
         current.paid += amount
-        if (current.paid === landCost) {
+        if (current.paid === landCost(plot)) {
           current.frontier = plot
           current.paid = 0
         }

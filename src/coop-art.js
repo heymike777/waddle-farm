@@ -296,7 +296,10 @@ export function penScene(root, plots, grain, critter, zone) {
     drawStaff(pair, s, clock, bedHeight) {
       for (const [role, worker] of keepers.entries()) {
         const h = pair[role]
-        if (!h) continue
+        if (!h) {
+          worker.base.position.y = -60
+          continue
+        }
         const reach = Math.sin((PI * h.wait) / 0.52)
         const picking = h.op === 14 || h.op === 16
         worker.animate(clock, {

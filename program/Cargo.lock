@@ -763,6 +763,7 @@ dependencies = [
  "borsh 1.9.0",
  "ephemeral-rollups-sdk",
  "mpl-core",
+ "serde_json",
  "solana-program 3.0.0",
  "solana-system-interface 2.0.0",
 ]

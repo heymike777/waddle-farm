@@ -1,3 +1,4 @@
+import { costs, activeCrew, roundBonus } from './economy.js'
 import { millAt } from './mill.js'
 import { sale } from './rules.js'
 import { ripe, plots, station, buildSites, nearSite } from './work-sites.js'
@@ -23,7 +24,7 @@ export const hints = [
   'Bring wheat to the mill, cow and hens. The oven bakes the pastry in the current order.',
   'Bring apples to the hive. Stand on a pad to add a hive. Blossom sites speed up production. Tap a built hive to move it.',
   'Stand on a cap to hire. Tap a hired role to pause or resume it. Shifts share the oven timer. Bake by hand until you hire a baker.',
-  'Manage four stalls. Every tenth order at each stall is a double-pay special.',
+  '+' + roundBonus + ' coins for each round of four stalls. Every tenth order at each stall pays double.',
 ]
 export const markets = ['Vegetables', 'Dairy', 'Bakery', 'Honey']
 export const labels = [
@@ -67,45 +68,26 @@ const counters = [sale, { x: -1.6, z: 3.45 }, { x: 1, z: 0.7 }, { x: -2.15, z: -
 export const sites = ['Apple grove', 'Creek', 'Flower lane', 'Hill', 'Barn', 'Rose garden']
 export const prime = [0, 2, 5]
 export const workers = ['Farmer', 'Rancher', 'Carrier', 'Baker', 'Seller']
-export const upgrades = [
+const upgradeLabels = [
   [],
   [],
-  [
-    ['Add a hen', 3, 24],
-    ['Faster feeding', 2, 40],
-    ['Feed keeper', 1, 32],
-    ['Egg seller', 1, 48],
-    ['Add 3 nests', 2, 80],
-  ],
-  [
-    ['Add a sheep', 5, 24],
-    ['Expand pasture', 2, 40],
-    ['Sharper shears', 2, 32],
-    ['Feed keeper', 1, 32],
-    ['Wool seller', 1, 48],
-    ['More shelves', 2, 80],
-  ],
-  [
-    ['Build second mill', 1, 60],
-    ['Double wheat', 1, 96],
-  ],
-  [
-    ['Expand dairy barn', 2, 48],
-    ['Faster milking', 2, 48],
-    ['Add a cow', 1, 160],
-  ],
-  [
-    ['Faster oven', 2, 60],
-    ['Double wheat', 1, 96],
-  ],
-  sites.map((name, i) => [name + (prime.includes(i) ? ' ✿' : ''), 1, 36]),
-  workers.map((name) => [name, 1, 48]),
-  markets.map((name) => [name + ' stall', 2, 48]),
+  ['Add a hen', 'Faster feeding', 'Feed keeper', 'Egg seller', 'Add 3 nests'],
+  ['Add a sheep', 'Expand pasture', 'Sharper shears', 'Feed keeper', 'Wool seller', 'More shelves'],
+  ['Build second mill', 'Double wheat'],
+  ['Expand dairy barn', 'Faster milking', 'Add a cow'],
+  ['Faster oven', 'Double wheat'],
+  sites.map((name, i) => name + (prime.includes(i) ? ' ✿' : '')),
+  workers,
+  markets.map((name) => name + ' stall'),
 ]
+export const upgrades = upgradeLabels.map((names, i) =>
+  names.map((name, j) => [name, costs[i][j].length, costs[i][j][0]]),
+)
 export const storagePad = (i, j) => (i === 2 || i === 3) && j === i + 2
 export function upgradeOffer(i, j, s) {
-  if (storagePad(i, j) && s.upgrades[j] === 1) return ['Big basket', 2, 240]
-  return upgrades[i][j]
+  const [label, limit] = upgrades[i][j]
+  const level = Math.min(limit - 1, s.upgrades[j])
+  return [storagePad(i, j) && level ? 'Big basket' : label, limit, costs[i][j][level]]
 }
 const count = (n) => n.toString(2).split('1').length - 1
 export function stageProgress(i, s = {}) {
@@ -273,7 +255,7 @@ export function jobsFor(i, s, now, stall = 0) {
 export function crewReady(s, t) {
   if (!s.flags || s.jobs[3] || s.ready[4] > t) return false
   const [w, , egg, , flour, , bread] = s.stock
-  const f = s.flags
+  const f = activeCrew(s, t)
   // The crew and oven share a cooldown. Leave the oven available when
   // the current order needs bread and only the player can bake it.
   if (!(f & 8) && !bread && flour >= 2 && s.sales % 4 !== 3) return false

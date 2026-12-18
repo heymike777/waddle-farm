@@ -1,0 +1,35 @@
+// The web client and the program must quote and charge the same prices.
+use std::{env, fs, path::PathBuf};
+fn main() {
+    let path = "../src/economy.json";
+    println!("cargo:rerun-if-changed={path}");
+    let cfg: serde_json::Value = serde_json::from_slice(&fs::read(path).unwrap()).unwrap();
+    let mut out = String::new();
+    for (name, key, ty) in [
+        ("FESTIVAL_PRICES", "festivalPrices", "[u32;4]"),
+        ("ROUND_BONUS", "roundBonus", "u32"),
+        ("SHIFT", "shiftSeconds", "u32"),
+        ("LAND", "land", "[u16;10]"),
+        ("BAG", "bag", "[u32;3]"),
+        ("GARDEN_HIRE", "gardenHire", "[u32;2]"),
+        ("PRICES", "products", "[u32;12]"),
+        ("ORDER_MULTIPLIER", "orderMultiplier", "[u32;10]"),
+        ("ORDER_BONUS", "orderBonus", "[u32;10]"),
+    ] {
+        out.push_str(&format!("pub const {name}: {ty} = {};\n", cfg[key]));
+    }
+    out.push_str("pub const UPGRADES: [&[&[u32]];10] = [");
+    for zone in cfg["upgrades"].as_array().unwrap() {
+        out.push_str("&[");
+        for prices in zone.as_array().unwrap() {
+            out.push_str(&format!("&{prices},"));
+        }
+        out.push_str("],");
+    }
+    out.push_str("];");
+    fs::write(
+        PathBuf::from(env::var("OUT_DIR").unwrap()).join("economy.rs"),
+        out,
+    )
+    .unwrap();
+}

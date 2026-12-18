@@ -290,7 +290,7 @@ test('old overflow stays collectible and clearing a full starter pen restarts it
 })
 
 test('purchased cow affects the next batch, and both wheat upgrades double actual harvests', () => {
-  const milk = visitZone(5, 160, 4)
+  const milk = visitZone(5, 950, 4)
   const cow = station(5, 3)
   milk(10, 3, cow)
   assert.equal(milk(11, 8, buildSites[5][2], 2).coins, 0)
@@ -298,7 +298,7 @@ test('purchased cow affects the next batch, and both wheat upgrades double actua
   milk(18, 3, cow)
   assert.equal(milk(25, 3, cow).stock[5], 9)
   for (const zone of [4, 6]) {
-    const wheat = visitZone(zone, 96)
+    const wheat = visitZone(zone, zone === 4 ? 720 : 1100)
     assert.equal(wheat(10, 8, buildSites[zone][1], 1).coins, 0)
     assert.equal(wheat(20, 0, plots[0]).stock[0], 6)
     assert.throws(() => wheat(21, 0, plots[0]), /No ripe crop/)

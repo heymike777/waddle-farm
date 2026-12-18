@@ -1,3 +1,4 @@
+import { gardenHire, onShift, shiftLabel, timeLeft } from './economy.js'
 import { getWallets } from '@wallet-standard/app'
 import { walletChoices, gameLink, browseLink, useTestWallet } from './wallets.js'
 import { localFarm } from './local-farm.js'
@@ -100,6 +101,7 @@ export async function connectFarm() {
     busy = false,
     pickWallet = false,
     stop,
+    walkToHire,
     roster
   const actions = []
   let saving = Promise.resolve(state?.coins),
@@ -251,7 +253,7 @@ export async function connectFarm() {
     pending(true)
     dialog.classList.add('saving')
     $('farmhand').disabled = true
-    message.textContent = op === 3 ? 'Saving to Solana Devnet…' : 'Hiring your farmhand…'
+    message.textContent = 'Saving to Solana Devnet…'
     await flush()
     if (failed) return
     await flush(op)
@@ -264,9 +266,9 @@ export async function connectFarm() {
     stop()
     pickWallet = false
     if (wallet) {
-      const { active, worker } = state
+      const { active } = state
       const hire = $('farmhand')
-      const price = 32
+      const price = gardenHire[active]
       const coins = roster.coins
       lock(
         'My farm',
@@ -293,14 +295,29 @@ export async function connectFarm() {
       }
       if (active < 2) {
         hire.hidden = false
-        hire.disabled = worker || coins < price
-        hire.classList.toggle('hired', worker)
-        $('hire-title').textContent = worker ? 'Farmhand hired' : 'Hire farmhand'
-        $('hire-price').textContent = worker ? '✓ Working' : price + ' coins'
-        $('hire-shortfall').textContent = !worker && coins < price ? 'Earn ' + (price - coins) + ' more' : ''
-        hire.onclick = () => manage(2)
+        function refresh() {
+          const worker = onShift(state, 0)
+          hire.disabled = worker || coins < price
+          hire.classList.toggle('hired', worker)
+          $('hire-title').textContent = worker ? 'On shift' : 'Hire · ' + shiftLabel
+          $('hire-price').textContent = worker ? '⏱ ' + timeLeft(state, 0) : price + ' coins'
+          $('hire-shortfall').textContent =
+            !worker && coins < price ? 'Earn ' + (price - coins) + ' more' : ''
+        }
+        refresh()
+        const timer = setInterval(refresh, 1000)
+        dialog.addEventListener('close', () => clearInterval(timer), { once: true })
+        hire.onclick = () => {
+          dialog.close()
+          walkToHire()
+        }
       }
-      message.textContent = local ? 'Local save · This browser only' : 'Autosave on · MagicBlock Devnet'
+      message.textContent =
+        active < 2
+          ? 'Walk to the hire pad. Shifts run in real time, even while away. No auto-renewal.'
+          : local
+            ? 'Local save · This browser only'
+            : 'Autosave on · MagicBlock Devnet'
     } else {
       lock(
         complete ? 'First delivery complete!' : 'Welcome back!',
@@ -355,7 +372,8 @@ export async function connectFarm() {
       await shop.buy(owner, items)
       return shop.owned()
     },
-    init(characters, stopMovement) {
+    init(characters, stopMovement, hireGuide) {
+      walkToHire = hireGuide
       roster = characters
       stop = stopMovement
       hud.hidden = false

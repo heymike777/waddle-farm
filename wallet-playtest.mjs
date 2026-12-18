@@ -3,6 +3,7 @@ import {
   getTransactionEncoder,
   getCompiledTransactionMessageDecoder,
 } from '@solana/kit'
+import { land } from './src/economy.js'
 import { penVisit, basketBody, atBasket } from './src/coop.js'
 import { base, rollup, chapterSize, readStage, stageSize, farmFor, storeFor, program } from './src/chain.js'
 import { farms, hints, upgrades } from './src/chapter.js'
@@ -103,13 +104,17 @@ try {
           assert.equal(ix.data.length, 6)
           assert.notEqual(ix.data[5], farm[475])
           farm[475] = ix.data[5]
-        } else if (ix.data[0] === 2) {
+        } else if (ix.data[0] === 1 && ix.data[5] === 24) {
+          const bytes = Buffer.from(ix.data)
+          assert.ok(Math.hypot(bytes.readInt16LE(6) - 1450, bytes.readInt16LE(8) + 2720) <= 780)
           assert.equal(farm[475], 0)
           assert.equal(farm[87], 0)
           const coins = farm.readUInt32LE(77)
-          assert.ok(coins >= 32)
-          farm.writeUInt32LE(coins - 32, 77)
+          assert.ok(coins >= 300)
+          farm.writeUInt32LE(coins - 300, 77)
           farm[87] = 1
+          farm.write('FD1', 273)
+          farm.writeUInt32LE(Math.floor(Date.now() / 1000) + 600, 185)
           farm[476] |= 2
           farm.writeBigUInt64LE(farm.readBigUInt64LE(478) + 250n, 478)
         } else if (ix.data[0] === 10) {
@@ -125,7 +130,7 @@ try {
             assert.equal(stage.sales, 0)
             assert.ok(stage.stock[2] >= 2)
             stage.stock[2] -= 2
-            farm[offset] = 16
+            farm[offset] = 24
             farm[offset + 4] = 1
             farm[offset + 8] = 2
           }
@@ -251,12 +256,15 @@ try {
       assert.ok(await page.locator('#west').isHidden())
     }
     async function fundAndExpand(zone) {
-      await page.evaluate(() => {
-        const key = 'pocket-harvest.local.v1'
-        const p = JSON.parse(localStorage[key])
-        p.fields[p.active].coins += 4000
-        localStorage[key] = JSON.stringify(p)
-      })
+      await page.evaluate(
+        (cost) => {
+          const key = 'pocket-harvest.local.v1'
+          const p = JSON.parse(localStorage[key])
+          p.fields[p.active].coins += cost
+          localStorage[key] = JSON.stringify(p)
+        },
+        land[zone + 1],
+      )
       await page.reload()
       await page.locator('#land-pad').waitFor()
       await page.waitForTimeout(650)
@@ -273,13 +281,13 @@ try {
     await tap('#mode-button')
     await wait('mode-go', 'Back to farm')
     await tap('.destination:last-child')
-    await wait('mode-go', '4,000 coins left')
+    await wait('mode-go', '480 coins left')
     assert.ok(await page.locator('#mode-go').isDisabled())
     await tap('#mode-close')
     await tap('#land-pad')
     await wait('total', 0)
     await page.reload()
-    await wait('land-left', '3,976 left')
+    await wait('land-left', '456 left')
     await page.screenshot({ path: 'test-results/land-deposit.png', animations: 'disabled' })
     await fundAndExpand(0)
     await wait('mode-progress', '0 / 20')
@@ -368,13 +376,13 @@ try {
         p = JSON.parse(localStorage[key])
       for (const field of p.fields) field.coins = 0
       Object.assign(p.fields[3], {
-        coins: 120,
+        coins: 610,
         position: { x: -4.6, z: 1.04, at: 0 },
       })
       localStorage[key] = JSON.stringify(p)
     })
     await page.reload()
-    await wait('total', 120)
+    await wait('total', 610)
     await page.waitForTimeout(1000)
     const upgrade = async (slot, balance, message) => {
       await tap('[data-site="pad-' + slot + '"]')
@@ -382,18 +390,18 @@ try {
       await page.locator('#toast.confirmed').filter({ hasText: message }).waitFor()
       await page.waitForTimeout(520)
     }
-    await upgrade(0, 96, '3 → 4 sheep')
+    await upgrade(0, 520, '3 → 4 sheep')
     await page.waitForTimeout(1500)
-    await wait('total', 96)
-    await upgrade(0, 72, '4 → 5 sheep')
-    await upgrade(1, 32, '20 → 22 plots')
+    await wait('total', 520)
+    await upgrade(0, 340, '4 → 5 sheep')
+    await upgrade(1, 160, '20 → 22 plots')
     await upgrade(2, 0, '7s → 6s')
     await wait('pen-rate', '🐑 5 · 🧶 6s')
     await page.reload()
     await wait('pen-rate', '🐑 5 · 🧶 6s')
     await page.waitForTimeout(850)
     await tap('[data-site="pad-2"]')
-    await page.locator('#toast.short').filter({ hasText: 'Earn 32 more coins' }).waitFor()
+    await page.locator('#toast.short').filter({ hasText: 'Earn 400 more coins' }).waitFor()
     await wait('total', 0)
     console.log('Flock, repeat purchase, pasture, shears, restore and insufficient funds OK')
     // Walking cuts real plots, a short visit costs nothing, and a full hold
@@ -405,7 +413,7 @@ try {
       for (const field of p.fields) field.coins = 0
       const mill = p.fields[4]
       mill.position = { x: -1.35, z: 0.81, at: 0 }
-      mill.coins = 100
+      mill.coins = 520
       localStorage[key] = JSON.stringify(p)
     })
     await page.reload()
@@ -423,7 +431,7 @@ try {
     await page.waitForFunction((sel) => !document.querySelector(sel).style.getPropertyValue('--paid'), pad)
     await page.keyboard.up('a')
     await page.waitForTimeout(900)
-    await wait('total', 100)
+    await wait('total', 520)
     await tap(pad)
     await wait('total', 40)
     await page.locator(pad).waitFor({ state: 'hidden' })
@@ -431,7 +439,7 @@ try {
       () => JSON.parse(localStorage['pocket-harvest.local.v1']).fields[4].stock[4] >= 2,
     )
     await tap('#order')
-    await wait('total', 60)
+    await wait('total', 88)
     await page.reload()
     await wait('mode-progress', '2 / 50')
     assert.ok(await page.locator(pad).isHidden())
@@ -442,6 +450,7 @@ try {
       const profile = JSON.parse(localStorage[key])
       profile.active = 1
       Object.assign(profile.fields[1], {
+        coins: 460,
         sales: 0,
         inventory: 0,
         received: 0,
@@ -455,13 +464,13 @@ try {
     const balance = Number(await page.locator('#total').textContent())
     await tap('#wallet')
     await tap('#farmhand')
-    await wait('total', balance - 32)
+    await wait('total', balance - 460)
     await page.waitForFunction(
       () => JSON.parse(localStorage['pocket-harvest.local.v1']).fields[1].hand?.cargo === 4,
     )
-    await wait('total', balance - 32 + 24)
+    await wait('total', balance - 460 + 24)
     await tap('#east')
-    await wait('total', balance - 32 + 24 + 12)
+    await wait('total', balance - 460 + 24 + 12)
     const result = await page.evaluate(() => JSON.parse(localStorage['pocket-harvest.local.v1']))
     assert.equal(result.active, 0)
     assert.equal(result.fields[1].inventory, 0)
@@ -551,7 +560,7 @@ try {
   await wait('need', 2)
   await page.screenshot({ path: 'test-results/linked.png' })
   await tap('#wallet')
-  await wait('hire-shortfall', 'Earn 16 more')
+  await wait('hire-shortfall', 'Earn 284 more')
   assert.ok(await page.locator('#farmhand').isDisabled())
   await page.keyboard.press('Escape')
   await page.locator('#account').waitFor({ state: 'hidden' })
@@ -618,7 +627,7 @@ try {
   await tap('#resume')
   // A settled 14-order Valley profile can travel without another wallet approval.
   farm.writeUInt32LE(14, 81)
-  farm.writeUInt32LE(204, 77)
+  farm.writeUInt32LE(472, 77)
   farm[476] = 1
   farm.writeBigUInt64LE(441n, 478)
   await page.reload()
@@ -629,7 +638,7 @@ try {
   await page.screenshot({ path: 'test-results/travel.png', animations: 'disabled' })
   await tap('#mode-go')
   await wait('mode-progress', '0 / 20')
-  await wait('total', 204)
+  await wait('total', 472)
   await wait('need', 4)
   await page.locator('#order.potatoes').waitFor()
   await page.screenshot({ path: 'test-results/hills.png' })
@@ -652,7 +661,7 @@ try {
   })
   await page.screenshot({ path: 'test-results/hills-garden.png' })
   await tap('#order')
-  await wait('total', 228)
+  await wait('total', 496)
   await wait('mode-progress', '1 / 20')
   await wait('need', 2)
   assert.equal(await page.locator('#order').getAttribute('aria-label'), '2 potatoes left')
@@ -665,18 +674,18 @@ try {
   await wait('mode-go', 'Visit Carrot Valley')
   await tap('#mode-go')
   await wait('mode-progress', '50 / 50')
-  await wait('total', 228)
+  await wait('total', 496)
   assert.equal(farm[475], 0)
   console.log('Locked farm, travel, crop and practice isolation OK')
   await tap('#wallet')
-  await wait('farm-coins', '228 coins')
-  await wait('hire-price', '32 coins')
+  await wait('farm-coins', '496 coins')
+  await wait('hire-price', '300 coins')
   assert.ok(await page.locator('#helper-art canvas').isVisible())
   await page.screenshot({ path: 'test-results/my-farm.png', animations: 'disabled' })
   await page.locator('#farmhand').tap()
   await wait('total', 196)
   await tap('#wallet')
-  await wait('hire-title', 'Farmhand hired')
+  await wait('hire-title', 'On shift')
   assert.ok(await page.locator('#farmhand').isDisabled())
   await tap('#wallet-back')
   await page.locator('#account').waitFor({ state: 'hidden' })
@@ -714,7 +723,7 @@ try {
   await wait('work-stock', '🥚 2')
   await page.keyboard.up('d')
   await tap('#order')
-  await wait('total', 212)
+  await wait('total', 220)
   await wait('mode-progress', '2 / 40')
   await page.locator('#mode-button').tap()
   await tap('#weekly-tab')
@@ -723,7 +732,7 @@ try {
   assert.ok(await page.locator('#work').isHidden())
   await tap('#mode-button')
   await tap('#mode-back')
-  await wait('total', 212)
+  await wait('total', 220)
   if (process.env.ALL_ISLANDS)
     for (let i = 3; i < 10; i++) {
       const offset = 486 + stageSize * (i - 2)

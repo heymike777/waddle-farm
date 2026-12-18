@@ -91,13 +91,14 @@ if (process.argv.includes('--shop')) {
       [0, 1].map((i) => ({ type: 'give', ...sale, at: Date.now() - 160 + 160 * i })),
     )
     await wait(2300)
-    await update(1, [{ type: 'pick', plot: 3, ...plotAt(3), at: Date.now() }])
+    await update(1, [{ type: 'pick', plot: 7, ...plotAt(7), at: Date.now() }])
     await wait(2100)
     await update(1, [{ type: 'give', ...sale, at: Date.now() }])
     assert.equal(state.coins, 36)
-    await update(2)
-    assert.equal(state.coins, 4)
-    assert.ok(state.worker)
+    await wait(2100)
+    await update(1, [{ type: 'pad', plot: 0, x: -2.1, z: 1.8, at: Date.now() }])
+    assert.equal(state.coins, 16)
+    assert.equal(state.bag, 1)
   }
   if (process.argv.includes('--adventure')) {
     if (state.version < 3) {
@@ -131,8 +132,8 @@ if (process.argv.includes('--shop')) {
     async function openNext() {
       const plot = state.active + 1
       if (state.frontier >= plot) return
-      while (state.coins < landCost - state.paid) await deliver()
-      const expected = state.coins + state.paid - landCost
+      while (state.coins < landCost(plot) - state.paid) await deliver()
+      const expected = state.coins + state.paid - landCost(plot)
       await wait(2400)
       while (state.frontier < plot) {
         await update(12, { ...landPad, plot, at: Date.now() })

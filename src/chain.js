@@ -1,3 +1,4 @@
+import { migrateDeposit } from './economy.js'
 import { readPlots } from './work-sites.js'
 import { joinEstate, legacyFrontier, landCost } from './estate.js'
 import {
@@ -181,10 +182,37 @@ export function decodeFarm(data, wallet) {
   const fields = version >= 2 ? [field(0), field(1)] : [field(0)]
   if (version === 3) for (let i = 0; i < 8; i++) fields.push(readStage(data, 486 + i * stageSize, i + 2))
   const stars = version >= 2 ? [data[476], data[477], ...fields.slice(2).map((f) => f.mask)] : undefined
-  const ledger = fields[0].bag !== undefined && data[174] === 1
-  const frontier = ledger ? data[175] : legacyFrontier(active, stars)
-  const paid = ledger ? view.getUint16(176, true) : 0
-  if (frontier < active || frontier >= fields.length || paid >= landCost) throw Error('Invalid land ledger')
+  const compact = fields[0].bag !== undefined
+  const ledger = compact && [1, 2].includes(data[174])
+  if (compact) {
+    fields[0].until = [view.getUint32(185, true)]
+    if (version >= 2) fields[1].until = [view.getUint32(384, true)]
+    if (version === 3) {
+      // Matching Field.shifts slots, starting at profile byte 189.
+      for (const [zone, slot, index, count] of [
+        [2, 2, 0, 2],
+        [3, 3, 2, 2],
+        [8, 0, 4, 5],
+      ]) {
+        const ends = (fields[zone].until = Array(6).fill(0))
+        for (let j = 0; j < count; j++) ends[slot + j] = view.getUint32(189 + 4 * (index + j), true)
+      }
+    }
+  }
+  let frontier = ledger ? data[175] : legacyFrontier(active, stars)
+  let paid = ledger ? view.getUint16(176, true) : 0
+  if (
+    frontier < active ||
+    frontier >= fields.length ||
+    (paid && (frontier + 1 >= fields.length || paid >= (data[174] === 1 ? 4000 : landCost(frontier + 1))))
+  )
+    throw Error('Invalid land ledger')
+  if (ledger && data[174] === 1) {
+    const p = { frontier, paid, fields }
+    migrateDeposit(p)
+    frontier = p.frontier
+    paid = p.paid
+  }
   joinEstate(fields, active)
   return {
     version,
