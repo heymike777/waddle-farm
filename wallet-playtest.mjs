@@ -83,17 +83,19 @@ try {
       assert.ok(ed25519.verify(tx.signatures[payer], tx.messageBytes, bs58.decode(payer)))
       if (ix.data[0] === 9) {
         assert.equal(payer, address)
-        farm = Buffer.alloc(chapterSize)
-        farm.write('FD1', 273)
-        farm.write('FD1', 472)
-        farm[0] = 3
-        farm.writeBigUInt64LE(14n, 478)
-        farm.set(publicKey, 1)
+        if (!farm) {
+          farm = Buffer.alloc(chapterSize)
+          farm.write('FD1', 273)
+          farm.write('FD1', 472)
+          farm[0] = 3
+          farm.writeBigUInt64LE(14n, 478)
+          farm.set(publicKey, 1)
+          farm.writeUInt32LE(16, 77)
+          farm.writeUInt32LE(1, 81)
+        }
         farm.set(ix.data.slice(1), 33)
         farm.writeBigInt64LE(BigInt(Date.now() + 3600000), 65)
-        farm.writeUInt32LE(1, 73)
-        farm.writeUInt32LE(16, 77)
-        farm.writeUInt32LE(1, 81)
+        farm.writeUInt32LE(farm.readUInt32LE(73) + 1, 73)
         delegated = true
       } else if (ix.data[0] === 13) {
         assert.ok(er && delegated)
@@ -538,6 +540,22 @@ try {
   }
   await page.goto(url)
   await page.locator('#wallet').waitFor({ state: 'visible' })
+  await wait('sign-title', 'Pocket Harvest')
+  await page.screenshot({ path: 'test-results/welcome.png', animations: 'disabled' })
+  await page.keyboard.press('Escape')
+  await page.locator('#restore-farm').tap()
+  await wait('sign-title', 'Restore my farm')
+  const restoreUrl = new URL(url)
+  restoreUrl.hash = '#restore'
+  assert.ok(
+    (await page.locator('#wallets a').first().getAttribute('href')).includes(
+      encodeURIComponent(restoreUrl.href),
+    ),
+  )
+  await page.keyboard.press('Escape')
+  await wait('sign-title', 'Pocket Harvest')
+  await page.locator('#new-game').tap()
+  await page.locator('#account').waitFor({ state: 'hidden' })
   await wait('total', 0)
   await tap('#mode-button')
   assert.equal(await page.locator('#weekly-tab').count(), 0)
@@ -831,6 +849,24 @@ try {
   await page.locator('#wallet:not(.linked)').waitFor({ state: 'visible' })
   assert.equal(delegated, false)
   assert.equal(approvals, 3)
+  await wait('sign-title', 'Pocket Harvest')
+  // An external wallet browser follows the restore link without granting a tutorial delivery.
+  await page.evaluate(() => localStorage.clear())
+  // Force a new document even when the previous page differs only by its hash.
+  restoreUrl.searchParams.set('external', '1')
+  await page.goto(restoreUrl.href)
+  await wait('sign-title', 'Restore my farm')
+  assert.equal(await page.evaluate(() => sessionStorage.getItem('pocket-harvest.delivery')), null)
+  await page.locator('#wallet-back').tap()
+  await wait('sign-title', 'Pocket Harvest')
+  const restoredZone = farm[475]
+  await page.locator('#restore-farm').tap()
+  await page.locator('.wallet-choice.available').tap()
+  await page.locator('#wallet.linked').waitFor()
+  assert.ok(await page.locator('#account').isHidden())
+  assert.equal(await page.locator('#gear').getAttribute('data-current'), 'sol')
+  assert.equal(farm[475], restoredZone)
+  assert.equal(approvals, 4)
   assert.deepEqual(errors, [])
   console.log('Wallet onboarding, mint, reload and session-signed exit OK')
 } finally {

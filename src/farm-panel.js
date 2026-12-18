@@ -1,11 +1,12 @@
+import { duck } from './duck.js'
 import { beaver } from './beaver.js'
 import { barn, fence, flower, tree, windmill } from './farm.js'
 import { ball, group } from './toys.js'
 
 // Compose two stills with the wardrobe camera, once per farm visit.
-export function farmPanelArt(roster, stage) {
+export function farmPanorama(roster, stage, welcome = false) {
   const autumn = [1, 4, 8].includes(stage)
-  const panorama = roster.landscape(
+  return roster.landscape(
     (root) => {
       for (const [x, y, size] of [
         [-5.8, 1.5, 1],
@@ -33,6 +34,14 @@ export function farmPanelArt(roster, stage) {
       tree(root, 6, 0, 0.92, autumn)
       tree(root, -0.46, -1.65, 0.45, autumn)
       fence(root, 0.23, 0.68, 6.56, 1.62, 5)
+      if (welcome) {
+        const mascot = duck(root)
+        mascot.animate(0.5, 0, 0, 0, 0)
+        mascot.base.position.set(0, -1.42, 3.1)
+        mascot.base.scale.setScalar(2.53)
+        mascot.base.rotation.set(0.22, -0.23, -0.08)
+        mascot.arms[1].shoulder.rotation.z = 1.65
+      }
       for (const side of [-1, 1]) {
         for (let j = 0; j < 8; j++) {
           const x = side * (3.4 + j * 0.46)
@@ -42,8 +51,13 @@ export function farmPanelArt(roster, stage) {
         }
       }
     },
-    { center: 1.19, tilt: 0.24, aspect: 0.375 },
+    welcome ? { center: 1.55, tilt: 0.2, aspect: 0.5 } : { center: 1.19, tilt: 0.24, aspect: 0.375 },
   )
+}
+
+export function farmPanelArt(roster, stage) {
+  const panorama = farmPanorama(roster, stage)
+  const autumn = stage === 1
   const portrait =
     stage < 2 &&
     roster.landscape(

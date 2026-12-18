@@ -6,7 +6,7 @@ import { catalog, slots } from './catalog.js'
 import bs58 from 'bs58'
 import { autosave } from './autosave.js'
 import { farmFor, storeFor, sessionSigner, base, rpc, warmRollup } from './chain.js'
-import { farmPanelArt } from './farm-panel.js'
+import { farmPanelArt, farmPanorama } from './farm-panel.js'
 import { farms } from './chapter.js'
 
 const $ = (id) => document.getElementById(id)
@@ -22,7 +22,8 @@ const storageKey = 'pocket-harvest.devnet.session'
 const tutorial = 'pocket-harvest.delivery'
 const wallets = () => walletChoices(registry.get())
 function lock(title, detail) {
-  dialog.classList.remove('choosing', 'managing', 'saving')
+  dialog.classList.remove('welcoming', 'choosing', 'managing', 'saving')
+  dialog.onkeydown = null
   $('farmhand').hidden = true
   back.textContent = 'Back to farm'
   options.inert = false
@@ -57,9 +58,11 @@ function recover() {
 }
 export async function connectFarm() {
   if (location.protocol === 'file:') return { offline: true, record() {} }
-  if (!local && location.hash === '#delivery') {
+  const restore = !local && location.hash === '#restore'
+  let tutorialStarted = false
+  if (restore || (!local && location.hash === '#delivery')) {
     history.replaceState(null, '', gameLink(location, false))
-    sessionStorage.setItem(tutorial, 'done')
+    if (!restore) sessionStorage.setItem(tutorial, 'done')
   }
   let complete = !local && sessionStorage.getItem(tutorial) === 'done'
   let saved, wallet, session, farm, state, shop
@@ -203,7 +206,8 @@ export async function connectFarm() {
     } catch (e) {
       pending(false)
       if (e.message === 'First delivery required')
-        message.textContent = 'New wallet? Complete the first delivery to start your farm.'
+        message.textContent =
+          'No farm found for this wallet. Start a new game and complete your first delivery.'
       else if (e.message === 'Choose a Devnet account')
         message.textContent = 'Select a Solana Devnet account in ' + provider.name + ' and try again.'
       else if (/No test SOL|insufficient/i.test(e.message)) {
@@ -242,7 +246,7 @@ export async function connectFarm() {
     pickWallet = true
     dialog.classList.add('choosing')
     options.replaceChildren()
-    const url = gameLink(location, complete)
+    const url = gameLink(location, complete) + (complete ? '' : '#restore')
     for (const brand of list) {
       const { name, provider, detected, icon } = brand
       const external = !detected && !provider && brand.browse
@@ -299,6 +303,17 @@ export async function connectFarm() {
     if (failed) return
     if (op === 3) sessionStorage.removeItem(storageKey)
     location.reload()
+  }
+  function welcome() {
+    pickWallet = false
+    lock('Pocket Harvest', 'Connect a wallet after your first delivery to save your farm.')
+    dialog.classList.add('welcoming')
+    dialog.onkeydown = (event) => {
+      if (event.key === 'Escape') event.preventDefault()
+    }
+    button.hidden = true
+    if (!$('farm-view').firstChild) $('farm-view').append(farmPanorama(roster, 0, true))
+    $('sign-title').focus()
   }
   function open() {
     if (failed) return recover()
@@ -358,13 +373,25 @@ export async function connectFarm() {
           : 'Local save · This browser only')
     } else {
       lock(
-        complete ? 'First delivery complete!' : 'Welcome back!',
+        complete ? 'First delivery complete!' : 'Restore my farm',
         complete
           ? 'Connect a Solana wallet to keep playing on Devnet.'
-          : 'Restore your Devnet farm or play the first delivery for free.',
+          : 'Connect the same Solana wallet you used to save your farm on Devnet.',
       )
       back.hidden = !!complete
+      if (!tutorialStarted && !complete) {
+        back.textContent = 'Back to start'
+        const returnToStart = (event) => {
+          event.preventDefault()
+          if (!busy) welcome()
+        }
+        dialog.oncancel = returnToStart
+        dialog.onkeydown = (event) => {
+          if (event.key === 'Escape') returnToStart(event)
+        }
+      }
       choose()
+      $('sign-title').focus()
     }
   }
   const owned = local
@@ -426,8 +453,15 @@ export async function connectFarm() {
       hud.onclick = open
       hud.setAttribute('aria-label', wallet ? 'My farm' : 'Sign in')
       hud.classList.toggle('linked', !!wallet)
-      back.onclick = () => dialog.close()
-      if (complete && !wallet) open()
+      back.onclick = () => (wallet || tutorialStarted ? dialog.close() : welcome())
+      if (wallet) return
+      $('restore-farm').onclick = open
+      $('new-game').onclick = () => {
+        tutorialStarted = true
+        dialog.close()
+      }
+      if (complete || restore) open()
+      else welcome()
     },
     async settle() {
       if (wallet) return flush()

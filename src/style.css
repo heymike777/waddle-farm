@@ -1478,12 +1478,15 @@ button[data-item='pudgy-pink'] {
 }
 
 /* My farm uses the map's sky, wood trim and HUD coins. */
-#account:not(.managing) :is(#farm-view, #farm-address, #farm-balance, #connect svg),
+#account:not(.managing, .welcoming) #farm-view,
+#account:not(.managing) :is(#farm-address, #farm-balance, #connect svg),
+#account:not(.welcoming) #welcome-options,
+#account.welcoming :is(#farm-summary, #wallets, #sign-status),
 #account.managing :is(#sign-detail, #wallets, #hire-shortfall):empty,
 #farmhand.hired .coin {
   display: none;
 }
-#account.managing[open] {
+#account:is(.managing, .welcoming)[open] {
   --rim: #863f11;
   --leaf: #397315;
   --gutter: 1em;
@@ -1494,7 +1497,7 @@ button[data-item='pudgy-pink'] {
   overflow: auto;
   scrollbar-width: none;
 }
-#account.managing > * {
+#account:is(.managing, .welcoming) > * {
   flex-shrink: 0;
 }
 #farm-view {
@@ -1511,7 +1514,7 @@ button[data-item='pudgy-pink'] {
   width: 100%;
   transform: scaleY(-1);
 }
-#account.managing #sign-title {
+#account:is(.managing, .welcoming) #sign-title {
   order: -1;
   align-self: center;
   position: relative;
@@ -1529,8 +1532,8 @@ button[data-item='pudgy-pink'] {
   text-shadow: 0 0.085em #8b390d;
   transform: rotate(-2deg);
 }
-.managing #sign-title::before,
-.managing #sign-title::after {
+:is(.managing, .welcoming) #sign-title::before,
+:is(.managing, .welcoming) #sign-title::after {
   content: '';
   position: absolute;
   top: 42%;
@@ -1542,10 +1545,10 @@ button[data-item='pudgy-pink'] {
     0 0.04em #ffcd67;
   background: #aa4810;
 }
-.managing #sign-title::before {
+:is(.managing, .welcoming) #sign-title::before {
   left: 0.35em;
 }
-.managing #sign-title::after {
+:is(.managing, .welcoming) #sign-title::after {
   right: 0.35em;
 }
 .managing #farm-summary,
@@ -1744,7 +1747,7 @@ button[data-item='pudgy-pink'] {
   }
 }
 @media (prefers-reduced-motion: no-preference) {
-  #account.managing[open] {
+  #account:is(.managing, .welcoming)[open] {
     animation: farm-open 0.24s cubic-bezier(0.2, 0.82, 0.34, 1.18);
   }
   @keyframes farm-open {
@@ -1760,7 +1763,7 @@ button[data-item='pudgy-pink'] {
   }
 }
 @media (max-height: 520px) {
-  #account.managing[open] {
+  #account:is(.managing, .welcoming)[open] {
     font-size: 14px;
   }
   #farm-view {
@@ -1772,14 +1775,14 @@ button[data-item='pudgy-pink'] {
   }
 }
 @media (max-height: 425px) {
-  #account.managing[open] {
+  #account:is(.managing, .welcoming)[open] {
     max-height: 95dvh;
     padding-bottom: 0.56em;
   }
   #farm-view {
     display: none;
   }
-  #account.managing #sign-title {
+  #account:is(.managing, .welcoming) #sign-title {
     font-size: 1.34em;
     margin: 0.3em 0 0.45em;
   }
@@ -2192,4 +2195,74 @@ body > #land-pad:not([hidden]) {
 }
 #land-pad.charging .land-price {
   color: #fff399;
+}
+
+/* First visit */
+#account.welcoming #sign-detail {
+  font-size: 0.81em;
+  color: #88501e;
+  margin: 1.15em 0.65em 0;
+}
+#welcome-options {
+  display: grid;
+  gap: 0.88em;
+}
+#welcome-options button {
+  display: flex;
+  align-items: center;
+  text-align: left;
+  gap: 0.56em;
+  padding: 0.64em 0.7em;
+  border-radius: 1.04em;
+  line-height: 1.15;
+  border: 0.15em solid var(--edge);
+  box-shadow: inset 0 0.15em var(--shine), inset 0 -0.2em var(--shade), 0 0.19em var(--edge);
+}
+#welcome-options button::after {
+  content: '';
+  width: 0.48em;
+  height: 0.48em;
+  margin-left: auto;
+  margin-right: 0.22em;
+  border: solid var(--edge);
+  border-width: 0.18em 0.18em 0 0;
+  transform: rotate(45deg);
+}
+#welcome-options span {
+  font-size: 1.14em;
+  letter-spacing: -0.035em;
+}
+#welcome-options small {
+  display: block;
+  margin-top: 0.23em;
+  font-size: 0.69em;
+  letter-spacing: -0.015em;
+  text-shadow: none;
+  color: var(--edge);
+}
+#welcome-options svg {
+  width: 2.85em;
+  filter: none;
+}
+#restore-farm {
+  --edge: #285908;
+  --shine: #e6ff99;
+  --shade: #58ad18;
+  background: linear-gradient(#b2ef46, #78cd27);
+  color: white;
+  text-shadow: 0 0.09em #41751a;
+}
+#new-game {
+  --edge: #904513;
+  --shine: #fff;
+  --shade: #ffce75;
+  background: linear-gradient(#fffdf3, #ffe2a0);
+}
+@media (max-height: 520px) {
+  #account.welcoming #farm-view {
+    height: auto;
+  }
+  #account.welcoming #farm-view canvas {
+    margin-top: 0;
+  }
 }
