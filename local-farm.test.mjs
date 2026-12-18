@@ -1,6 +1,6 @@
 import { buildSites } from './src/work-sites.js'
 import { land, gardenHire } from './src/economy.js'
-import { landPad, landCost } from './src/estate.js'
+import { landCost, landPad, pads } from './src/estate.js'
 import { penHand, stepPenHand } from './src/pen-hands.js'
 import { resolveFences, penFences } from './src/pen-fences.js'
 import { farmhand, handAction, stepHand } from './src/farmhand.js'
@@ -116,7 +116,7 @@ test('local Adventure plays through all ten islands, with saved hires, stock and
   }
   for (let i = 0; i < 2; i++) {
     for (let count = 0; count < 30 && !(s.stars[i] & 1); count++) {
-      if (!s.bag && s.coins >= 20) update(1, [{ type: 'pad', plot: 0, x: -2.1, z: 1.8, at }])
+      if (!s.bag && s.coins >= 20) update(1, [{ type: 'pad', plot: 0, ...pads[0], at }])
       const n = orderSize(s.sales)
       const batch = []
       for (let j = s.inventory; j < n; j++) {
@@ -214,15 +214,18 @@ test('one estate preserves mixed cargo and pays only the matching line, with loc
   let at = Date.now()
   const pick = (plot) => ({ type: 'pick', plot, ...plotAt(plot), at: (at += 200) })
   const sell = () => ({ type: 'give', ...sale, at: (at += 2000) })
-  const pad = (plot, x = -2.1, z = 1.8) => ({ type: 'pad', plot, x, z, at: (at += 2000) })
+  const pad = (plot, x = pads[0].x, z = pads[0].z) => ({ type: 'pad', plot, x, z, at: (at += 3000) })
   assert.equal(s.coins, 328)
   visit(1)
   act(pick(2), pick(3))
   act(pick(6))
   assert.equal(s.inventory, 3)
   assert.throws(() => act(pad(0, 0)), /Unavailable/)
+  assert.throws(() => act(pad(0)), /Unavailable/)
+  visit(0)
   act(pad(0))
   assert.throws(() => act(pad(0)), /Unavailable/)
+  visit(1)
   act(pick(7))
   act(sell(), sell())
   assert.equal(s.received, 2)

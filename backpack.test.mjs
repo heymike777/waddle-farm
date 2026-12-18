@@ -52,6 +52,16 @@ test('10 carrots + 10 potatoes + 10 eggs, only the matching line takes goods', (
   assert.deepEqual([sold.fields[0].inventory, sold.inventory, sold.fields[2].stock[2]], [10, 9, 10])
   assert.deepEqual(load().state, sold)
 })
+test('the workshop is the only place to buy capacity', () => {
+  for (const zone of [0, 1]) {
+    const { act } = setup(zone, (fields) => {
+      fields[zone].coins = 100
+    })
+    const pad = { type: 'pad', plot: 0, ...pads[0], at: 1e6 }
+    assert.throws(() => act(1, [{ ...pad, x: -2.1, z: 1.8 }]))
+    if (zone) assert.throws(() => act(1, [pad]))
+  }
+})
 test('one paid pad level raises every limit and never encodes a hire', () => {
   const { act } = setup(0, (fields) => {
     fields[0].coins = 5100

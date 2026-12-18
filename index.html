@@ -60,7 +60,7 @@
     </button>
     <button class="route" id="west" hidden></button>
     <button class="route" id="east" hidden></button>
-    <div class="pad-price" id="bag-pad" hidden><span>Backpack</span><i></i></div>
+    <div class="pad-price" id="bag-pad" hidden><span>Backpack</span><i></i><strong></strong></div>
     <div class="pad-price" id="hire-pad" hidden><span>Hire</span><i></i></div>
     <div id="bag-count" hidden></div>
     <div id="trough-label" hidden></div>
@@ -253,7 +253,10 @@
           <div id="choices" class="choices" role="group" aria-label="Items"></div>
         </div>
         <footer>
-          <div aria-live="polite"><span id="item-name"></span><small id="rarity"></small></div>
+          <div aria-live="polite">
+            <span id="item-name"></span><small id="rarity"></small>
+            <button type="button" id="visit-workshop" hidden>Visit workshop ›</button>
+          </div>
           <button id="resume"></button>
         </footer>
       </section>

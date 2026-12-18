@@ -114,19 +114,21 @@ fn bag_and_helpers_require_coins_and_location() {
         position,
         at: 4000,
     };
-    assert!(f.play(buy(21, (-2100, 1800)), 4000, false).is_err());
+    assert!(f.play(buy(21, WORKSHOP), 4000, false).is_err());
     f.coins = 320;
     assert!(f.play(buy(21, SALE), 4000, false).is_err());
-    f.play(buy(21, (-2100, 1800)), 4000, false).unwrap();
     assert!(f.play(buy(21, (-2100, 1800)), 4000, false).is_err());
+    assert!(f.play(buy(21, WORKSHOP), 4000, true).is_err());
+    f.play(buy(21, WORKSHOP), 4000, false).unwrap();
+    assert!(f.play(buy(21, WORKSHOP), 4000, false).is_err());
     assert_eq!((f.bag, f.coins), (1, 300));
     f.play(
         Action {
             kind: 24,
             position: (1450, -2720),
-            at: 5600,
+            at: 6200,
         },
-        5600,
+        6200,
         false,
     )
     .unwrap();
@@ -407,7 +409,7 @@ fn independent_limits_and_every_bag_opcode() {
         let kind = if tier < 3 { 21 + tier } else { 64 + tier } as u8;
         let pad = || Action {
             kind,
-            position: (-2100, 1800),
+            position: WORKSHOP,
             at,
         };
         let field = &mut f.fields[0];

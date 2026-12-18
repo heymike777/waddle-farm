@@ -5,7 +5,7 @@ import { bag, land, gardenHire, onShift } from './economy.js'
 export const span = 12
 export const bagPrices = bag
 export const pads = [
-  { x: -2.1, z: 1.8, name: 'Bag' },
+  { x: 13.45, z: -0.66, name: 'Bag' },
   { x: 1.45, z: -2.72, name: 'Hire' },
 ]
 export function joinEstate(fields, active) {
@@ -38,5 +38,6 @@ export function unlocked(state, i) {
   return i === 0 || (i > 0 && !!state?.fields[i] && i <= state.frontier)
 }
 export function padPrice(s, i, zone = s.active ?? 0, now) {
-  return i ? (onShift(s, 0, now) ? 0 : gardenHire[zone]) : (bagPrices[s.bag] ?? 0)
+  if (i) return onShift(s, 0, now) ? 0 : gardenHire[zone]
+  return zone === 0 ? (bagPrices[s.bag] ?? 0) : 0
 }

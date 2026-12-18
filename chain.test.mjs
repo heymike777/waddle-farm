@@ -122,7 +122,7 @@ test('FD1 fields restore shared bag, legacy sale cutoff and relative regrowth wi
   assert.equal(s.bag, 2)
   assert.equal(s.ready[19], 128001)
   assert.equal(s.mixedSales, 10)
-  assert.equal(encodeActions([{ type: 'pad', plot: 2, x: -2.1, z: 1.8, at: 123456 }])[0], 23)
+  assert.equal(encodeActions([{ type: 'pad', plot: 2, x: 13.45, z: -0.66, at: 123456 }])[0], 23)
 })
 
 test('farmhand snapshots keep the player clock and encode a specific garden', () => {

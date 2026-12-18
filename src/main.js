@@ -7,6 +7,8 @@ import { penHand, stepPenHand } from './pen-hands.js'
 import { penObstacles, penRoute, resolveFences } from './pen-fences.js'
 import { feeder, basket, eggsDue, eggOrder } from './coop.js'
 import { district } from './district.js'
+import { workshop, workshopBounds, onIsland, bridge, landing } from './workshop.js'
+import { catalog } from './catalog.js'
 import { landMarker, landPlatform } from './land.js'
 import { pads, padPrice, unlocked, span, landPad, onLandPad, landCost } from './estate.js'
 import { farms, icons, orderFor } from './chapter.js'
@@ -115,7 +117,9 @@ else {
   line = market(customers.length)
   shoppers = line.customers.map(({ id }) => shopper(actors, id))
 }
-const roster = characters(scene, renderer, stopMovement, account)
+const roster = characters(scene, renderer, stopMovement, account, visitWorkshop)
+const drawWorkshop = saved && workshop(scene)
+const atWorkshop = () => saved && stage === 0 && !gameModes.active && player.x > 5.28
 window.addEventListener('resize', () => {
   resize()
   if (paused()) {
@@ -141,12 +145,14 @@ function updateCamera(dt) {
     const near = 1 - T.MathUtils.smoothstep(distance(pad), 2.8, 4.1)
     follow = Math.min(follow, follow + (pad.x + viewW / 2 - 1.65 - follow) * portrait * near)
   }
+  const island = atWorkshop() && onIsland(player)
+  if (island) follow = 12.75 + 0.4 * (player.x - 12.75)
   focus.x += (follow - focus.x) * k
   focus.z +=
     ((player.z - 0.81) * 0.63 -
       0.42 -
       0.83 * portrait -
-      Math.max(0, Math.min(10, inventory + otherCrops()) - 5) * 0.81 -
+      (atWorkshop() ? 0 : Math.max(0, Math.min(10, inventory + otherCrops()) - 5) * 0.81) -
       focus.z) *
     k
   camera.position.set(focus.x, Math.sin(pitch) * 25, focus.z + Math.cos(pitch) * 25)
@@ -348,6 +354,19 @@ function walkToPlot() {
   landLatched = false
   aim(landPad.x, landPad.z)
 }
+async function visitWorkshop() {
+  if (!saved || gameModes.active || movingZone || purchasing || work?.busy) return
+  stopMovement()
+  if (stage !== 0) await travelTo(0)
+  if (stage !== 0) return
+  if (onIsland(player)) return aim(landing.x, landing.z)
+  if (atWorkshop()) return aim(bridge.x, bridge.z, landing)
+  aim(Math.min(2, player.x), bridge.z, { ...bridge, next: landing })
+}
+function leaveWorkshop(next = { x: 0, z: bridge.z }) {
+  stopMovement()
+  aim(Math.min(bridge.x, player.x), bridge.z, { x: 5, z: bridge.z, next })
+}
 const projectLand = landMarker(roster, walkToPlot)
 function aimSign(e, x, z) {
   if (hasPlot() && onLandPad({ x, z })) {
@@ -359,7 +378,8 @@ function aimSign(e, x, z) {
     const r = label.getBoundingClientRect()
     if (
       (e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom) ||
-      Math.hypot(x - pads[j].x, z - pads[j].z) < 0.89
+      Math.hypot(x - pads[j].x, z - pads[j].z) < 0.89 ||
+      (j === 0 && Math.abs(x - pads[0].x) < 0.95 && z < pads[0].z && z > pads[0].z - 3.5)
     ) {
       if ((j === 0 || !onShift(account.state, 0)) && latched === j && hold === 1 && !purchasing) hold = 0
       aim(pads[j].x, pads[j].z)
@@ -371,6 +391,8 @@ function aimSign(e, x, z) {
 for (const [i, el] of routes.entries()) {
   el.onclick = () => {
     if (paused() || gameModes.active || purchasing || work?.busy) return
+    if (atWorkshop()) return leaveWorkshop()
+    if (stage === 0 && i === 1) return void visitWorkshop()
     stopMovement()
     walkTarget = stage + (i ? -1 : 1)
     const sign = i ? 1 : -1
@@ -383,17 +405,25 @@ for (const [i, el] of routes.entries()) {
 }
 function projectSigns() {
   const practice = gameModes.active
+  const east = atWorkshop()
+  orderUI.hidden = !!east
   const p = pos.set(landPad.x, 1.55 + 1.6 * squash(2.5 - distance(landPad)), landPad.z).project(camera)
   // The land sign and the pasture price share the same column in the pens.
   // Keep the large sign on the verge, clear of the upgrade and its animal.
   projectLand(
     account.state,
-    hasPlot(),
+    hasPlot() && !east,
     inPen() ? 0 : ((1 + p.x) * width) / 2,
     ((1 - p.y) * height) / 2,
     depositTime > 0.42,
   )
   for (const [i, el] of routes.entries()) {
+    if (!practice && stage === 0 && (i === 1 || east)) {
+      el.hidden = east ? i === 1 : false
+      el.textContent = east ? '‹ 🥕' : '🎒 ›'
+      el.setAttribute('aria-label', east ? 'Return to Carrot Valley' : 'Walk to Gear Workshop')
+      continue
+    }
     const next = stage + (i ? -1 : 1)
     el.hidden = practice || !unlocked(account.state, next)
     if (el.hidden) continue
@@ -403,22 +433,40 @@ function projectSigns() {
   for (const [j, label] of badges.entries()) {
     const cost = stage < 2 ? padPrice(account.state, j) : 0
     const hired = j === 1 && stage < 2 && onShift(account.state, 0)
-    label.hidden = practice || (!cost && !hired)
+    label.hidden = practice || (j === 0 ? !east || !onIsland(player) : east || (!cost && !hired))
     if (label.hidden) continue
-    const p = pos.copy(places[j]).project(camera)
+    const p = pos.copy(places[j])
+    if (!j) p.z += 0.4 + 0.98 * (1 - T.MathUtils.smoothstep(distance(pads[0]), 0.8, 1.9))
+    p.project(camera)
     const x = ((1 + p.x) * width) / 2
     label.style.left = x > -45 && x < width + 45 ? 'clamp(6.7em, ' + x + 'px, calc(100% - 6.7em))' : x + 'px'
     label.style.top = ((1 - p.y) * height) / 2 + 'px'
     label.classList.toggle('ready', roster.coins >= cost)
-    label.lastElementChild.hidden = hired
-    label.style.setProperty('--paid', (latched === j ? Math.max(0, hold) : 0) * 100 + '%')
-    const text = hired
-      ? '⏱ ' + timeLeft(account.state, 0)
-      : (j ? 'Hire ' + shiftLabel : capacity + ' → ' + (capacity + bagStep) + ' each') + ' · ' + cost
+    label.querySelector('i').hidden = hired || !cost
+    if (!j) {
+      const pack = roster.backpack
+      if (label.dataset.pack !== pack) {
+        label.dataset.pack = pack
+        label.lastElementChild.textContent =
+          pack === 'none' ? 'Backpack capacity' : catalog.backpacks.find((o) => o.id === pack).name
+      }
+    }
+    label.style.setProperty(
+      '--paid',
+      (latched === j && (hold < 1 || purchasing) ? Math.max(0, hold) : 0) * 100 + '%',
+    )
+    const text =
+      !cost && !j
+        ? 'Max · ' + capacity + ' each'
+        : hired
+          ? '⏱ ' + timeLeft(account.state, 0)
+          : (j ? 'Hire ' + shiftLabel : capacity + ' → ' + (capacity + bagStep) + ' each') + ' · ' + cost
     if (label.firstChild.textContent !== text) label.firstChild.textContent = text
     label.setAttribute(
       'aria-label',
-      hired ? 'Shift remaining ' + timeLeft(account.state, 0) : text + ' coins',
+      hired
+        ? 'Shift remaining ' + timeLeft(account.state, 0)
+        : (j ? '' : 'Backpack · ') + text + (cost ? ' coins' : ''),
     )
   }
   const info = $('bag-count')
@@ -727,6 +775,12 @@ function updateLand(dt) {
 function updateEstate(dt) {
   const practiceMode = gameModes.active
   const state = account.state
+  drawWorkshop(
+    !practiceMode && stage === 0 && player.x + viewW / 2 > 4,
+    roster.backpack,
+    clock,
+    1 - T.MathUtils.smoothstep(distance(pads[0]), 0.64, 1.65),
+  )
   if (!practiceMode && stage < 2) updatePads(dt)
   else {
     for (const o of payment) hide(o)
@@ -759,16 +813,13 @@ function updateEstate(dt) {
     if (staff[i]) z.chapter.drawStaff(staff[i], s, clock, bedHeight)
     if (z.helper) {
       drawHand(z, hands[i])
-      z.platforms.forEach(({ g, item }, j) => {
-        g.scale.setScalar(padPrice(s, j, i) || j === 1 ? 1 : 0.001)
-        item.position.y = 0.57 + 0.062 * Math.sin(clock * 3 + j)
-        item.rotation.y = 0.28 * Math.sin(clock * 2 + j)
-      })
+      z.hire.item.position.y = 0.57 + 0.062 * Math.sin(clock * 3 + 1)
+      z.hire.item.rotation.y = 0.28 * Math.sin(clock * 2 + 1)
     }
     z.sync()
   }
   if (practiceMode) {
-    practice.platforms.forEach(({ g }) => g.scale.setScalar(0.001))
+    practice.hire.g.scale.setScalar(0.001)
     practice.helper.base.scale.setScalar(0.001)
     practice.sync()
   }
@@ -856,6 +907,7 @@ canvas.onpointerup = (e) => {
       z = focus.z + ((e.clientY / height - 0.5) * viewH) / foreshorten
     const order = orderUI.getBoundingClientRect()
     const hitOrder =
+      !orderUI.hidden &&
       Math.abs(e.clientX - order.x - order.width / 2) < order.width / 2 + 6 &&
       Math.abs(e.clientY - order.y - order.height / 2) < order.height / 2 + 8
     if (producing() && !hitOrder && work.labelHit(e)) {
@@ -1033,13 +1085,17 @@ function walk(dt) {
     const limit = span / 2 + 0.01
     player.z = T.MathUtils.clamp(player.z, -7.75, 5.87)
     // Keep an open east-west lane between the gardens and the customers.
-    if (Math.abs(oldX) > 5.29) player.z = T.MathUtils.clamp(player.z, -0.98, 1.66)
-    player.x = T.MathUtils.clamp(player.x, road && left ? -limit : -5.28, road && right ? limit : 5.28)
-    if (player.x > 2 && player.z < -1.7) player.x = Math.min(player.x, 2)
+    if (oldX < -5.29 || (right && oldX > 5.29)) player.z = T.MathUtils.clamp(player.z, -0.98, 1.66)
+    player.x = Math.max(player.x, road && left ? -limit : -5.28)
+    if (stage === 0) {
+      workshopBounds(player, oldX)
+      if (oldX < bridge.x && onIsland(player)) toast('Gear Workshop')
+    } else player.x = Math.min(player.x, road && right ? limit : 5.28)
+    if (player.x > 2 && player.x <= 5.28 && player.z < -1.7) player.x = 2
     const workers = stage < 2 ? [hands[stage]] : (staff[stage] ?? chapter?.crew)
     if (workers?.length) resolveWorkers(player, workers, fences, { x: oldX, z: oldZ }, dt * speedLimit)
     if (
-      Math.abs(player.x) > span / 2 &&
+      (player.x < -span / 2 || (right && player.x > span / 2)) &&
       !payout &&
       !work?.busy &&
       !purchasing &&
@@ -1059,7 +1115,11 @@ function walk(dt) {
     const clearance = Math.max(0, -player.z - 1.42) + Math.max(0, player.z - 3.1)
     player.x = Math.min(player.x, 1.31 + clearance * 0.72)
   }
-  const lift = saved && hasPlot() && onLandPad(player) ? 0.26 : bedHeight(player)
+  const lift = atWorkshop()
+    ? 0.19 + 0.31 * squash((1.22 - distance(pads[0])) * 3)
+    : saved && hasPlot() && onLandPad(player)
+      ? 0.26
+      : bedHeight(player)
   player.y += (lift - player.y) * (1 - Math.exp(-dt * 18))
   travel
     .set(player.x - oldX, player.z - oldZ)
@@ -1248,10 +1308,11 @@ function stack(dt) {
   )
   const estate = saved && !gameModes.active
   // Keep the mill and its output visible under tall stacks from earlier zones.
-  const mixed = estate && stage !== 4
+  const stowed = atWorkshop() && onIsland(player)
+  const mixed = estate && stage !== 4 && !stowed
   const roots =
     mixed && stage >= 2 ? account.state.fields[0].inventory + account.state.fields[1].inventory : 0
-  const count = Math.min(10, inventory + otherCrops() + roots)
+  const count = stowed ? 0 : Math.min(10, inventory + otherCrops() + roots)
   const potatoes = !estate
     ? 0
     : hills
@@ -1598,5 +1659,6 @@ frame(previous)
 account.init?.(roster, stopMovement, () => {
   if (stage >= 2 || gameModes.active || purchasing || onShift(account.state, 0)) return
   if (latched === 1) hold = 0
+  if (atWorkshop()) return leaveWorkshop(pads[1])
   aim(pads[1].x, pads[1].z)
 })

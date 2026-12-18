@@ -3,7 +3,7 @@ import { makeHero, studio } from './studio.js'
 import { disposeModel } from './toys.js'
 
 const $ = (id) => document.getElementById(id)
-export function characters(scene, renderer, stopMovement, account) {
+export function characters(scene, renderer, stopMovement, account, visitWorkshop) {
   let storage
   try {
     storage = window.localStorage
@@ -24,7 +24,9 @@ export function characters(scene, renderer, stopMovement, account) {
   const view = studio(renderer, $('portrait'))
   const tabs = dialog.querySelectorAll('[data-slot]')
   const review = $('review')
+  const visit = $('visit-workshop')
   let current,
+    backpack,
     character,
     look,
     slot,
@@ -36,7 +38,9 @@ export function characters(scene, renderer, stopMovement, account) {
   }
   function equip() {
     if (current) disposeModel(current.graphics)
-    current = makeHero(profile.character, profile.outfit())
+    const outfit = profile.outfit()
+    backpack = outfit.backpacks
+    current = makeHero(profile.character, outfit)
     gear.dataset.current = profile.character
     scene.add(current.graphics)
     updateCoins()
@@ -56,6 +60,15 @@ export function characters(scene, renderer, stopMovement, account) {
           : entry.rarity
     $('rarity').dataset.rarity = entry.rarity
     const { cost } = profile.quote(look)
+    visit.hidden =
+      !account.state || slot !== 'backpacks' || !!cost || document.body.classList.contains('practicing')
+    if (!visit.hidden) {
+      const currentLook = profile.outfit()
+      const changed =
+        character !== profile.character || Object.keys(look).some((key) => look[key] !== currentLook[key])
+      visit.textContent = changed ? 'Save & visit workshop ›' : 'Visit workshop ›'
+    }
+    $('rarity').hidden = !visit.hidden
     action.disabled = !!cost && (!account.wallet || checking)
     action.textContent = !cost
       ? 'Save & play'
@@ -123,6 +136,10 @@ export function characters(scene, renderer, stopMovement, account) {
     if (!profile.apply(character, look)) return
     equip()
     dialog.close()
+  }
+  visit.onclick = () => {
+    finish()
+    if (!dialog.open) void visitWorkshop()
   }
   async function syncItems() {
     if (account.local || !account.wallet || checking) return
@@ -208,6 +225,9 @@ export function characters(scene, renderer, stopMovement, account) {
     },
     get current() {
       return current
+    },
+    get backpack() {
+      return backpack
     },
     get paused() {
       return dialog.open

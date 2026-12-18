@@ -5,7 +5,7 @@ import { sessionSigner, storeFor, farmFor, rpc, program } from '../src/chain.js'
 import { backendRpc } from './backend-rpc.mjs'
 import { penAt, basket, feeder, nests, eggsDue } from '../src/coop.js'
 import { capacity } from '../src/backpack.js'
-import { landCost, landPad } from '../src/estate.js'
+import { landCost, landPad, pads } from '../src/estate.js'
 import { plotAt, sale } from '../src/rules.js'
 import { orderSize, soldCarrots } from '../src/market.js'
 import { setTimeout as wait } from 'node:timers/promises'
@@ -96,8 +96,8 @@ if (process.argv.includes('--shop')) {
     await wait(2100)
     await update(1, [{ type: 'give', ...sale, at: Date.now() }])
     assert.equal(state.coins, 36)
-    await wait(2100)
-    await update(1, [{ type: 'pad', plot: 0, x: -2.1, z: 1.8, at: Date.now() }])
+    await wait(2500)
+    await update(1, [{ type: 'pad', plot: 0, ...pads[0], at: Date.now() }])
     assert.equal(state.coins, 16)
     assert.equal(state.bag, 1)
   }

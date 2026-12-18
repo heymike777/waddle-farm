@@ -170,6 +170,9 @@ b {
   transform: translate(-50%, -100%);
   font-size: clamp(6px, min(2.05vw, 1.43vh), 20px);
 }
+#order[hidden] {
+  display: none;
+}
 #order:after {
   content: '';
   position: absolute;
@@ -727,6 +730,14 @@ button[data-item='blaze'] {
 #rarity {
   color: var(--ink);
   font-size: 0.74em;
+}
+#visit-workshop {
+  background: transparent;
+  color: #0c7169;
+  text-decoration: underline;
+  font-size: 0.81em;
+  padding: 0.22em 0;
+  border: none;
 }
 #resume,
 #confirm {
@@ -1918,6 +1929,24 @@ body:has(#bag-count:not([hidden])) #toast {
 }
 body > .pad-price.ready {
   background: linear-gradient(to right, #71ad1c var(--paid), #245832 var(--paid));
+}
+body > #bag-pad:not([hidden]) {
+  display: grid;
+  grid-template-columns: auto auto;
+  gap: 0 0.38em;
+  padding: 0.36em 0.88em;
+  border-radius: 1.3em;
+  justify-items: center;
+}
+#bag-pad strong {
+  grid-column: 1/-1;
+  grid-row: 1;
+  font-size: 1.13em;
+  color: #ffec97;
+  text-shadow: 0 0.08em #53280080;
+}
+#bag-pad:has(i[hidden]) span {
+  grid-column: 1/-1;
 }
 .land-price i,
 .pad-price i {

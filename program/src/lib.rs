@@ -27,6 +27,7 @@ solana_program::declare_id!("2s5yq8Yt8ow1G9Wy7wtmH6NeVJoNA1HcJLZDHjTxVnvW");
 const EU: Pubkey = pubkey!("MEUGGrYPxKk17hCr7wpT6s8dtNokZj5U2L57vjYMS8e");
 const DEVNET_SHOP: Pubkey = pubkey!("8NZMiChYeGFhrZPSrVMacVXkgvMhK5RvAgQLBcZJUSLp");
 const ORDERS: [u8; 12] = [4, 2, 3, 5, 3, 6, 2, 4, 6, 3, 5, 2];
+const WORKSHOP: (i16, i16) = (13450, -660);
 const SALE: (i16, i16) = (1160, 4740);
 const PLOTS: [(i16, i16); 20] = [
     (-4214, -5620),
@@ -478,7 +479,7 @@ impl Field {
         if (21..=23).contains(&kind) || kind >= 67 {
             // Reserve 24 for hiring and 25..=66 for the two beavers.
             let tier = if kind >= 67 { kind - 64 } else { kind - 21 };
-            check(self.bag == tier && near(position, (-2100, 1800), 780))?;
+            check(!hills && self.bag == tier && near(position, WORKSHOP, 780))?;
             let cost = *BAG.get(tier as usize).ok_or(INVALID)?;
             self.coins = self
                 .coins
