@@ -21,7 +21,7 @@ Walk to the coin platform to open the next zone. Partial deposits persist. All n
 
 ## Ten-minute hires
 
-Stand on the cap platform to pay once. The timer runs in real time, including menus, paused roles and time away. Each shift expires independently. Transporters cost 260 at each receiving depot and finish an existing shipment after expiry. Only surplus can be loaded. A full destination keeps the excess in transit until there is room. Each helper has a separate basket.
+Stand on the cap platform to pay once. The timer runs in real time, including menus, paused roles and time away. Each shift expires independently. Each receiving depot supports two transporters at 260 coins per shift each. Both carts share capacity upgrades and finish existing shipments after expiry. Only surplus can be loaded. A full destination keeps the excess in transit until there is room. Each helper has a separate basket.
 
 Run `node scripts/economy.mjs` to compare ten minutes of manual play with one shift of local workers. Each importing zone gets one initial stock of 100 of each ingredient. These numbers measure processing capacity. They exclude the costs and time of producing and shipping that stock. Do not combine them into a farm-wide income forecast.
 

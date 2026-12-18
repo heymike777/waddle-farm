@@ -49,6 +49,10 @@ export const festivalStalls = [
   [2.12, 0.32],
   [-3.13, -2.3],
 ]
+export const dairyInputs = [
+  [0, 2],
+  [1, 1],
+]
 export const recipes = [
   [[4, 2]],
   [
@@ -237,11 +241,7 @@ export function jobsFor(i, s, now, stall = 0) {
       disabled,
     })
   }
-  if (i === 5)
-    job(3, 0, 5, 'Feed cows', dairy(s, i).amount, [
-      [0, 2],
-      [1, 1],
-    ])
+  if (i === 5) job(3, 0, 5, 'Feed cows', dairy(s, i).amount, dairyInputs)
   if (i === 6)
     for (let k = 0; k < 4; k++) job(4, k, 6 + k, 'Bake ' + labels[6 + k].toLowerCase(), 1, recipes[k])
   if (i === 7) job(5, 0, 11, 'Make honey', 1 + count(s.site), [[10, 1]], 4)

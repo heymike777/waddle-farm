@@ -34,7 +34,8 @@ pub const ROLES: [(u8, usize, usize); 9] = [
     (8, 3, 7),
     (8, 4, 8),
 ];
-const RECIPES: [[u8; 3]; 4] = [[2, 0, 0], [2, 1, 0], [1, 1, 1], [3, 2, 2]];
+pub(super) const DAIRY: [u8; 2] = [2, 1];
+pub(super) const RECIPES: [[u8; 3]; 4] = [[2, 0, 0], [2, 1, 0], [1, 1, 1], [3, 2, 2]];
 use super::economy::{COWS, HELPERS, HENS, SITES};
 #[path = "facilities.rs"]
 mod facilities;
@@ -135,7 +136,7 @@ impl Stage {
         }
         Ok(())
     }
-    fn order(&self, i: u8, k: usize) -> [(usize, u8); 3] {
+    pub(super) fn order(&self, i: u8, k: usize) -> [(usize, u8); 3] {
         let empty = (0, 0);
         let q = 2 + (self.sales % 3) as u8;
         match i {
@@ -309,9 +310,9 @@ impl Stage {
                 (FLOUR, 2, 5)
             }
             3 if i == 5 || i == 6 || i == 9 => {
-                self.take(GRAIN, 2)?;
+                self.take(GRAIN, DAIRY[0])?;
                 if i == 5 {
-                    self.take(ROOT, 1)?;
+                    self.take(ROOT, DAIRY[1])?;
                 }
                 (
                     MILK,

@@ -24,15 +24,16 @@ export function bridgeBounds(p, oldZ, i, open) {
 }
 
 // Cart routes go down the lanes and use the same bridges as the player.
-export function itinerary(i, j, start, end) {
+export function itinerary(i, j, start, end, lane = 0) {
   const delta = offset(i, j)
-  const points = [start, { x: start.x, z: laneZ }]
+  const road = laneZ + lane
+  const points = [start, { x: start.x + lane, z: road }]
   if (delta.z) {
     // The partner of an unlocked southern zone is always open.
-    const x = bridgeX + (south(i) ? 0 : delta.x)
-    points.push({ x, z: laneZ }, { x, z: delta.z + laneZ })
+    const x = bridgeX + lane + (south(i) ? 0 : delta.x)
+    points.push({ x, z: road }, { x, z: delta.z + road })
   }
-  points.push({ x: delta.x + end.x, z: delta.z + laneZ }, { x: delta.x + end.x, z: delta.z + end.z })
+  points.push({ x: delta.x + end.x + lane, z: delta.z + road }, { x: delta.x + end.x, z: delta.z + end.z })
   let length = 0
   const segments = points.slice(1).map((b, j) => {
     const a = points[j],

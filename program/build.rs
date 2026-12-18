@@ -21,6 +21,7 @@ fn main() {
     for (name, key, ty) in [
         ("ROUTE", "route", "[u8;10]"),
         ("DEPOTS", "depots", "[[usize;3];15]"),
+        ("SECOND_ROUTES", "secondRoutes", "[[usize;3];5]"),
         ("COURIERS", "couriers", "[u8;5]"),
         ("STORAGE", "storageLimits", "[u8;3]"),
         ("CART", "cartLimits", "[u8;3]"),

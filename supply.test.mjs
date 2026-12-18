@@ -42,7 +42,9 @@ function game(t) {
       zone,
       op,
       id = 0,
-      point = sitesAt(op === 6 ? source(id) : zone)[[0, 1, 2, 3, 4, 5, 0, 1, 0, 1, 0, 0, 1, 0][op]],
+      point = sitesAt(op === 6 || op === 15 ? source(id) : zone)[
+        [0, 1, 2, 3, 4, 5, 0, 1, 0, 1, 0, 0, 1, 0, 4, 0, 1][op]
+      ],
     ) {
       return send(16, { zone, op, id, ...point, at })
     },
@@ -216,4 +218,124 @@ test('new land is reachable at each unlock and all routes cross only open bridge
       }
     }
   }
+})
+
+test('dairy balances wheat and carrots by servings, including worker stock and the other cart', (t) => {
+  const g = game(t)
+  g.go(5)
+  g.visit(5, 4)
+  g.edit((p) => {
+    p.fields[8].depot.stock[0] = 20
+    p.fields[0].depot.stock[1] = 20
+  })
+  for (const id of [0, 1, 0, 0, 1, 0]) {
+    assert.equal(cargo(g.s.fields, 5, g.now).id, id)
+    g.visit(5, 6, id)
+    g.skip(30)
+    g.visit(5, 7)
+    g.skip(30)
+  }
+  assert.deepEqual(g.s.depot.stock.slice(0, 2), [20, 10])
+  g.edit((p) => {
+    const s = p.fields[5]
+    s.depot.stock[0] = 7
+    s.depot.stock[1] = 4
+    p.fields[8].depot.stock[0] = 20
+  })
+  assert.equal(cargo(g.s.fields, 5, g.now).id, 0)
+  g.edit((p) => {
+    p.fields[5].assistant = { stock: [4, 0] }
+  })
+  assert.equal(cargo(g.s.fields, 5, g.now).id, 1)
+})
+
+test('bakery follows the current pastry and festival follows special stall orders', (t) => {
+  const g = game(t)
+  g.edit((p) => {
+    for (const i of [6, 9]) {
+      p.fields[i].depot.until = g.now + 600
+      for (const id of imports(i)) p.fields[source(id)].depot.stock[id] = 20
+    }
+    const b = p.fields[6].depot.stock
+    b[4] = 5
+    b[2] = 4
+    b[5] = 3
+  })
+  for (const [sales, id] of [4, 4, 5, 5].entries()) {
+    g.edit((p) => {
+      p.fields[6].sales = sales
+    })
+    assert.equal(cargo(g.s.fields, 6, g.now).id, id)
+  }
+  g.edit((p) => {
+    p.fields[6].depot.stock[2] = 1
+  })
+  assert.equal(cargo(g.s.fields, 6, g.now).id, 2)
+  g.edit((p) => {
+    const f = p.fields[9]
+    f.stalls[2] = 9
+    for (const id of imports(9)) f.depot.stock[id] = id === 6 ? 6 : 4
+  })
+  assert.equal(cargo(g.s.fields, 9, g.now).id, 6)
+})
+
+for (const i of couriers)
+  test('two independent cart shifts in zone ' + i, (t) => {
+    const g = game(t)
+    const id = imports(i)[0]
+    g.edit((p) => {
+      p.fields[source(id)].depot.stock[id] = 20
+      p.fields[i].depot.stock[id] = 13
+      delete p.fields[i].depot.second // old local save
+    })
+    g.go(i)
+    assert.throws(() => g.visit(i, 14))
+    g.visit(i, 4)
+    g.skip(8)
+    assert.throws(() => g.visit(i, 14, 0, sale))
+    g.visit(i, 14)
+    assert.equal(g.s.coins, 49480)
+    assert.throws(() => g.visit(i, 14))
+    g.visit(i, 6, id)
+    assert.deepEqual(cargo(g.s.fields, i, g.now, true), { id, n: 2 })
+    g.visit(i, 15, id)
+    const d = g.reload().depot
+    assert.deepEqual([d.load, d.second.load, d.second.until - d.until], [5, 2, 8])
+    assert.equal(g.s.fields[source(id)].depot.stock[id], 13)
+    assert.throws(() => g.visit(i, 16))
+    g.skip(595)
+    assert.equal(g.s.depot.until <= g.now, true)
+    assert.equal(g.s.depot.second.until > g.now, true)
+    g.visit(i, 7)
+    g.visit(i, 4)
+    assert.equal(g.s.depot.second.load, 2)
+    g.skip(10)
+    g.visit(i, 16)
+    assert.throws(() => g.visit(i, 16))
+    assert.equal(g.s.depot.stock[id], 20)
+    assert.equal(g.s.coins, 49220)
+  })
+
+test('a second carrier takes carrots if wheat is en route and can finish a partial delivery', (t) => {
+  const g = game(t)
+  g.edit((p) => {
+    p.fields[8].depot.stock[0] = 20
+    p.fields[0].depot.stock[1] = 20
+  })
+  g.go(5)
+  g.visit(5, 4)
+  g.visit(5, 14)
+  g.visit(5, 6, 0)
+  assert.throws(() => g.visit(5, 15, 0))
+  g.visit(5, 15, 1)
+  g.edit((p) => {
+    p.fields[5].depot.stock[1] = 19
+  })
+  g.skip(30)
+  g.visit(5, 16)
+  assert.equal(g.reload().depot.second.load, 4)
+  g.visit(5, 1)
+  g.visit(5, 16)
+  assert.equal(g.s.depot.second.load, 0)
+  assert.equal(g.s.depot.stock[1] + g.s.stock[1], 28)
 })

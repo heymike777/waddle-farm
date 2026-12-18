@@ -35,15 +35,17 @@ pub fn allowed(z: u8, op: u8, k: u8) -> bool {
     }
 }
 
-// The 96 retired clock bytes are disjoint from all remaining jobs, shifts,
+// The original 96 retired clock bytes are disjoint from all remaining jobs, shifts,
 // shared bag slots and the truck. Layout: 21 bins, 10 settings, 5 routes
 // (deadline, next contact, item, amount), two wheat worker clocks & loads.
+// Byte 91 marks the extension. Bytes 92..142 hold the five second carts.
+// Reuse only retired clocks and the unused dairy counter, never active jobs.
 #[derive(Clone)]
-struct Stores([u8; 96]);
+struct Stores([u8; 144]);
 impl Stores {
     fn copy(&mut self, data: &mut [u8], save: bool) {
         let mut at = 0;
-        for [i, k, n] in DEPOTS {
+        for [i, k, n] in DEPOTS.into_iter().chain(SECOND_ROUTES) {
             let start = chapter::range(i as u8).start + k;
             let bytes = &mut data[start..start + n];
             if save {
@@ -52,6 +54,10 @@ impl Stores {
                 self.0[at..at + n].copy_from_slice(bytes);
             }
             at += n;
+        }
+        if !save && self.0[91] == 0 {
+            self.0[92..].fill(0);
+            self.0[91] = 1;
         }
     }
     fn get(&self, k: usize) -> u32 {
@@ -94,27 +100,80 @@ impl Stores {
         }
         Ok(())
     }
-    fn route(&mut self, z: usize, op: u8, id: usize, t: u32) -> ProgramResult {
-        let k = 31
-            + 10 * COURIERS
-                .iter()
-                .position(|&i| i as usize == z)
-                .ok_or(INVALID)?;
+    fn slot(z: usize, second: bool) -> Result<usize, ProgramError> {
+        let index = COURIERS
+            .iter()
+            .position(|&i| i as usize == z)
+            .ok_or(INVALID)?;
+        Ok(if second { 92 } else { 31 } + 10 * index)
+    }
+    // Same coverage comparison as cargo() in the browser. Incoming goods
+    // reserve room on the destination shelf until they are unloaded.
+    #[inline(never)]
+    fn request(&self, z: usize, second: bool, s: &Stage) -> Result<(usize, u8), ProgramError> {
+        let other = Self::slot(z, !second)?;
+        let mut best = None;
+        let mut weight = 0u16;
+        let mut stocked = 0u16;
+        for (j, &id) in BINS[z].iter().skip(usize::from(z != 9)).enumerate() {
+            let from = BINS.iter().position(|b| b[0] == id).ok_or(INVALID)?;
+            let available = self.0[Self::bin(from, id)?].saturating_sub(self.reserve(from));
+            let incoming = if self.0[other + 8] as usize == id {
+                self.0[other + 9]
+            } else {
+                0
+            };
+            let here = self.0[Self::bin(z, id)?].saturating_add(incoming);
+            let n = available
+                .min(self.size(z).saturating_sub(here))
+                .min(CART[((self.0[21 + z] >> 2) & 3) as usize]);
+            if n == 0 {
+                continue;
+            }
+            let need = u16::from(match z {
+                2 => 1,
+                4 => 3,
+                5 => chapter::DAIRY[j],
+                6 => chapter::RECIPES[(s.sales % 4) as usize][[0, 2, 1][j]],
+                9 => s.order(9, j)[0].1,
+                _ => return Err(INVALID),
+            });
+            let have =
+                u16::from(here) + u16::from((s.assistant[8 + id / 2] >> ((id % 2) * 4)) & 15);
+            if best.is_none()
+                || (need > 0 && weight == 0)
+                || (weight > 0 && have * weight < stocked * need)
+                || (need == 0 && weight == 0 && have < stocked)
+            {
+                best = Some((id, n));
+                weight = need;
+                stocked = have;
+            }
+        }
+        best.ok_or(INVALID)
+    }
+    fn route(
+        &mut self,
+        z: usize,
+        op: u8,
+        id: usize,
+        t: u32,
+        second: bool,
+        s: &Stage,
+    ) -> ProgramResult {
+        let k = Self::slot(z, second)?;
         let product = if op == 6 { id } else { self.0[k + 8] as usize };
         let source = BINS.iter().position(|b| b[0] == product).ok_or(INVALID)?;
         check(source != z && rank(source as u8) < rank(z as u8) && self.get(k + 4) <= t)?;
         let src = Self::bin(source, product)?;
-        let dest = Self::bin(z, product)?;
+
         let eta = t
             .checked_add(3 + 3 * u32::from(rank(z as u8).abs_diff(rank(source as u8))))
             .ok_or(INVALID)?;
         if op == 6 {
             check(self.get(k) > t && self.0[k + 9] == 0)?;
-            let n = self.0[src]
-                .saturating_sub(self.reserve(source))
-                .min(self.size(z).saturating_sub(self.0[dest]))
-                .min(CART[((self.0[21 + z] >> 2) & 3) as usize]);
-            check(n > 0)?;
+            let (item, n) = self.request(z, second, s)?;
+            check(item == id)?;
             self.0[src] -= n;
             self.0[k + 8] = id as u8;
             self.0[k + 9] = n;
@@ -193,7 +252,7 @@ impl Farm {
             s.serialize(&mut &mut data[chapter::range(i)])?;
         }
         coop.serialize(&mut &mut data[chapter::range(2)])?;
-        Stores([0; 96]).copy(data, true);
+        Stores([0; 144]).copy(data, true);
         Ok(())
     }
 
@@ -207,6 +266,13 @@ impl Farm {
             position,
             at,
         } = Action::try_from_slice(&payload[1..14])?;
+        let second = op >= 14;
+        let op = match op {
+            14 => 4,
+            15 => 6,
+            16 => 7,
+            _ => op,
+        };
         check(
             rank(zone) <= self.fields[0].land.frontier
                 && op <= 13
@@ -214,7 +280,7 @@ impl Farm {
                 && at <= now + 2000,
         )?;
         let t = u32::try_from(now / 1000).map_err(|_| INVALID)?;
-        let mut d = Stores([0; 96]);
+        let mut d = Stores([0; 144]);
         d.copy(data, false);
         if !matches!(op, 10 | 13) {
             let site = match op {
@@ -231,17 +297,17 @@ impl Farm {
             };
             check(near(position, (x, y), 650))?;
         }
-        if op == 6 || op == 7 {
-            d.route(z, op, usize::from(payload[14]), t)?;
-            d.copy(data, true);
-            return Ok(());
-        }
         let mut s = if zone >= 2 {
             Stage::try_from_slice(&data[chapter::range(zone)])?
         } else {
             Stage::default()
         };
         s.load_facilities(zone, &self.fields);
+        if op == 6 || op == 7 {
+            d.route(z, op, usize::from(payload[14]), t, second, &s)?;
+            d.copy(data, true);
+            return Ok(());
+        }
         if op < 6 {
             check(zone == self.active)?;
             let bag = capacity(self.fields[0].bag);
@@ -294,13 +360,19 @@ impl Farm {
                         5 => 1,
                         _ => 2,
                     };
-                    let level = if j == 2 { 0 } else { (flags >> (2 * j)) & 3 };
+                    let level = if j == 2 {
+                        u8::from(second)
+                    } else {
+                        (flags >> (2 * j)) & 3
+                    };
                     let cost = *SUPPLY_COST[j].get(level as usize).ok_or(INVALID)?;
                     *coins = coins.checked_sub(cost).ok_or(INVALID)?;
                     if j != 0 {
-                        let k =
-                            31 + 10 * COURIERS.iter().position(|&i| i == zone).ok_or(INVALID)?;
+                        let k = Stores::slot(z, second)?;
                         if op == 4 {
+                            if second {
+                                check(d.get(Stores::slot(z, false)?) > t)?;
+                            }
                             check(t >= d.get(k))?;
                             d.set(k, t.checked_add(SHIFT).ok_or(INVALID)?);
                         }
@@ -431,28 +503,107 @@ mod tests {
             let z = dest as usize;
             for &id in BINS[z].iter().skip(usize::from(z != 9)) {
                 let src = BINS.iter().position(|b| b[0] == id).unwrap();
-                let mut d = Stores([0; 96]);
+                let mut d = Stores([0; 144]);
+                d.0[91] = 1;
                 let k = Stores::bin(src, id).unwrap();
                 d.0[21 + src] = 16;
                 d.0[k] = 17;
-                assert!(d.route(z, 6, id, 100).is_err());
+                assert!(d.route(z, 6, id, 100, false, &Stage::default()).is_err());
                 d.set(
                     31 + 10 * COURIERS.iter().position(|&i| i == dest).unwrap(),
                     101,
                 );
-                d.route(z, 6, id, 100).unwrap();
+                d.route(z, 6, id, 100, false, &Stage::default()).unwrap();
                 assert_eq!(d.0[k], 12);
-                assert!(d.route(z, 7, id, 100).is_err());
+                assert!(d.route(z, 7, id, 100, false, &Stage::default()).is_err());
                 let mut data = [0; chapter::LENGTH];
                 d.copy(&mut data, true);
-                let mut next = Stores([0; 96]);
+                let mut next = Stores([0; 144]);
                 next.copy(&mut data, false);
                 assert_eq!(d.0, next.0);
-                next.route(z, 7, id, 150).unwrap();
-                assert!(next.route(z, 7, id, 150).is_err());
+                next.route(z, 7, id, 150, false, &Stage::default()).unwrap();
+                assert!(next.route(z, 7, id, 150, false, &Stage::default()).is_err());
                 assert_eq!(next.0[Stores::bin(z, id).unwrap()], 5);
-                assert!(next.route(z, 6, id, 200).is_err());
+                assert!(next.route(z, 6, id, 200, false, &Stage::default()).is_err());
             }
+        }
+    }
+
+    #[test]
+    fn coverage_routes_match_orders_and_account_for_other_cart() {
+        let mut d = Stores([0; 144]);
+        let mut s = Stage::default();
+        for src in [0, 2, 4, 5, 6, 7, 8] {
+            d.0[Stores::bin(src, BINS[src][0]).unwrap()] = 20;
+        }
+        let w = Stores::bin(5, 0).unwrap();
+        let c = Stores::bin(5, 1).unwrap();
+        d.0[w] = 7;
+        d.0[c] = 4;
+        assert_eq!(d.request(5, false, &s).unwrap(), (0, 5));
+        s.assistant[8] = 4;
+        assert_eq!(d.request(5, false, &s).unwrap(), (1, 5));
+        s.assistant[8] = 0;
+        for (id, n) in [(4, 5), (2, 4), (5, 3)] {
+            d.0[Stores::bin(6, id).unwrap()] = n;
+        }
+        for (sales, id) in [4, 4, 5, 5].into_iter().enumerate() {
+            s.sales = sales as u32;
+            assert_eq!(d.request(6, false, &s).unwrap(), (id, 5));
+        }
+        s.stalls[2] = 9;
+        for &id in BINS[9] {
+            d.0[Stores::bin(9, id).unwrap()] = if id == 6 { 6 } else { 4 };
+        }
+        assert_eq!(d.request(9, false, &s).unwrap(), (6, 5));
+        assert_eq!(Stores::slot(5, true).unwrap(), 112);
+        d.set(Stores::slot(5, false).unwrap(), 160);
+        d.set(Stores::slot(5, true).unwrap(), 180);
+        d.route(5, 6, 0, 100, false, &s).unwrap();
+        assert!(d.route(5, 6, 0, 101, true, &s).is_err());
+        d.route(5, 6, 1, 101, true, &s).unwrap();
+        d.route(5, 7, 0, 200, true, &s).unwrap();
+        d.route(5, 7, 0, 200, false, &s).unwrap();
+        assert_eq!((d.0[w], d.0[c]), (12, 9));
+    }
+
+    #[test]
+    fn second_cart_never_reuses_old_clocks_or_overwrites_a_live_station() {
+        let mut data = [0; chapter::LENGTH];
+        let mut old = Stores([0; 144]);
+        old.0[96..].fill(255);
+        old.copy(&mut data, true);
+        let mut d = Stores([0; 144]);
+        d.copy(&mut data, false);
+        assert!(d.0[92..].iter().all(|&b| b == 0));
+        for &zone in &COURIERS {
+            let z = zone as usize;
+            let id = BINS[z][usize::from(z != 9)];
+            let src = BINS.iter().position(|b| b[0] == id).unwrap();
+            d.0[Stores::bin(src, id).unwrap()] = 20;
+            d.0[Stores::bin(z, id).unwrap()] = 13;
+            for second in [false, true] {
+                d.set(Stores::slot(z, second).unwrap(), 700);
+                d.route(z, 6, id, 100, second, &Stage::default()).unwrap();
+            }
+            assert_eq!(d.0[Stores::slot(z, true).unwrap() + 9], 2);
+            d.copy(&mut data, true);
+            let mut next = Stores([0; 144]);
+            next.copy(&mut data, false);
+            assert_eq!(d.0, next.0);
+            d.route(z, 7, id, 800, true, &Stage::default()).unwrap();
+            assert!(d.route(z, 7, id, 800, true, &Stage::default()).is_err());
+            d.route(z, 7, id, 800, false, &Stage::default()).unwrap();
+            assert_eq!(d.0[Stores::bin(z, id).unwrap()], 20);
+            d.0[Stores::bin(src, id).unwrap()] = 0;
+        }
+        for (zone, slot) in [(2, 1), (4, 2), (5, 3), (6, 4), (7, 4), (8, 0)] {
+            let mut s = Stage::try_from_slice(&data[chapter::range(zone)]).unwrap();
+            s.ready[slot] = 1234567;
+            s.serialize(&mut &mut data[chapter::range(zone)]).unwrap();
+            d.copy(&mut data, true);
+            let after = Stage::try_from_slice(&data[chapter::range(zone)]).unwrap();
+            assert_eq!(after.ready[slot], 1234567);
         }
     }
 
@@ -484,10 +635,13 @@ mod tests {
         assert!(visit(4, 0, 5000).is_err());
         visit(4, 4, 5000).unwrap();
         assert!(visit(4, 4, 6000).is_err());
+        assert!(visit(14, 0, 6000).is_err());
+        visit(14, 4, 6000).unwrap();
+        assert!(visit(14, 4, 7000).is_err());
         visit(0, 0, 8000).unwrap();
         visit(1, 1, 10000).unwrap();
         let s = Stage::try_from_slice(&data[chapter::range(2)]).unwrap();
-        assert_eq!((s.coins, s.stock[0]), (740, 6));
+        assert_eq!((s.coins, s.stock[0]), (480, 6));
         for z in [2, 4, 5, 6, 9] {
             assert!(!allowed(z, 0, 0));
             assert!(!allowed(z, 20, 0));

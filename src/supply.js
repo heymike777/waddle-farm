@@ -3,6 +3,7 @@ import { onShift, helperSlot, shiftSeconds } from './economy.js'
 import { rank, unlocked, migrateLand } from './estate.js'
 import { capacity } from './backpack.js'
 import { nearSite, applyCut } from './work-sites.js'
+import { recipes, dairyInputs, orderFor } from './chapter.js'
 import { sale } from './rules.js'
 export const { bins, couriers, storageLimits, cartLimits, supplyCosts } = economy
 export const depotSites = economy.depotSites.map(([x, z]) => ({ x: x / 1000, z: z / 1000, reach: 0.59 }))
@@ -20,16 +21,24 @@ export const reserve = (d) => [0, 10, limit(d)][d.policy]
 export const journey = (i, id) => 3 + Math.abs(rank(i) - rank(source(id))) * 3
 export function readSupply(fields, data) {
   // Reclaimed field clocks. Never treat pre-migration plot data as goods.
-  const bytes = new Uint8Array(96)
+  const bytes = new Uint8Array(144)
   let at = 0
   if (data)
-    for (const [zone, start, len] of economy.depots) {
+    for (const [zone, start, len] of [...economy.depots, ...economy.secondRoutes]) {
       const pos = 486 + (zone - 2) * 88 + start
       bytes.set(data.subarray(pos, pos + len), at)
       data.fill(0, pos, pos + len)
       at += len
     }
+  // The original 96-byte layout reserved byte 91. Ignore obsolete clocks until the first new write.
+  if (!bytes[91]) bytes.fill(0, 92)
   const view = new DataView(bytes.buffer)
+  const routeAt = (k) => ({
+    until: view.getUint32(k, true),
+    arrival: view.getUint32(k + 4, true),
+    id: bytes[k + 8],
+    load: bytes[k + 9],
+  })
   let p = 0
   for (const [i, s] of fields.entries()) {
     const flags = bytes[21 + i]
@@ -38,13 +47,8 @@ export function readSupply(fields, data) {
     const d = (s.depot = { stock, level: flags & 3, cart: (flags >> 2) & 3, policy: flags >> 4 })
     const j = couriers.indexOf(i)
     if (j >= 0) {
-      const k = 31 + 10 * j
-      Object.assign(d, {
-        until: view.getUint32(k, true),
-        arrival: view.getUint32(k + 4, true),
-        id: bytes[k + 8],
-        load: bytes[k + 9],
-      })
+      Object.assign(d, routeAt(31 + 10 * j))
+      d.second = routeAt(92 + 10 * j)
     }
     if (i === 8) {
       d.times = [view.getUint32(81, true), view.getUint32(85, true)]
@@ -91,21 +95,48 @@ export function migrateSupply(p) {
   f[8].delivered.fill(0)
   p.supply = 1
 }
+// The cap pad offers one vacant shift per visit. Existing saves have only the first cart.
+export const hireOp = (d, now) => (d.until > now ? 14 : 4)
 export function quote(i, d, op, now) {
   if (op === 2) return supplyCosts[0][d.level]
   if (couriers.includes(i)) {
     if (op === 4 && now >= d.until) return supplyCosts[2][0]
+    if (op === 14 && d.until > now && now >= (d.second?.until ?? 0)) return supplyCosts[2][1]
     if (op === 5) return supplyCosts[1][d.cart]
   }
 }
-export function cargo(fields, i, now) {
-  const d = fields[i].depot
-  if (!d || now >= d.until || d.load || now < d.arrival) return
-  let best
-  for (const id of imports(i)) {
+function demand(i, s, id, index) {
+  if (i === 9) return orderFor(i, s, index)[0]?.[1] ?? 0
+  if (i === 2 || i === 4) return i === 2 ? 1 : 3
+  const recipe = i === 5 ? dairyInputs : recipes[s.sales % 4]
+  return recipe.find(([item]) => item === id)?.[1] ?? 0
+}
+// Compare complete batches of coverage, including goods held by the local worker
+// and the other cart. An idle bakery cart can prefetch for a later order.
+export function cargo(fields, i, now, second = false) {
+  const s = fields[i],
+    d = s.depot
+  const cart = second ? d?.second : d
+  if (!cart || now >= cart.until || cart.load || now < cart.arrival) return
+  const other = second ? d : d.second
+  let best, weight, stocked
+  for (const [j, id] of imports(i).entries()) {
     const src = fields[source(id)].depot
-    const n = Math.min(src.stock[id] - reserve(src), limit(d) - d.stock[id], cartLimits[d.cart])
-    if (n > 0 && (!best || d.stock[id] < d.stock[best.id])) best = { id, n }
+    const here = d.stock[id] + (other?.id === id ? other.load : 0)
+    const n = Math.min(src.stock[id] - reserve(src), limit(d) - here, cartLimits[d.cart])
+    if (n <= 0) continue
+    const need = demand(i, s, id, j)
+    const have = here + (s.assistant?.stock[id] ?? 0)
+    if (
+      !best ||
+      (need && !weight) ||
+      (need && weight && have * weight < stocked * need) ||
+      (!need && !weight && have < stocked)
+    ) {
+      best = { id, n }
+      weight = need
+      stocked = have
+    }
   }
   return best
 }
@@ -118,16 +149,19 @@ export function needsStock(fields, i, t) {
     couriers.some(
       (j) =>
         imports(j).includes(id) &&
-        fields[j].depot.until > t &&
+        (fields[j].depot.until > t || fields[j].depot.second?.until > t) &&
         fields[j].depot.stock[id] < limit(fields[j].depot),
     )
   )
 }
 export function applySupply(p, a, now, sell) {
-  const { zone: i, op, x, z, at } = a
+  const { zone: i, x, z, at } = a
+  const second = a.op >= 14
+  const op = second ? [4, 6, 7][a.op - 14] : a.op
   if (
     !Number.isInteger(i) ||
     !unlocked(p, i) ||
+    !Number.isInteger(a.op) ||
     !Number.isInteger(op) ||
     op < 0 ||
     op > 13 ||
@@ -164,28 +198,33 @@ export function applySupply(p, a, now, sell) {
       }
     } else if (op === 3) d.policy = (d.policy + 1) % 3
     else {
-      const cost = quote(i, d, op, now)
+      const cost = quote(i, d, a.op, now)
       check(cost && s.coins >= cost)
       s.coins -= cost
       if (op === 2) d.level++
       if (op === 5) d.cart++
-      if (op === 4) d.until = now + shiftSeconds
+      if (op === 4) {
+        if (second) d.second ??= { arrival: 0, load: 0, id: 0 }
+        const cart = second ? d.second : d
+        cart.until = now + shiftSeconds
+      }
     }
   } else if (op <= 7) {
-    check(couriers.includes(i))
+    const cart = second ? d.second : d
+    check(couriers.includes(i) && cart)
     if (op === 6) {
-      const request = cargo(p.fields, i, now)
+      const request = cargo(p.fields, i, now, second)
       check(request && request.id === a.id)
       visit(0)
-      d.id = request.id
-      d.load = request.n
-      p.fields[source(d.id)].depot.stock[d.id] -= d.load
-      d.arrival = now + journey(i, d.id)
+      cart.id = request.id
+      cart.load = request.n
+      p.fields[source(cart.id)].depot.stock[cart.id] -= cart.load
+      cart.arrival = now + journey(i, cart.id)
     } else {
       visit(1)
-      check(d.load > 0 && now >= d.arrival)
-      d.load = transfer(d.id, true, d.load, 0)
-      if (!d.load) d.arrival = now + journey(i, d.id)
+      check(cart.load > 0 && now >= cart.arrival)
+      cart.load = transfer(cart.id, true, cart.load, 0)
+      if (!cart.load) cart.arrival = now + journey(i, cart.id)
     }
   } else if (op <= 9) {
     const store = op === 8

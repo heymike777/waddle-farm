@@ -209,7 +209,7 @@ test('linked farm wire layout restores stocks, flags and a loaded cart without t
   row[486 + 15] = 12 // incoming grain
   row.writeUInt32LE(1900000010, 486 + 42) // active coop timer
   row.writeUInt16LE(33, 486 + 65)
-  const packed = Buffer.alloc(96)
+  const packed = Buffer.alloc(144)
   packed[0] = 14
   packed[2] = 7
   packed[3] = 12
@@ -217,13 +217,17 @@ test('linked farm wire layout restores stocks, flags and a loaded cart without t
   packed.writeUInt32LE(1900000600, 31)
   packed.writeUInt32LE(1900000006, 35)
   packed[40] = 5
+  packed[91] = 1
+  packed.writeUInt32LE(1900000610, 92)
+  packed.writeUInt32LE(1900000016, 96)
+  packed[101] = 3
   let at = 0
-  const { depots } = JSON.parse(readFileSync(new URL('./src/economy.json', import.meta.url)))
-  for (const [zone, start, n] of depots) {
+  const { depots, secondRoutes } = JSON.parse(readFileSync(new URL('./src/economy.json', import.meta.url)))
+  for (const [zone, start, n] of [...depots, ...secondRoutes]) {
     row.set(packed.subarray(at, at + n), 486 + (zone - 2) * 88 + start)
     at += n
   }
-  assert.equal(at, 96)
+  assert.equal(at, 144)
   const before = Buffer.from(row)
   const s = decodeFarm(row, wallet)
   assert.equal(s.fields[0].depot.stock[1], 14)
@@ -231,6 +235,12 @@ test('linked farm wire layout restores stocks, flags and a loaded cart without t
   assert.equal(s.depot.stock[0], 12)
   assert.deepEqual([s.depot.level, s.depot.cart, s.depot.policy], [1, 2, 1])
   assert.deepEqual([s.depot.until, s.depot.arrival, s.depot.load], [1900000600, 1900000006, 5])
+  assert.deepEqual(s.depot.second, {
+    until: 1900000610,
+    arrival: 1900000016,
+    id: 0,
+    load: 3,
+  })
   assert.equal(s.extra, 0)
   assert.equal(s.ready[1], 1900000010)
   assert.equal(s.stalls[0], 33)

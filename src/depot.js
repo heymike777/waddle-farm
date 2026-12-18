@@ -4,6 +4,7 @@ import {
   imports,
   limit,
   quote,
+  hireOp,
   cartLimits,
   storageLimits,
   sitesAt,
@@ -108,7 +109,7 @@ export function depotSigns(aim) {
     const i = s?.active,
       d = s?.depot,
       t = Math.floor(Date.now() / 1000)
-    const far = !d || Math.hypot(player.x - (i ? 5.1 : -3.58), player.z - (i ? -2.6 : 3.3)) > 4.5
+    const far = !d || Math.hypot(player.x - (i ? 5.1 : -3.58), player.z - (i ? -3.35 : 3.3)) > 5.5
     if (!d) {
       current = []
       previous = -1
@@ -120,27 +121,30 @@ export function depotSigns(aim) {
       previous = i
       revision = s.rev
       second = t
-      const price = (op) => quote(i, d, op, t)
-      const remaining = Math.max(0, d.until - t)
+      const price = (op) => quote(i, d, op === 4 ? hireOp(d, t) : op, t)
+      const shifts = [d, d.second].filter((c) => c?.until > t)
+      const clock = (c) => {
+        const sec = c.until - t
+        return Math.floor(sec / 60) + ':' + String(sec % 60).padStart(2, '0')
+      }
       const names = [
         '↓ Store',
         '↑ Take',
         price(2) ? 'Storage\n' + storageLimits[d.level + 1] + ' · ' + price(2) + ' 🪙' : 'Max storage',
         ['Send surplus', 'Keep 10', 'Keep all'][d.policy],
-        remaining
-          ? 'Cart · ' + Math.floor(remaining / 60) + ':' + String(remaining % 60).padStart(2, '0')
-          : 'Transporter\n10m · ' + price(4) + ' 🪙',
-        price(5) ? 'Cart ×' + cartLimits[d.cart + 1] + '\n' + price(5) + ' 🪙' : 'Max cart',
+        price(4)
+          ? (shifts.length ? 'Transporter +1' : 'Transporter') + '\n10m · ' + price(4) + ' 🪙'
+          : 'On shift · 2/2',
+        price(5) ? 'Carts ×' + cartLimits[d.cart + 1] + '\n' + price(5) + ' 🪙' : 'Max carts',
       ]
       const contents = bins[i].map((id) => symbols[id] + d.stock[id]).join(' ')
-      const line = d.load
-        ? '\nOn the way · ' + symbols[d.id] + d.load
-        : remaining
-          ? '\nCollecting ' +
-            imports(i)
-              .map((id) => symbols[id])
-              .join('')
-          : ''
+      const line = [d, d.second]
+        .map((c, k) => {
+          if (!c || !(c.until > t || c.load)) return ''
+          const label = c.until > t ? clock(c) : 'Last trip'
+          return '\nCart ' + (k + 1) + ' · ' + label + (c.load ? ' → ' + symbols[c.id] + c.load : '')
+        })
+        .join('')
       signs.forEach((el, j) => {
         el.textContent = j === 6 ? 'Depot · ' + limit(d) + ' each\n' + contents + line : names[j]
         el.classList.toggle('cost', !!price(j))
@@ -157,7 +161,7 @@ export function depotSigns(aim) {
       const head = screen(player, 2.38)
       const feet = screen(player, 0.04)
       const covered =
-        Math.abs(x - head.x) < el.offsetWidth / 2 + (feet.y - head.y) * 0.45 &&
+        Math.abs(x - head.x) < el.offsetWidth / 2 + (feet.y - head.y) * 0.35 &&
         y < head.y + (feet.y - head.y) * 0.94 &&
         y > head.y - el.offsetHeight * 0.6
       el.style.opacity = covered ? 0 : 1
@@ -182,23 +186,27 @@ export function depotSigns(aim) {
 
 export function logistics(actors) {
   const grain = []
-  const carts = couriers.map((i) => {
-    const b = beaver(actors, i, false, () => {})
-    const cart = wagon(b.base)
-    cart.position.z = -1.04
-    const goodsById = imports(i).map((id) => goods(cart, id))
-    b.base.position.y = -60
-    b.base.scale.setScalar(0.72)
-    return { b, i, goodsById }
-  })
+  const carts = couriers.flatMap((i) =>
+    [false, true].map((second) => {
+      const b = beaver(actors, i + Number(second), false, () => {})
+      const cart = wagon(b.base)
+      cart.position.z = -1.04
+      const goodsById = imports(i).map((id) => goods(cart, id))
+      b.base.position.y = -60
+      b.base.scale.setScalar(0.72)
+      return { b, i, second, goodsById }
+    }),
+  )
   function tick(s, dt, t, player, send) {
     const now = Math.floor(Date.now() / 1000)
     const fields = s.fields
     for (const c of carts) {
-      const { b, i, goodsById } = c,
-        d = fields[i].depot
+      const { b, i, second, goodsById } = c,
+        depot = fields[i].depot,
+        d = second ? depot.second : depot
       b.base.position.y = -60
-      const request = cargo(fields, i, now)
+      if (!d) continue
+      const request = cargo(fields, i, now, second)
       const id = d.load || d.arrival > now ? d.id : request?.id
       if (id === undefined || (!d.load && d.until <= now)) continue
       const from = source(id),
@@ -218,7 +226,7 @@ export function logistics(actors) {
         const start = d.load ? from : to
         const a = sitesAt(start)[d.load ? 0 : 1]
         if (c.pathKey !== d.arrival) {
-          c.path = itinerary(start, target, a, point)
+          c.path = itinerary(start, target, a, point, second ? 0.39 : -0.39)
           c.pathKey = d.arrival
         }
         const q = c.path(u),
@@ -246,8 +254,8 @@ export function logistics(actors) {
           ) &&
           Date.now() / 1000 >= d.arrival + 0.55
         ) {
-          if (d.load && d.stock[id] < limit(d)) send(h, i, 7)
-          else if (request) send(h, i, 6, id)
+          if (d.load && depot.stock[id] < limit(depot)) send(h, i, second ? 16 : 7)
+          else if (request) send(h, i, second ? 15 : 6, id)
         }
         if (s.active !== target) continue
       }

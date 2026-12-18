@@ -2,7 +2,7 @@ import './depot.css'
 import { rowDepth, bridgeX, south, column, across, adjacent, offset, bridgeBounds } from './roads.js'
 import { detour } from './depot-workers.js'
 import { logistics, depotSigns } from './depot.js'
-import { sitesAt, quote, couriers, limit } from './supply.js'
+import { sitesAt, quote, hireOp, couriers, limit } from './supply.js'
 import { assistant, stepAssistant } from './assistant.js'
 import {
   capacity as bagCapacity,
@@ -719,7 +719,7 @@ function canSupply() {
 async function sendSupply(h, zone, op, id) {
   if (!canSupply() || h.busy) return
   penSaving = true
-  const manual = op <= 5
+  const manual = op <= 5 || op === 14
   if (manual) purchasing = true
   else h.busy = true
   try {
@@ -737,9 +737,9 @@ async function sendSupply(h, zone, op, id) {
           moved ? 'Collected × ' + moved : 'Nothing to collect',
           'Storage · ' + limit(f.depot) + ' each',
           ['Share surplus', 'Reserve 10 for you', 'Reserve all for you'][f.depot.policy],
-          'Transporter · 10 min',
-          'Cart upgraded',
-        ][op],
+          'Transporter 1 · 10 min',
+          'Both carts upgraded',
+        ][op] ?? 'Transporter 2 · 10 min',
       )
       particles(player.x, 0.65, player.z, 10)
       note(720)
@@ -766,7 +766,10 @@ function updateDepots(dt) {
     onDepot = j
   }
   if (j >= 0 && depotHold < 1 && walkTarget === undefined && !target && canSupply()) {
-    const cost = quote(stage, s.depot, j, Math.floor(Date.now() / 1000))
+    const now = Math.floor(Date.now() / 1000)
+    const op = j === 4 ? hireOp(s.depot, now) : j
+    const cost = quote(stage, s.depot, op, now)
+    if (j === 4 && !cost) depotHold = 1
     if (cost || [0, 1, 3].includes(j)) {
       depotHold = Math.min(1, depotHold + dt / (cost ? 1.26 : 0.45))
       if (cost && s.coins < cost) {
@@ -777,7 +780,7 @@ function updateDepots(dt) {
           const p = sitesAt(stage)[j]
           animatePayment(pos.set(p.x, 0.2, p.z), depotHold)
         }
-        if (depotHold === 1) void sendSupply(player, stage, j)
+        if (depotHold === 1) void sendSupply(player, stage, op)
       }
     }
   }
