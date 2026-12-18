@@ -4,7 +4,8 @@ import { walletChoices, gameLink, browseLink, useTestWallet } from './wallets.js
 import { localFarm } from './local-farm.js'
 import { catalog, slots } from './catalog.js'
 import bs58 from 'bs58'
-import { farmFor, storeFor, sessionSigner, base, rpc } from './chain.js'
+import { autosave } from './autosave.js'
+import { farmFor, storeFor, sessionSigner, base, rpc, warmRollup } from './chain.js'
 import { farmPanelArt } from './farm-panel.js'
 import { farms } from './chapter.js'
 
@@ -132,14 +133,50 @@ export async function connectFarm() {
   const frameTime = (frame) => Math.round(now + frame - start)
   function record(type, player, frame, plot, zone) {
     if (failed || !wallet) return
+    if (backup && !actions.length) void warmRollup().catch(() => {})
     actions.push({ type, x: player.x, z: player.z, plot, zone, at: frameTime(frame) })
     clearTimeout(timer)
     if (local || actions.length >= 10) void flush()
     else timer = setTimeout(flush, 200)
   }
-  document.addEventListener('visibilitychange', () => {
-    if (document.hidden) void flush()
-  })
+  let backup, heartbeat
+  if (wallet && !local) {
+    backup = autosave({
+      state: () => state,
+      confirmed: farm.confirmedRev,
+      commit: (revision) => farm.checkpoint(session, revision),
+      changed(text) {
+        if (dialog.open && dialog.classList.contains('managing') && !busy && !failed)
+          message.textContent = text
+      },
+    })
+    function tick() {
+      if (failed || state.expires <= Date.now()) {
+        clearInterval(heartbeat)
+        return
+      }
+      if (document.hidden) return
+      if (backup.dirty()) void warmRollup().catch(() => {})
+      void backup.save()
+    }
+    tick()
+    heartbeat = setInterval(tick, 10000)
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden) leave()
+      else tick()
+    })
+    window.addEventListener('pagehide', leave)
+    function leave() {
+      if (failed || busy || state.expires <= Date.now()) return
+      // Send a keepalive for confirmed state now, even when the browser may
+      // not run another frame. Catch up again if the last batch lands in time.
+      const last = flush()
+      void backup.save(true)
+      void last.then(() => {
+        if (!failed) void backup.save(true)
+      })
+    }
+  }
   function pending(value) {
     busy = button.disabled = back.disabled = value
     options.inert = value
@@ -250,6 +287,8 @@ export async function connectFarm() {
   registry?.on('unregister', refreshWallets)
   async function manage(op) {
     if (busy) return
+    backup?.stop()
+    clearInterval(heartbeat)
     pending(true)
     dialog.classList.add('saving')
     $('farmhand').disabled = true
@@ -313,11 +352,10 @@ export async function connectFarm() {
         }
       }
       message.textContent =
-        active < 2
+        backup?.status() ??
+        (active < 2
           ? 'Walk to the hire pad. Shifts run in real time, even while away. No auto-renewal.'
-          : local
-            ? 'Local save · This browser only'
-            : 'Autosave on · MagicBlock Devnet'
+          : 'Local save · This browser only')
     } else {
       lock(
         complete ? 'First delivery complete!' : 'Welcome back!',

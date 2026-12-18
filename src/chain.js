@@ -35,6 +35,7 @@ let id = 0
 export async function rpc(url, method, ...params) {
   const res = await fetch(url, {
     method: 'POST',
+    keepalive: url === rollup && method === 'sendTransaction',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ jsonrpc: '2.0', id: ++id, method, params }),
     signal: AbortSignal.timeout(12000),
@@ -63,8 +64,23 @@ export function sessionSigner(seed = ed25519.utils.randomSecretKey()) {
     },
   }
 }
+// The ER keeps hashes valid for about 6,000 blocks. Keep a recent one handy
+// so the last sendTransaction can start during the pagehide event itself.
+let recent
+export async function warmRollup() {
+  if (recent && Date.now() >= recent.at && Date.now() - recent.at < 5000) return recent.value
+  const at = Date.now()
+  const { value } = await rpc(rollup, 'getLatestBlockhash', { commitment: 'confirmed' })
+  if (!recent || recent.at < at) recent = { at, value }
+  return value
+}
 async function send(url, signer, instructions) {
-  const { value } = await rpc(url, 'getLatestBlockhash', { commitment: 'confirmed' })
+  const value =
+    url !== rollup
+      ? (await rpc(url, 'getLatestBlockhash', { commitment: 'confirmed' })).value
+      : recent && Date.now() >= recent.at && Date.now() - recent.at < 15000
+        ? recent.value
+        : await warmRollup()
   let msg = setTransactionMessageFeePayer(
     address(signer.wallet),
     createTransactionMessage({ version: 'legacy' }),
@@ -256,6 +272,8 @@ export function decodeFarm(data, wallet) {
     session: bs58.encode(data.slice(33, 65)),
     expires: time(65),
     rev: view.getUint32(73, true),
+    checkpointRev: compact ? view.getUint32(178, true) : 0,
+    checkpoints: compact ? data[182] : 0,
   }
 }
 export function encodeActions(actions) {
@@ -281,6 +299,7 @@ export function encodeActions(actions) {
 }
 export async function farmFor(wallet, endpoint = base) {
   const farm = await pda('farm', [key(wallet)])
+  let confirmedRev = 0
   const account = async (url) => {
     const row = await info(url, farm)
     if (row?.owner !== program) return null
@@ -301,6 +320,8 @@ export async function farmFor(wallet, endpoint = base) {
     if ((!row || row.owner === system) && !trial) throw Error('First delivery required')
     const delegated = row?.owner === delegation
     if (delegated) {
+      const snapshot = bytes(row.data[0])
+      if (snapshot.length >= 276) confirmedRev = decodeFarm(snapshot, wallet).rev
       const state = await waitFor(rollup, () => true)
       if (state.session === session.wallet && state.expires > Date.now() + 5000) return state
     }
@@ -341,7 +362,33 @@ export async function farmFor(wallet, endpoint = base) {
     await send(rollup, session, [ix(session.wallet, accounts, [op, ...seq, ...payload])])
     return waitFor(op === 3 ? endpoint : rollup, (s) => s.rev === rev + 1)
   }
-  return { farm, open, update }
+  async function checkpoint(session, rev) {
+    const data = new Uint8Array(5)
+    data[0] = 13
+    new DataView(data.buffer).setUint32(1, rev, true)
+    await send(rollup, session, [ix(session.wallet, [writable(farm), writable(context), read(magic)], data)])
+    // The ER receipt only acknowledges scheduling. Check the actual delegated
+    // account on L1. Never replace the live game with that older snapshot.
+    for (let n = 0; n < 18; n++) {
+      await delay(800)
+      const row = await info(endpoint, farm)
+      if (!row || (row.owner !== delegation && row.owner !== program)) continue
+      const data = bytes(row.data[0])
+      if (data.length < 276) continue
+      const snapshot = decodeFarm(data, wallet)
+      if (snapshot.checkpointRev >= rev || (row.owner === program && snapshot.rev >= rev)) return snapshot
+    }
+    throw Error('Solana checkpoint pending')
+  }
+  return {
+    farm,
+    open,
+    update,
+    checkpoint,
+    get confirmedRev() {
+      return confirmedRev
+    },
+  }
 }
 
 const skus = [

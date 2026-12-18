@@ -461,3 +461,46 @@ fn shared_goods_preserve_legacy_excess_and_reserved_bytes() {
         (10, 234, 243, 192)
     );
 }
+
+#[test]
+fn checkpoint_is_idempotent_and_preserves_wire_layout_and_gameplay() {
+    let mut farm = Farm {
+        version: 3,
+        rev: 77,
+        ..Farm::default()
+    };
+    farm.fields[0].layout = FIELD_TAG;
+    farm.fields[0].coins = 234;
+    farm.fields[0].until = 0xaabbccdd;
+    let before = borsh::to_vec(&farm).unwrap();
+    let marker = &mut farm.fields[0].checkpoint;
+    marker.open(false, 76);
+    assert!(marker.request(77).unwrap());
+    assert!(!marker.request(77).unwrap());
+    let after = borsh::to_vec(&farm).unwrap();
+    assert_eq!(after.len(), PROFILE_SIZE);
+    assert_eq!(&after[..178], &before[..178]);
+    assert_eq!(&after[178..185], &[77, 0, 0, 0, 1, 0, 0]);
+    assert_eq!(&after[185..], &before[185..]);
+    let mut bytes = before;
+    farm.fields[0]
+        .checkpoint
+        .serialize(&mut &mut bytes[CHECKPOINT_OFFSET..CHECKPOINT_OFFSET + 7])
+        .unwrap();
+    assert_eq!(bytes, after);
+}
+
+#[test]
+fn checkpoint_budget_survives_reconnect_but_resets_on_delegation() {
+    let mut marker = Checkpoint::default();
+    for rev in 1..=10 {
+        assert!(marker.request(rev).unwrap());
+        marker.open(true, rev);
+    }
+    assert!(marker.request(11).is_err());
+    assert!(!marker.request(10).unwrap());
+    assert_eq!(marker.count, 10);
+    marker.open(false, 12);
+    assert_eq!(marker.count, 0);
+    assert!(marker.request(13).unwrap());
+}

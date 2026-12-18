@@ -92,6 +92,37 @@ fn capacity(tier: u8) -> u8 {
     economy::BAG_START + economy::BAG_STEP * tier.min(BAG.len() as u8)
 }
 
+const MAX_CHECKPOINTS: u8 = 10;
+const CHECKPOINT_OFFSET: usize = 178;
+#[derive(BorshDeserialize, BorshSerialize, Default)]
+struct Checkpoint {
+    revision: u32,
+    count: u8,
+    reserved: [u8; 2],
+}
+
+impl Checkpoint {
+    // A wallet can rotate the gameplay signer without starting a new delegation.
+    fn open(&mut self, resume: bool, revision: u32) {
+        if !resume {
+            *self = Self {
+                revision,
+                ..Self::default()
+            };
+        }
+    }
+
+    fn request(&mut self, revision: u32) -> Result<bool, ProgramError> {
+        if revision <= self.revision {
+            return Ok(false);
+        }
+        check(self.count < MAX_CHECKPOINTS)?;
+        self.revision = revision;
+        self.count += 1;
+        Ok(true)
+    }
+}
+
 #[derive(BorshDeserialize, BorshSerialize, Default)]
 struct Field {
     coins: u32,
@@ -113,7 +144,8 @@ struct Field {
     cargo: u8,
     // Only the first field holds the shared land ledger (profile offset 174).
     land: Land,
-    padding: [u8; 7],
+    // First field only. Former FD1 padding, profile offsets 178..185.
+    checkpoint: Checkpoint,
     // Ten u32 deadlines in the former padding at field offset 108.
     // Each garden owns its own hand. Field zero also stores 2+2 pen roles and 5 crew.
     until: u32,
@@ -405,7 +437,7 @@ impl Field {
         self.hand_at = 0;
         self.cargo = 0;
         self.land = Land::default();
-        self.padding = [0; 7];
+        self.checkpoint = Checkpoint::default();
         self.until = 0;
         self.shifts = [0; 9];
         self.spare = [0; 4];
@@ -654,6 +686,7 @@ fn process(program: &Pubkey, accounts: &[AccountInfo], data: &[u8]) -> ProgramRe
             state.version = version;
         }
         check(op == 6 || state.version == version)?;
+        state.fields[0].checkpoint.open(op == 6, state.rev);
         state.session.copy_from_slice(args);
         state.expires = now + 4 * 3600 * 1000;
         state.save(farm)?;
@@ -685,6 +718,7 @@ fn process(program: &Pubkey, accounts: &[AccountInfo], data: &[u8]) -> ProgramRe
             seeds,
             DelegateConfig {
                 validator: Some(EU),
+                // Periodic snapshots use explicit commit intents (op 13).
                 commit_frequency_ms: u32::MAX,
             },
         );
@@ -694,6 +728,29 @@ fn process(program: &Pubkey, accounts: &[AccountInfo], data: &[u8]) -> ProgramRe
         (state.session == user.key.to_bytes() && now < state.expires)
             || (op == 3 && state.owner == user.key.to_bytes()),
     )?;
+    if op == 13 {
+        let [ctx, magic] = rest else {
+            return Err(INVALID);
+        };
+        check(ctx.key == &MAGIC_CONTEXT_ID && magic.key == &MAGIC_PROGRAM_ID)?;
+        // A pre-signed pagehide request may race a harvest. Always commit the
+        // latest state; never replay gameplay, advance rev or rotate the signer.
+        let minimum = u32::from_le_bytes(args.try_into().map_err(|_| INVALID)?);
+        // decode() also upgrades legacy timers in memory. Only write a marker
+        // once normal gameplay or login has persisted the compact layout.
+        check(minimum <= state.rev && farm.try_borrow_data()?[273..276] == FIELD_TAG)?;
+        let marker = &mut state.fields[0].checkpoint;
+        if !marker.request(state.rev)? {
+            return Ok(());
+        }
+        marker.serialize(
+            &mut &mut farm.try_borrow_mut_data()?[CHECKPOINT_OFFSET..CHECKPOINT_OFFSET + 7],
+        )?;
+        // A rejected CPI rolls back the marker along with this transaction.
+        return MagicIntentBundleBuilder::new(user.clone(), ctx.clone(), magic.clone())
+            .commit(std::slice::from_ref(farm))
+            .build_and_invoke();
+    }
     check(args.starts_with(&state.rev.to_le_bytes()))?;
     let payload = &args[4..];
     let seconds = u32::try_from(now / 1000).map_err(|_| INVALID)?;

@@ -39,6 +39,7 @@ try {
   const address = bs58.encode(publicKey)
   let approvals = 0,
     farm,
+    backups = 0,
     owned = false,
     delegated = false
   const { collection } = await storeFor(address)
@@ -94,6 +95,17 @@ try {
         farm.writeUInt32LE(16, 77)
         farm.writeUInt32LE(1, 81)
         delegated = true
+      } else if (ix.data[0] === 13) {
+        assert.ok(er && delegated)
+        assert.equal(payer, bs58.encode(farm.subarray(33, 65)))
+        assert.equal(ix.data.length, 5)
+        const revision = farm.readUInt32LE(73)
+        assert.ok(Buffer.from(ix.data).readUInt32LE(1) <= revision)
+        if (farm.readUInt32LE(178) < revision) {
+          farm.writeUInt32LE(revision, 178)
+          farm[182]++
+          backups++
+        }
       } else if (ix.data[0] === 5) {
         assert.equal(payer, address)
         assert.equal(ix.data[1], 0)
@@ -716,6 +728,19 @@ try {
   console.log('Locked farm, travel, crop and practice isolation OK')
   await tap('#wallet')
   await wait('farm-coins', '496 coins')
+  const beforeBackup = farm.readUInt32LE(73)
+  const beforeCount = backups
+  await page.evaluate(() => {
+    window.dispatchEvent(new Event('pagehide'))
+    window.dispatchEvent(new Event('pagehide'))
+  })
+  await wait('sign-status', 'Saved to Solana Devnet')
+  assert.equal(backups, beforeCount + 1)
+  assert.equal(farm.readUInt32LE(178), beforeBackup)
+  assert.equal(farm.readUInt32LE(73), beforeBackup)
+  assert.equal(delegated, true)
+  assert.equal(approvals, 3)
+  console.log('Page hide commits once and preserves the gameplay session OK')
   await wait('hire-price', '300 coins')
   assert.ok(await page.locator('#helper-art canvas').isVisible())
   await page.screenshot({ path: 'test-results/my-farm.png', animations: 'disabled' })
