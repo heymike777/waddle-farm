@@ -1,5 +1,6 @@
 import { chromium } from 'playwright'
 import assert from 'node:assert/strict'
+import { catalog } from './src/catalog.js'
 const browser = await chromium.launch({ channel: 'chrome', args: ['--enable-unsafe-swiftshader'] })
 try {
   const page = await browser.newPage({ viewport: { width: 950, height: 600 }, hasTouch: true })
@@ -55,7 +56,7 @@ try {
   const distinct = await page
     .locator('.choices canvas')
     .evaluateAll((cards) => new Set(cards.map((card) => card.toDataURL())).size)
-  assert.equal(distinct, 7, 'Each character should have a unique portrait')
+  assert.equal(distinct, catalog.characters.length, 'Each character should have a unique portrait')
   await dog.click()
   assert.equal(await dog.getAttribute('aria-pressed'), 'true')
   await shot('characters')
@@ -227,6 +228,37 @@ try {
   await wait('total', 108)
   assert.deepEqual(errors, [])
   console.log('Backpack Exchange fit, selection, restore and delivery OK')
+  for (const id of ['pudgy-blue', 'pudgy-pink']) {
+    await gear.tap()
+    const card = page.locator('[data-collection="Pudgy Penguins"][data-item="' + id + '"]')
+    await card.tap()
+    await wait('rarity', 'Pudgy Penguins')
+    assert.ok(
+      await page
+        .locator('#choices')
+        .evaluate(
+          (grid) => grid.scrollHeight <= grid.clientHeight + 1 && grid.scrollWidth <= grid.clientWidth + 1,
+        ),
+      'All character cards must fit on a small phone',
+    )
+    await shot(id)
+    if (id === 'pudgy-blue') await choose('glasses', 'round')
+    await resume.tap()
+    await frames(4)
+    assert.equal(await gear.getAttribute('data-current'), id)
+  }
+  await page.reload()
+  await frames(5)
+  assert.equal(await gear.getAttribute('data-current'), 'pudgy-pink')
+  await gear.tap()
+  await page.locator('[data-slot=glasses]').tap()
+  assert.equal(await page.locator('[data-item=none]').getAttribute('aria-pressed'), 'true')
+  await choose('characters', 'pudgy-blue')
+  await page.locator('[data-slot=glasses]').tap()
+  assert.equal(await page.locator('[data-item=round]').getAttribute('aria-pressed'), 'true')
+  await resume.tap()
+  assert.deepEqual(errors, [])
+  console.log('Pudgy Penguins selection, mobile fit and independent outfits OK')
 } finally {
   await browser.close()
 }

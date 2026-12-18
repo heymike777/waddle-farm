@@ -301,7 +301,7 @@ button:focus-visible {
   padding: 0;
   border: none;
   color: #683711;
-  font-size: min(2.35vw, 3.2dvh, 20px);
+  font-size: min(2.35vw, 2.98dvh, 20px);
   width: 39em;
   max-width: unset;
   max-height: unset;
@@ -528,10 +528,10 @@ button:focus-visible {
 .choices {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  grid-auto-rows: 6.95em;
+  grid-template-rows: repeat(2, minmax(0, 1fr));
   gap: 0.55em;
   align-content: start;
-  max-height: 14.65em;
+  height: 17.75em;
   overflow: auto;
   scrollbar-width: thin;
   padding: 0.1em 0.12em 0.22em;
@@ -559,7 +559,7 @@ button:focus-visible {
 }
 .choices[data-category='characters'] {
   grid-template-columns: repeat(12, minmax(0, 1fr));
-  grid-template-rows: 6.19em 1.33em 6.19em;
+  grid-template-rows: 4.7em repeat(2, 1.1em 4.7em);
   gap: 0.28em 0.38em;
 }
 .collection-title {
@@ -592,6 +592,15 @@ button[data-item='blaze'] {
 }
 .choices[data-category='characters'] button[data-collection] {
   grid-column: span 3;
+}
+.choices[data-category='characters'] button[data-collection='Pudgy Penguins'] {
+  grid-column: span 6;
+}
+button[data-item='pudgy-blue'] {
+  --card: #8bc9ff;
+}
+button[data-item='pudgy-pink'] {
+  --card: #ffaccd;
 }
 [data-rarity] {
   --card: #f7d99a;
@@ -813,11 +822,10 @@ button[data-item='blaze'] {
     gap: 0.54em;
   }
   .choices {
-    grid-auto-rows: 6.42em;
-    max-height: 13.7em;
+    height: 17em;
   }
   .choices[data-category='characters'] {
-    grid-template-rows: 5.72em 1.33em 5.72em;
+    grid-template-rows: 4.45em repeat(2, 1.1em 4.45em);
   }
   .choices span {
     font-size: 0.79em;

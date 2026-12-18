@@ -2,6 +2,22 @@ import * as T from 'three'
 
 // All patterns use model space so the grain follows the moving pieces.
 const details = {
+  penguinFace: `
+    // Two rounded lobes meet at a soft point above the beak.
+    float x=sqrt(localPoint.x*localPoint.x+.0016);
+    vec2 lobe=vec2((x-.226)/.306, max(0.,localPoint.y+.06)/.39);
+    float chin=min(0.,localPoint.y+.06);
+    float faceWidth=.532-.88*chin*chin;
+    float maskEdge=min(localPoint.z-.012,chin<0. ? faceWidth-x : .306*(1.-length(lobe)));
+    float aa=max(.002,fwidth(maskEdge)*.6);
+    diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.97,.982,1.),smoothstep(-aa,aa,maskEdge));
+  `,
+  penguinBelly: `
+    float bib=localPoint.z-.314+.035*localPoint.y;
+    float aa=max(.002,fwidth(bib)*.6);
+    diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.97,.982,1.),smoothstep(-aa,aa,bib));
+    diffuseColor.rgb*=1.-.24*smoothstep(.22,.56,localPoint.y);
+  `,
   iris: `
     float cyan=1.-smoothstep(-.154,.047,localPoint.y);
     diffuseColor.rgb=mix(vec3(.002,.009,.038),vec3(.001,.81,.94),cyan*cyan);

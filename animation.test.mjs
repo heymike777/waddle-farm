@@ -5,6 +5,7 @@ import { valley, valleyDuck } from './src/valley.js'
 import { jupiter } from './src/jupiter.js'
 import { duck } from './src/duck.js'
 import { bonk } from './src/bonk.js'
+import { penguin } from './src/penguin.js'
 import { catalog } from './src/wardrobe.js'
 import { carrotStack } from './src/cargo.js'
 
@@ -13,8 +14,14 @@ const ducks = Object.entries(valley).map(([id, { name }]) => [
   (root, look) => valleyDuck(root, id, look),
   0.13,
 ])
+const penguins = ['pudgy-blue', 'pudgy-pink'].map((id) => [
+  id,
+  (root, look) => penguin(root, id, look),
+  0.115,
+])
 for (const [name, make, height] of [
   ...ducks,
+  ...penguins,
   ['Duckling', duck, 0.103],
   ['BONK Dog', bonk, 0.15],
   ['Jupiter Cat', jupiter, 0.127],
@@ -35,7 +42,13 @@ for (const [name, make, height] of [
   })
 }
 
-for (const [name, make] of [...ducks, ['Jupiter Cat', jupiter], ['BONK Dog', bonk], ['Duckling', duck]])
+for (const [name, make] of [
+  ...ducks,
+  ...penguins,
+  ['Jupiter Cat', jupiter],
+  ['BONK Dog', bonk],
+  ['Duckling', duck],
+])
   for (const { id: backpacks } of catalog.backpacks.filter((item) =>
     make === duck ? item.id === 'exchange' : item.id !== 'none',
   ))

@@ -3,6 +3,7 @@ import { bake, disposeModel } from './toys.js'
 import { duck } from './duck.js'
 import { bonk } from './bonk.js'
 import { jupiter } from './jupiter.js'
+import { penguin } from './penguin.js'
 import { valley, valleyDuck } from './valley.js'
 import { accessory } from './accessories.js'
 
@@ -16,6 +17,7 @@ function model(build) {
 }
 export function makeHero(id, look) {
   if (valley[id]) return model((tree) => valleyDuck(tree, id, look))
+  if (id === 'pudgy-blue' || id === 'pudgy-pink') return model((tree) => penguin(tree, id, look))
   return model((tree) => ({ duck, bonk, jupiter })[id](tree, look))
 }
 

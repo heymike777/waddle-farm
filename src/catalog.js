@@ -15,6 +15,8 @@ export const catalog = {
       ...item(id, name),
       collection: 'Danger Valley Ducks',
     })),
+    { ...item('pudgy-blue', 'Pudgy Blue'), collection: 'Pudgy Penguins' },
+    { ...item('pudgy-pink', 'Pudgy Pink'), collection: 'Pudgy Penguins' },
   ],
   hats: [
     none,

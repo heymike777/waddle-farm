@@ -50,6 +50,10 @@ The **Danger Valley Ducks** collection includes Stitches, Oracle, Sol and Blaze.
 
 ![Stitches, Oracle, Sol and Blaze](preview/valley-ducks.png)
 
+Choose **Pudgy Blue** or **Pudgy Pink** under **Pudgy Penguins**. Both are free. Select **None** under Hats to show their three crown feathers.
+
+[![Pudgy Blue and Pudgy Pink](preview/pudgy-penguins.png)](preview/pudgy-penguins.mp4)
+
 Unlocks are shared by all characters. Outfits are saved separately. Cosmetics leave carrying capacity, movement and orders unchanged.
 
 ## Solana Devnet
