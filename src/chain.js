@@ -1,4 +1,5 @@
 import { encodeOutfit, decodeWardrobe } from './outfits.js'
+import { readTruck } from './truck.js'
 import { migrateDeposit, helperSlot, costs } from './economy.js'
 import { readPlots } from './work-sites.js'
 import { joinEstate, legacyFrontier, landCost } from './estate.js'
@@ -200,6 +201,7 @@ export function decodeFarm(data, wallet) {
   if (version === 3) for (let i = 0; i < 8; i++) fields.push(readStage(data, 486 + i * stageSize, i + 2))
   const stars = version >= 2 ? [data[476], data[477], ...fields.slice(2).map((f) => f.mask)] : undefined
   const compact = fields[0].bag !== undefined
+  const truck = version === 3 && compact && fields[1].bag !== undefined ? readTruck(view) : undefined
   const ledger = compact && [1, 2].includes(data[174])
   if (compact) {
     fields[0].until = [view.getUint32(185, true)]
@@ -274,6 +276,7 @@ export function decodeFarm(data, wallet) {
     expires: time(65),
     rev: view.getUint32(73, true),
     wardrobe: decodeWardrobe(data),
+    truck,
     checkpointRev: compact ? view.getUint32(178, true) : 0,
     checkpoints: compact ? data[182] : 0,
   }
@@ -352,17 +355,19 @@ export async function farmFor(wallet, endpoint = base) {
     if (op === 7 && (!Number.isInteger(actions) || actions < 0 || actions > 9))
       throw Error('Invalid destination')
     const payload =
-      op === 14
-        ? encodeOutfit(actions)
-        : op === 7
-          ? [actions]
-          : op === 10 || op === 11
-            ? [
-                ...(op === 11 ? [actions.zone] : []),
-                ...encodeActions([{ ...actions, plot: actions.op }]),
-                actions.arg,
-              ]
-            : encodeActions(op === 12 ? [actions] : actions)
+      op === 15
+        ? [...encodeActions([{ ...actions, plot: 0 }]), actions.day & 255, actions.day >> 8]
+        : op === 14
+          ? encodeOutfit(actions)
+          : op === 7
+            ? [actions]
+            : op === 10 || op === 11
+              ? [
+                  ...(op === 11 ? [actions.zone] : []),
+                  ...encodeActions([{ ...actions, plot: actions.op }]),
+                  actions.arg,
+                ]
+              : encodeActions(op === 12 ? [actions] : actions)
     await send(rollup, session, [ix(session.wallet, accounts, [op, ...seq, ...payload])])
     return waitFor(op === 3 ? endpoint : rollup, (s) => s.rev === rev + 1)
   }
@@ -451,4 +456,50 @@ export async function storeFor(wallet, endpoint = base) {
     return send(endpoint, signer, instructions)
   }
   return { collection, bootstrap, owned, buy }
+}
+
+// Synchronize the countdown with the same sysvar as the on-chain instruction.
+export async function rollupTime() {
+  const { value } = await rpc(rollup, 'getAccountInfo', 'SysvarC1ock11111111111111111111111111111111', config)
+  return Number(new DataView(bytes(value.data[0]).buffer).getBigInt64(32, true)) * 1000
+}
+
+// Live delegated farms, L1 checkpoints and signed-out farms can overlap.
+// Validate the address before accepting a row from the shared delegation program.
+export async function truckFarms(endpoint = base) {
+  async function rows(url, owner) {
+    const accounts = await rpc(url, 'getProgramAccounts', owner, {
+      ...config,
+      filters: [
+        { dataSize: chapterSize },
+        { memcmp: { offset: 273, bytes: bs58.encode(Uint8Array.of(70, 68, 49)) } },
+      ],
+      dataSlice: { offset: 0, length: 475 },
+    })
+    const farms = []
+    for (const { pubkey, account } of accounts) {
+      const data = bytes(account.data[0])
+      if (
+        account.owner !== owner ||
+        data.length < 475 ||
+        data[0] !== 3 ||
+        data[472] !== 70 ||
+        data[473] !== 68 ||
+        data[474] !== 49
+      )
+        continue
+      const ownerBytes = data.slice(1, 33)
+      if ((await pda('farm', [ownerBytes])) !== pubkey) continue
+      const view = new DataView(data.buffer)
+      farms.push({ wallet: bs58.encode(ownerBytes), rev: view.getUint32(73, true), truck: readTruck(view) })
+    }
+    return farms
+  }
+  const sources = await Promise.allSettled([
+    rows(rollup, program),
+    rows(endpoint, delegation),
+    rows(endpoint, program),
+  ])
+  const farms = sources.flatMap((s) => (s.status === 'fulfilled' ? s.value : []))
+  return { farms, partial: sources.some((s) => s.status === 'rejected') }
 }

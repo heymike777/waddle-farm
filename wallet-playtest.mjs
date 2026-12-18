@@ -558,6 +558,12 @@ try {
   await wait('mode-name', 'Demo Mode')
   await wait('total', 50000)
   await page.screenshot({ path: 'test-results/demo.png' })
+  await page.locator('#truck-button').tap()
+  await wait('to-truck', 'Walk to truck · 4 items')
+  assert.equal(await page.locator('#freight-goods > div').count(), 10)
+  await tap('#scores-tab')
+  assert.match(await page.locator('#rank-note').innerText(), /Local preview only/)
+  await tap('#truck-close')
   await tap('#order')
   await wait('total', 50016)
   assert.ok(await page.locator('#account').isHidden())
@@ -706,7 +712,7 @@ try {
   assert.deepEqual(calls, [])
   assert.equal(approvals, 2)
   page.off('request', track)
-  console.log('Adventure map only, no Weekly Harvest OK')
+  console.log('Adventure map without a separate practice tab OK')
   for (const [id, hero] of [
     ['phantom', 10],
     ['popcat', 11],
@@ -888,6 +894,7 @@ try {
       await page.locator('#modes').waitFor({ state: 'hidden' })
       await page.locator('#work-stock').waitFor()
       assert.equal(farm[475], i)
+      assert.ok(await page.locator('#truck-button').isVisible())
       await page
         .locator('#bag-count')
         .filter({ hasText: /🥕 8.*🥔 7.*🥚 5/ })

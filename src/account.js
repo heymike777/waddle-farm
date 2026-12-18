@@ -431,6 +431,11 @@ export async function connectFarm() {
   const account = {
     local,
     demo,
+    async unload(action) {
+      if (!wallet || failed || state.version !== 3 || state.active !== 0) return
+      await flush(15, action)
+      if (!failed) return state
+    },
     get state() {
       return state
     },

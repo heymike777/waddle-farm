@@ -17,6 +17,9 @@ import { feeder, basket, eggsDue, eggOrder } from './coop.js'
 import { district } from './district.js'
 import { shiftClock } from './shift-clock.js'
 import { workshop, workshopBounds, onIsland, bridge, landing } from './workshop.js'
+import { freight } from './truck-art.js'
+import { freightPanel } from './freight.js'
+import { dock, cargoDue } from './truck.js'
 import { catalog } from './catalog.js'
 import { landMarker, landPlatform } from './land.js'
 import { pads, padPrice, unlocked, span, landPad, onLandPad, landCost } from './estate.js'
@@ -58,7 +61,7 @@ let movingZone = false,
   purchasing = false
 let work
 const producing = () => work && !gameModes.active
-const paused = () => movingZone || roster.paused || $('account').open || gameModes.paused
+const paused = () => movingZone || roster.paused || $('account').open || $('freight').open || gameModes.paused
 const canvas = $('game'),
   scene = new T.Scene()
 canvas.setAttribute('aria-label', copy.controls)
@@ -79,6 +82,7 @@ sun.shadow.bias = -0.0002
 sun.shadow.normalBias = 0.018
 sun.shadow.radius = 4.5
 scene.add(sun, new T.HemisphereLight(0xfffaff, 0xffceac, 1.52))
+scene.add(sun.target)
 const rim = new T.DirectionalLight(0xfff3cf, 1.28)
 rim.position.set(1, 3, -6)
 scene.add(rim)
@@ -126,6 +130,16 @@ else {
 }
 const roster = characters(scene, renderer, stopMovement, account, visitWorkshop)
 const drawWorkshop = saved && workshop(scene)
+const player = new T.Vector3(saved?.position.x ?? 0, 0, saved?.position.z ?? 0.81)
+const truck =
+  saved?.version === 3 && freightPanel(account, roster, stopMovement, visitTruck, () => carried(inventory))
+let road,
+  dockHold = 0,
+  lastTrip =
+    saved?.active === 0 && Math.hypot(player.x - dock.x, player.z - dock.z) < 0.72
+      ? saved.truck?.day
+      : undefined
+const atDock = () => atWorkshop() && player.x > 15.58
 const atWorkshop = () => saved && stage === 0 && !gameModes.active && player.x > 5.28
 window.addEventListener('resize', () => {
   resize()
@@ -134,7 +148,6 @@ window.addEventListener('resize', () => {
     render(scene)
   }
 })
-const player = new T.Vector3(saved?.position.x ?? 0, 0, saved?.position.z ?? 0.81)
 const focus = new T.Vector3(0.22, 0, -1.49)
 const orderUI = $('order')
 function updateCamera(dt) {
@@ -153,8 +166,10 @@ function updateCamera(dt) {
     follow = Math.min(follow, follow + (pad.x + viewW / 2 - 1.65 - follow) * portrait * near)
   }
   const island = atWorkshop() && onIsland(player)
-  if (island) follow = 12.75 + 0.4 * (player.x - 12.75)
+  if (island) follow = player.x < 15 ? 12.75 + 0.4 * (player.x - 12.75) : Math.min(21.42, player.x + 0.5)
   focus.x += (follow - focus.x) * k
+  sun.target.position.x = Math.max(0, focus.x - 5)
+  sun.position.x = sun.target.position.x - 7.37
   focus.z +=
     ((player.z - 0.81) * 0.63 -
       0.42 -
@@ -278,7 +293,7 @@ const payment = Array.from({ length: 12 }, (_, i) => {
   return o
 })
 function enableControls(enabled) {
-  for (const id of ['mode-button', 'gear', 'wallet']) $(id).disabled = !enabled
+  for (const id of ['mode-button', 'gear', 'wallet', 'truck-button']) $(id).disabled = !enabled
 }
 async function travelTo(next, crossing = false) {
   if (
@@ -315,7 +330,7 @@ async function travelTo(next, crossing = false) {
   } else {
     // A rapid map round trip must respect the last confirmed movement origin.
     const last = saved.position
-    if (last.at && Date.now() - last.at < 2200) player.set(last.x, 0, last.z)
+    if (last.at && Date.now() - last.at < (last.x > 15.58 ? 4200 : 2200)) player.set(last.x, 0, last.z)
     else player.set(0, 0, 0.81)
     focus.set(0.22, 0, -1.49)
     velocity.set(0, 0)
@@ -365,12 +380,102 @@ async function visitWorkshop() {
   if (atWorkshop()) return aim(bridge.x, bridge.z, landing)
   aim(Math.min(2, player.x), bridge.z, { ...bridge, next: landing })
 }
+async function visitTruck() {
+  if (!truck || paused() || gameModes.active || purchasing || work?.busy) return
+  unlock()
+  stopMovement()
+  if (stage !== 0) await travelTo(0)
+  if (stage !== 0) return
+  lastTrip = undefined
+  if (player.x > 17.32) return aim(dock.x, dock.z)
+  const approach = { x: 17.65, z: 0.91, next: dock }
+  if (player.x > bridge.x) return aim(Math.max(player.x, 11.3), 1, approach)
+  const lane = { ...bridge, next: approach }
+  if (atWorkshop()) return aim(bridge.x, bridge.z, approach)
+  aim(Math.min(2, player.x), bridge.z, lane)
+}
+
+async function deliverTruck(trip) {
+  purchasing = true
+  enableControls(false)
+  const action = { x: player.x, z: player.z, at: account.frameTime(previous), day: trip.day }
+  const state = await account.unload(action)
+  enableControls(true)
+  purchasing = false
+  if (!state) return
+  inventory = state.inventory
+  refreshBag()
+  const next = truck.trip()
+  const earned = next.total - trip.total
+  if (earned > 0) {
+    road.drop(
+      clock,
+      next.loaded.flatMap((n, i) => (n > trip.loaded[i] ? [i] : [])),
+    )
+    toast((next.full ? 'Truck full! ' : '') + '+' + earned + ' 💎', 3)
+    pop($('truck-button'))
+    particles(dock.x, 1.2, dock.z, 18)
+    for (const [i, hz] of [659, 830, 988, 1318].entries()) note(hz, i * 0.11)
+  } else toast('The truck has changed')
+}
+
+function updateTruck(dt) {
+  const visible = atWorkshop() && player.x + viewW / 2 > 14
+  const trip = truck.trip()
+  if (visible) road ??= freight(scene)
+  road?.draw(visible, clock, trip)
+  const sign = $('dock-sign')
+  sign.hidden = !atDock()
+  if (sign.hidden) {
+    dockHold = 0
+    lastTrip = undefined
+    return
+  }
+  void truck.syncTime()
+  const close = distance(dock) < 0.72
+  const amount = cargoDue(trip, carried(inventory)).reduce((a, b) => a + b, 0)
+  const label = trip.full
+    ? 'Truck sent ✓'
+    : close && !amount
+      ? '💎 ' + trip.score + ' this week'
+      : amount
+        ? 'Unload · ' + amount
+        : 'Bring goods'
+  if (sign.textContent !== label) sign.textContent = label
+  const point = pos.set(dock.x, 0.22, dock.z + 1.32).project(camera)
+  sign.style.left = ((point.x + 1) * width) / 2 + 'px'
+  sign.style.top = ((1 - point.y) * height) / 2 + 'px'
+  if (!close) {
+    dockHold = 0
+    lastTrip = undefined
+    return
+  }
+  if (lastTrip !== undefined && lastTrip !== trip.day) return
+  lastTrip = trip.day
+  if (
+    !amount ||
+    purchasing ||
+    movingZone ||
+    settlingHand ||
+    penSaving ||
+    payout ||
+    trip.full ||
+    !road.parked(clock)
+  )
+    return
+  dockHold += dt
+  if (dockHold >= 0.55) void deliverTruck(trip)
+}
 function leaveWorkshop(next = { x: 0, z: bridge.z }) {
   stopMovement()
   aim(Math.min(bridge.x, player.x), bridge.z, { x: 5, z: bridge.z, next })
 }
 const projectLand = landMarker(roster, walkToPlot)
 function aimSign(e, x, z) {
+  if (truck && atWorkshop() && Math.abs(x - dock.x) < 3 && z < dock.z + 1) {
+    void visitTruck()
+    return true
+  }
   if (hasPlot() && onLandPad({ x, z })) {
     walkToPlot()
     return true
@@ -439,7 +544,7 @@ function projectSigns() {
   for (const [j, label] of badges.entries()) {
     const cost = stage < 2 ? padPrice(account.state, j) : 0
     const hired = j === 1 && !!remaining
-    label.hidden = practice || (j === 0 ? !east || !onIsland(player) : east || (!cost && !hired))
+    label.hidden = practice || (j === 0 ? !east || !onIsland(player) || atDock() : east || (!cost && !hired))
     if (label.hidden) continue
     // Keep the HTML tap target and accessible name aligned with the depth-tested clock.
     label.classList.toggle('world-clock', hired)
@@ -790,6 +895,7 @@ function updateEstate(dt) {
     if (charge) animatePayment(pos.set(charge.point.x, 0.21, charge.point.z), charge.hold)
   }
   updateLand(dt)
+  if (truck) updateTruck(dt)
   time.bounds.value.set(!practiceMode && unlocked(state, stage + 1) ? -1 : 0, practiceMode ? 0 : stage)
   if (!practiceMode) for (const i of [stage + 1, stage - 1]) if (unlocked(state, i)) ensureZone(i)
   for (const [i, z] of zones) {
@@ -1090,7 +1196,7 @@ function walk(dt) {
     if (oldX < -5.29 || (right && oldX > 5.29)) player.z = T.MathUtils.clamp(player.z, -0.98, 1.66)
     player.x = Math.max(player.x, road && left ? -limit : -5.28)
     if (stage === 0) {
-      workshopBounds(player, oldX)
+      workshopBounds(player, oldX, !!truck)
       if (oldX < bridge.x && onIsland(player)) toast('Gear Workshop')
     } else player.x = Math.min(player.x, road && right ? limit : 5.28)
     if ((stage < 5 || gameModes.active || stage === 7) && player.x > 2 && player.x <= 5.28 && player.z < -1.7)
@@ -1564,6 +1670,10 @@ function frame(now) {
   const dt = Math.max(0.001, Math.min((now - previous) / 1000, 0.066))
   previous = now
   gameModes.tick()
+  if (truck) {
+    $('truck-button').disabled = $('mode-button').disabled || !!work?.busy || settlingHand || !!payout
+    truck.tick()
+  }
   if (paused()) {
     requestAnimationFrame(frame)
     return

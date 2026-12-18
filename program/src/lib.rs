@@ -74,6 +74,7 @@ struct Farm {
 }
 
 mod chapter;
+mod truck;
 use chapter::Stage;
 const LEGACY_SIZE: usize = 276;
 const PROFILE_SIZE: usize = 486;
@@ -142,7 +143,8 @@ struct Field {
     hand_position: (i16, i16),
     hand_at: i64,
     cargo: u8,
-    // Only the first field holds the shared land ledger (profile offset 174).
+    // Field zero holds the land ledger. Field one's unused land + checkpoint
+    // bytes store the daily truck ledger (373..384), see truck.rs.
     land: Land,
     // First field only. Former FD1 padding, profile offsets 178..185.
     checkpoint: Checkpoint,
@@ -151,7 +153,7 @@ struct Field {
     until: u32,
     // In field one these 40 bytes (388..428) are WD1 outfit preferences.
     shifts: [u32; 9],
-    spare: [u8; 4],
+    spare: [u8; 4], // Field zero stores lifetime crystals, field one the WD1 tag.
     reserved: [[u8; 11]; 4],
     layout: [u8; 3],
 }
@@ -841,6 +843,9 @@ fn process(program: &Pubkey, accounts: &[AccountInfo], data: &[u8]) -> ProgramRe
             state.travel(payload[0])?
         }
         12 => state.expand(farm, Action::try_from_slice(payload)?, now)?,
+        15 if state.version == 3 && state.active == 0 => {
+            state.unload(&mut farm.try_borrow_mut_data()?, payload, now)?;
+        }
         10 | 11 if state.version == 3 => {
             // Hired hands can tend either pen while the player is in another zone.
             let (zone, action) = if op == 11 {

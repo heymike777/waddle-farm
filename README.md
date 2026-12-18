@@ -30,7 +30,9 @@ From **Windmill Fields** onward, walk through ripe crops or up to the apple tree
 
 Shared ingredients travel with you to compatible stations and stalls. Each product has an independent limit across Adventure. Production stations retain the uncollected part of a batch. Counters show the exact quantities, while the visible stack samples the load. Each completed order earns 10 XP plus half the coin payout rounded down. Each zone has at least one ten-minute hire. The miller, farmhand, baker, beekeeper and trader gather ingredients and fill orders using their own baskets. Golden Acres workers cost 300 coins each for ten minutes. They work in eight-second cycles. Changing zones settles up to eight elapsed cycles for active roles. Pausing a role leaves its contract clock running. At Harvest Festival, walk to one of the four stalls or tap its order to walk there. Festival orders must be delivered in full. Each complete round of four stalls earns 300 extra coins.
 
-**Weekly Harvest** is hidden. Previous practice scores remain local to the device.
+**Weekly Harvest** runs inside Adventure. Tap the truck below your wallet to see today's order and each product's crystal value. Choose **Walk to truck** from any zone or follow the road east beyond the Gear Workshop. Stand on the purple loading pad to unload only the outstanding quantities from your backpack. Return as often as you like. Partial deliveries earn crystals immediately. A full truck pays 60 extra crystals and drives away. Each of the three rotating orders is worth 200 crystals including the bonus.
+
+The order changes daily at 00:00 UTC. The **Leaderboard** tab shows this week and last week. Weeks start Monday at 00:00 UTC, with up to 1,400 crystals per wallet per week. Equal scores share a rank. The live board reads the latest revision of each farm across MagicBlock and Solana Devnet. Local test wallets and demos have a separate preview. Crystals are points only. There are no automated prize payments. Old practice scores stay local and do not count.
 
 ![Adventure goals](preview/adventure.png)
 ![Sunny Coop](preview/coop.png)

@@ -33,4 +33,4 @@ Every zone has a cap platform. Outside the gardens, dedicated animal pens and Go
 | Harvest Festival | 100 orders | 10 special orders · Upgrade all four stalls |
 
 
-Each star grants 250 global XP. Weekly Harvest has an independent practice score.
+Each star grants 250 global XP. Weekly Harvest ranks crystals earned by loading the daily truck from the Adventure backpack. Previous local practice scores are separate.

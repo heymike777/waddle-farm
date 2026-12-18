@@ -14,9 +14,15 @@ export const bridge = { x: 9.95, z: 0.34 }
 export const onIsland = (p) => p.x >= bridge.x
 
 // A narrow bridge opens onto the circular apron. Keep the player clear of the workbench.
-export function workshopBounds(p, oldX) {
+export function workshopBounds(p, oldX, hasTruck = false) {
   if (oldX <= 5.28 && Math.abs(p.z - bridge.z) > 0.85) p.x = Math.min(p.x, 5.28)
   if (p.x <= 5.28) return
+  if (hasTruck && p.x >= 15.58) {
+    p.x = Math.min(p.x, 23.63)
+    if (p.x < 17.32) p.z = Math.max(-0.4, Math.min(1.16, p.z))
+    else p.z = Math.max(0.52, Math.min(3.12, p.z))
+    return
+  }
   const dx = p.x - center
   const half = Math.sqrt(Math.max(0, 2.98 ** 2 - dx * dx))
   const width = dx < 0 ? Math.max(0.85, half) : half

@@ -1,4 +1,5 @@
 import { encodeOutfit } from './outfits.js'
+import { unload } from './truck.js'
 import { capacity, upgradePad, crewOutside, fits } from './backpack.js'
 import {
   activeCrew,
@@ -66,6 +67,7 @@ function snapshot(profile) {
   })
   return {
     version: 3,
+    truck: profile.truck,
     wardrobe: profile.wardrobe,
     rev,
     active,
@@ -431,7 +433,8 @@ export function localFarm(storage, { demo = false } = {}) {
           current.frontier = plot
           current.paid = 0
         }
-      } else if (op === 10 && i >= 2 && payload.op < 14) production(s, i, payload)
+      } else if (op === 15) unload(current, payload, Date.now())
+      else if (op === 10 && i >= 2 && payload.op < 14) production(s, i, payload)
       else if (op === 11 && payload.zone <= current.frontier && helperSlot[payload.zone] >= 0)
         assist(current.fields[payload.zone], payload.zone, payload, now)
       else if (

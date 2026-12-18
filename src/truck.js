@@ -1,0 +1,93 @@
+import economy from './economy.json' with { type: 'json' }
+import { backpackContents } from './backpack.js'
+
+export const { truckGoods, truckLoads, truckRates, truckBonus } = economy
+export const dock = { x: economy.truckPad[0] / 1000, z: economy.truckPad[1] / 1000 }
+export const truckDay = (ms) => Math.floor(ms / 86400000)
+const week = (day) => Math.floor((day + 3) / 7)
+
+export function readTruck(view) {
+  // Field one's spare land + checkpoint bytes, separate from the real
+  // checkpoint at 178 and WD1 at 388. Four bits per product, low first.
+  return {
+    day: view.getUint16(373, true),
+    score: view.getUint16(375, true),
+    loaded: truckGoods.map((_, i) => (view.getUint8(377 + (i >> 1)) >> (4 * (i % 2))) & 15),
+    previous: view.getUint16(382, true),
+    total: view.getUint32(225, true),
+  }
+}
+
+export function shipment(stored, day) {
+  const age = stored ? week(day) - week(stored.day) : Infinity
+  const loaded = stored?.day === day ? stored.loaded.slice() : truckGoods.map(() => 0)
+  const limits = truckLoads[day % truckLoads.length]
+  return {
+    day,
+    limits,
+    loaded,
+    full: limits.every((n, i) => n === loaded[i]),
+    score: age === 0 ? stored.score : 0,
+    previous: age === 1 ? stored.score : age === 0 ? stored.previous : 0,
+    total: stored?.total ?? 0,
+  }
+}
+export function cargoDue(trip, counts) {
+  return truckGoods.map((id, i) => Math.min(counts[id], trip.limits[i] - trip.loaded[i]))
+}
+
+export function unload(profile, action, now) {
+  const { fields, active } = profile
+  const garden = fields[0]
+  const { x, z, at, day } = action
+  const today = truckDay(now)
+  const last = garden.position.at ?? 0
+  if (
+    active !== 0 ||
+    !Number.isSafeInteger(at) ||
+    at < now - 20000 ||
+    at > now + 2000 ||
+    at < Math.max(last, garden.hand?.at ?? 0) ||
+    !(Math.hypot(x - dock.x, z - dock.z) <= 0.78) ||
+    Math.hypot(x - garden.position.x, z - garden.position.z) > (at - last) * 0.00625 + 0.03
+  )
+    throw Error('Invalid delivery')
+  if (day === today - 1 && now % 86400000 < 20000) return
+  if (day !== today || profile.truck?.day > day) throw Error('Wrong truck')
+  const trip = shipment(profile.truck, day)
+  const moved = cargoDue(trip, backpackContents(fields, active))
+  let earned = 0
+  for (const [i, id] of truckGoods.entries()) {
+    let n = moved[i]
+    if (!n) continue
+    trip.loaded[i] += n
+    earned += n * truckRates[i]
+    if (id === 1 || id === 12) fields[Number(id === 12)].inventory -= n
+    else
+      for (const zone of id === 3 ? [3] : id === 10 ? [7] : economy.sharedProducts[id]) {
+        const goods = fields[zone].stock
+        const take = Math.min(n, goods[id])
+        goods[id] -= take
+        n -= take
+      }
+  }
+  if (!earned) throw Error('Nothing to load')
+  if (trip.limits.every((n, i) => n === trip.loaded[i])) earned += truckBonus
+  const { score, previous, total, loaded } = trip
+  profile.truck = { day, score: score + earned, previous, total: total + earned, loaded }
+  garden.position = { x, z, at }
+}
+export function rankFarms(rows, day, lastWeek = false) {
+  const latest = new Map()
+  for (const row of rows) {
+    if ((latest.get(row.wallet)?.rev ?? -1) < row.rev) latest.set(row.wallet, row)
+  }
+  const scores = Array.from(latest.values(), ({ wallet, truck }) => ({
+    wallet,
+    points: shipment(truck, day)[lastWeek ? 'previous' : 'score'],
+  }))
+    .filter((row) => row.points > 0)
+    .sort((a, b) => b.points - a.points || a.wallet.localeCompare(b.wallet))
+  scores.forEach((s, i) => (s.rank = i && scores[i - 1].points === s.points ? scores[i - 1].rank : i + 1))
+  return scores
+}

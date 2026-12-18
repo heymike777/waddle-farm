@@ -269,6 +269,34 @@
         <button id="back" autofocus>Back to wardrobe</button>
       </section>
     </dialog>
+    <button id="truck-button" hidden aria-label="Daily truck" aria-haspopup="dialog">
+      <span id="truck-icon"></span><span id="truck-clock"></span>
+    </button>
+    <button id="dock-sign" hidden></button>
+    <dialog id="freight" aria-labelledby="freight-title">
+      <button id="truck-close" aria-label="Close truck">×</button>
+      <header>
+        <div id="truck-art"></div>
+        <h2 id="freight-title">Daily truck</h2>
+        <div id="truck-countdown"></div>
+      </header>
+      <div id="truck-tabs">
+        <button id="manifest-tab">Today’s load</button>
+        <button id="scores-tab">Leaderboard</button>
+      </div>
+      <div id="truck-score"></div>
+      <section id="manifest">
+        <div id="freight-goods"></div>
+        <div id="truck-bonus"></div>
+        <p></p>
+        <button id="to-truck"></button>
+      </section>
+      <section id="truck-board" hidden>
+        <button id="truck-week"></button>
+        <ol id="truck-ranks"></ol>
+        <p id="rank-note"></p>
+      </section>
+    </dialog>
     <button id="wallet" hidden aria-label="Sign in">
       <svg class="demo-icon" aria-hidden="true" viewBox="0 0 56 56"><use href="#gamepad" /></svg>
       <svg
