@@ -1,11 +1,20 @@
 import { truckGoods, truckRates, truckBonus, cargoDue, shipment, truckDay, rankFarms } from './truck.js'
-import { icons, labels } from './chapter.js'
+import { labels } from './chapter.js'
 import { rollupTime, truckFarms } from './chain.js'
 import { truckModel } from './truck-art.js'
 
 const $ = (id) => document.getElementById(id)
-const symbols = [...icons, '🥔'],
-  names = [...labels, 'Potatoes']
+const names = [...labels, 'Potatoes']
+function sticker(id) {
+  const ns = 'http://www.w3.org/2000/svg'
+  const svg = document.createElementNS(ns, 'svg')
+  const use = document.createElementNS(ns, 'use')
+  svg.setAttribute('viewBox', '0 0 48 48')
+  svg.setAttribute('aria-hidden', 'true')
+  use.setAttribute('href', '#' + id)
+  svg.append(use)
+  return svg
+}
 const pair = (n) => String(n).padStart(2, '0')
 function countdown(ms) {
   const seconds = Math.ceil(ms / 1000)
@@ -80,8 +89,8 @@ export function freightPanel(account, roster, stop, walk, bag) {
   function render() {
     const t = trip()
     dialog.dataset.day = String(t.day)
-    $('truck-score').textContent =
-      '💎 ' + t.score + ' this week   ·   ' + t.total.toLocaleString('en-US') + ' all time'
+    $('truck-weekly').textContent = t.score.toLocaleString('en-US')
+    $('truck-total').textContent = t.total.toLocaleString('en-US')
     $('manifest-tab').setAttribute('aria-pressed', String(!manifest.hidden))
     $('scores-tab').setAttribute('aria-pressed', String(manifest.hidden))
     if (manifest.hidden) return leaderboard()
@@ -90,12 +99,13 @@ export function freightPanel(account, roster, stop, walk, bag) {
       const row = document.createElement('div')
       const n = t.loaded[i],
         limit = t.limits[i]
-      const icon = document.createElement('span'),
+      const icon = sticker('cargo-' + id),
         count = document.createElement('strong'),
         rate = document.createElement('small')
-      icon.textContent = symbols[id]
       count.textContent = n + ' / ' + limit
-      rate.textContent = n === limit ? 'Loaded ✓' : '💎 ' + truckRates[i] + ' each'
+      if (n === limit) rate.textContent = 'Loaded ✓'
+      else rate.append(sticker('crystal'), truckRates[i] + ' each')
+      row.style.setProperty('--loaded', (100 * n) / limit + '%')
       row.className = n === limit ? 'loaded' : due[i] ? 'ready' : ''
       row.setAttribute(
         'aria-label',
@@ -117,10 +127,12 @@ export function freightPanel(account, roster, stop, walk, bag) {
     fill.max = t.limits.reduce((a, b) => a + b, 0)
     fill.value = t.loaded.reduce((a, b) => a + b, 0)
     $('truck-loaded').textContent = fill.value + ' / ' + fill.max + (t.full ? ' sent!' : ' loaded')
-    $('truck-bonus').textContent = t.bonusPaid ? 'Bonus earned ✓' : 'Full truck +' + truckBonus + ' 💎'
+    const bonus = $('truck-bonus')
+    bonus.textContent = t.bonusPaid ? 'Bonus earned ✓' : 'Full truck +' + truckBonus
+    if (!t.bonusPaid) bonus.append(sticker('crystal'))
     manifest.querySelector('p').textContent = t.full
       ? 'Come back at 00:00 UTC for a new order.'
-      : 'Stand on the purple pad to load matching goods. Keep the rest in your bag.'
+      : 'Step on the purple pad to load matching goods. The rest stays in your bag.'
     const items = due.reduce((a, b) => a + b, 0)
     $('to-truck').textContent = t.full
       ? 'Back to farm'
@@ -129,11 +141,16 @@ export function freightPanel(account, roster, stop, walk, bag) {
         : 'Visit loading dock'
   }
   function leaderboard() {
-    $('truck-week').textContent = prior ? '‹ Last week · Show this week' : 'This week · Show last week ›'
+    $('truck-week').textContent = prior ? 'Last week' : 'This week'
+    $('truck-week').setAttribute('aria-label', prior ? 'Last week. Show this week' : 'This week. Show last week')
+    $('truck-week').classList.toggle('previous', prior)
     const list = $('truck-ranks')
     const note = $('rank-note')
+    const standing = $('truck-standing').querySelector('strong')
+    list.scrollTop = 0
     if (busy) {
-      list.replaceChildren('Checking farms…')
+      standing.textContent = 'Checking farms…'
+      list.replaceChildren()
       note.textContent = ''
       return
     }
@@ -151,12 +168,20 @@ export function freightPanel(account, roster, stop, walk, bag) {
         const amount = document.createElement('strong')
         const me = wallet === account.wallet
         row.classList.toggle('self', me)
-        amount.textContent = points + ' 💎'
-        row.append('#' + rank + '  ' + (me ? 'You' : wallet.slice(0, 5) + '…' + wallet.slice(-4)), amount)
+        const place = document.createElement('span')
+        place.textContent = '#' + rank
+        place.dataset.rank = rank
+        amount.append(points.toLocaleString('en-US'), sticker('crystal'))
+        row.append(place, me ? 'You' : wallet.slice(0, 5) + '…' + wallet.slice(-4), amount)
         return row
       }),
     )
-    if (!rows.length) list.textContent = prior ? 'No deliveries last week.' : 'No deliveries this week.'
+    const me = rows.find((row) => row.wallet === account.wallet)
+    standing.textContent = me
+      ? 'Your rank · #' + me.rank
+      : rows.length
+        ? 'Top farms'
+        : prior ? 'No deliveries last week.' : 'No deliveries this week.'
     note.textContent =
       (local
         ? 'Local preview only. Your score stays out of the Devnet leaderboard.'

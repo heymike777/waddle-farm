@@ -270,7 +270,7 @@ button:focus-visible {
   outline-offset: 3px;
 }
 #gear,
-#settings [aria-label='Close wardrobe'] {
+.glass-close {
   pointer-events: auto;
   display: grid;
   place-items: center;
@@ -294,13 +294,16 @@ button:focus-visible {
   width: 64%;
   filter: drop-shadow(0 0.18em 0.02em #994710);
 }
-#settings {
+#settings,
+#freight {
   --grass: #22603b;
   --cream: #ffffec;
   --sun: #ffce37;
   --rim: 1px solid #ffffff94;
   --glint: inset 0 2px 1px #ffffff90;
   --space: 0.7em;
+}
+#settings {
   pointer-events: auto;
   overflow: visible;
   background: transparent;
@@ -314,7 +317,8 @@ button:focus-visible {
   max-height: unset;
   margin: auto;
 }
-#settings::backdrop {
+#settings::backdrop,
+#freight::backdrop {
   background: #10291060;
   -webkit-backdrop-filter: blur(4px);
   backdrop-filter: blur(4px);
@@ -327,6 +331,8 @@ button:focus-visible {
   height: 100%;
   position: relative;
   padding: var(--space) 1em 1em;
+}
+.glass-panel {
   border-radius: 2em;
   border: 2px solid #eeffbfba;
   background:
@@ -343,7 +349,7 @@ button:focus-visible {
     0 1.2em 3em #10290470;
   text-align: center;
 }
-#settings section::before {
+.glass-panel::before {
   content: '';
   position: absolute;
   inset: 3px 4px;
@@ -354,7 +360,8 @@ button:focus-visible {
   pointer-events: none;
 }
 @media (prefers-reduced-motion: no-preference) {
-  #settings[open] section {
+  #settings[open] section,
+  #freight[open] {
     animation: open-settings 0.21s ease-out;
   }
 }
@@ -392,7 +399,7 @@ button:focus-visible {
 #settings h1::after {
   transform: scaleX(-1);
 }
-#settings [aria-label='Close wardrobe'] {
+.glass-close {
   position: absolute;
   top: 0.64em;
   right: 0.8em;
@@ -406,7 +413,7 @@ button:focus-visible {
   aspect-ratio: 1;
   z-index: 1;
 }
-#settings [data-dismiss] svg {
+.glass-close svg {
   width: 52%;
 }
 .stage {
@@ -616,16 +623,21 @@ button:focus-visible {
   grid-template-rows: minmax(0, 1fr) auto auto;
   place-items: center;
   min-height: 0;
-  border: 2px solid #ffffffc4;
+  padding: 0.24em 0.08em 0.48em;
   border-radius: 1.08em;
+  line-height: 1.15;
+}
+.choices button,
+#freight-goods div,
+#truck-ranks li {
+  text-shadow: none;
+  border: 2px solid #ffffffc4;
   color: #214e34;
   background: radial-gradient(ellipse at 50% 25%, #fffff9 6%, #e9fadbe8 85%);
   box-shadow:
     var(--glint),
     inset 0 -0.15em #99cd7d4d,
     0 0.15em 0.2em #103d254f;
-  padding: 0.24em 0.08em 0.48em;
-  line-height: 1.15;
 }
 .choices canvas {
   height: 100%;
@@ -749,6 +761,7 @@ button:focus-visible {
   opacity: 0.58;
 }
 #resume,
+#to-truck,
 #confirm {
   font-size: 1.064em;
   min-width: 45%;
@@ -805,7 +818,8 @@ button:focus-visible {
   text-decoration: underline;
   font-size: 0.93em;
 }
-#resume:not(:disabled) {
+#resume:not(:disabled),
+#to-truck {
   border-color: #ffeda2;
   color: #632907;
   background: linear-gradient(#ffe676, #ffb526 55%, #ff9618);
@@ -2432,226 +2446,405 @@ body:not(.demo) .demo-icon,
   white-space: nowrap;
 }
 #freight {
-  color: #643418;
+  color: #ffffec;
   pointer-events: auto;
-  background: linear-gradient(#fff9dc, #ffeebc);
-  border: 0.23em solid #7e3912;
-  box-shadow:
-    inset 0 -0.36em #ffcd72,
-    0 0.38em #582308,
-    0 1.5em 3em #37142066;
-  border-radius: 1.55em;
-  width: min(92vw, 24em);
-  max-height: 91dvh;
-  font-size: clamp(13px, min(3.88vw, 2.38dvh), 19px);
-  padding: 0 0.92em 1.12em;
-  text-align: center;
+  width: min(94vw, 23.5em);
+  max-width: none;
+  max-height: min(94dvh, calc(100dvh - env(safe-area-inset-top) - env(safe-area-inset-bottom) - 12px));
+  font-size: clamp(13px, min(4.12vw, 2.02dvh), 20px);
+  padding: 0.7em 0.78em 0.95em;
   overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: #ffffc9b8 transparent;
+  text-shadow: 0 0.09em 0.12em #144f33a6;
 }
 #freight,
 #freight * {
   touch-action: pan-y;
 }
-#freight::backdrop {
-  background: #3816088f;
-  backdrop-filter: blur(4px);
+#freight[open] {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+}
+#manifest, #truck-board {
+  grid-area: 4 / 1;
+}
+/* Reserve the manifest's footprint so changing tabs never moves the controls. */
+#manifest[hidden] {
+  display: block;
+  visibility: hidden;
+}
+#truck-board:not([hidden]) {
+  contain: size;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  min-height: 0;
 }
 #freight header {
-  margin: 0 -0.92em 0.86em;
-  padding: 1.26em 0.32em 0.76em 9.5em;
-  text-align: left;
-  height: 6.25em;
+  display: grid;
+  align-content: center;
+  justify-items: center;
   position: relative;
-  border-bottom: 0.2em solid #793910;
-  background: linear-gradient(#7854ea, #ad78f9 68%, #8952da 69%, #723fb9);
-  color: white;
-  text-shadow: 0 0.13em #472078;
+  height: 6.7em;
+  padding: 0 0.88em 0.48em 8.5em;
+  border: 2px solid #f4ffce;
+  border-radius: 1.36em;
+  background: linear-gradient(#51c3fe, #cbfffb 65%, #a9e649);
+  box-shadow: 0 0.14em 0.26em #11482852;
+  overflow: hidden;
+  isolation: isolate;
+}
+#freight .road {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  z-index: -1;
 }
 #truck-art {
   position: absolute;
-  width: 9.6em;
-  left: 0.04em;
-  bottom: -0.18em;
+  width: 9.5em;
+  left: -0.3em;
+  bottom: 0.04em;
 }
 #freight h2 {
   margin: 0;
-  font-size: 1.54em;
-  letter-spacing: -0.04em;
+  font-size: 1.75em;
+  line-height: 1.22;
+  letter-spacing: -0.045em;
+  color: white;
+  paint-order: stroke fill;
+  -webkit-text-stroke: 0.085em #125979;
+  text-shadow: 0 0.08em #124e6c, 0 0.13em 0.14em #0755659e;
 }
 #truck-countdown {
-  font-size: 0.92em;
+  margin-top: 0.52em;
   font-variant-numeric: tabular-nums;
-  color: #ffefb0;
+  background: #114635ed;
+  padding: 0.28em 0.76em;
+  border-radius: 2em;
+  box-shadow: 0 1px 0 #ffffe89e;
+  color: #fff7b2;
+  font-size: 0.83em;
+  white-space: nowrap;
 }
 #truck-close {
-  position: absolute;
-  z-index: 1;
-  top: 0.23em;
-  right: 0.27em;
-  width: 1.46em;
-  height: 1.46em;
-  font-size: 1.42em;
-  line-height: 1;
-  border: 0.12em solid #822913;
-  border-radius: 50%;
-  background: linear-gradient(#ff9057, #fc3323);
-  box-shadow:
-    inset 0 0.1em #ffd48b,
-    0 0.12em #892411;
-  color: white;
+  top: 0.2em;
+  right: 0.21em;
 }
 #truck-tabs {
-  background: #eac18a;
-  border-radius: 1.3em;
-  padding: 0.23em;
-  display: flex;
-  box-shadow: inset 0 0.16em 0.1em #9c56274a;
+  grid-template-columns: repeat(2, 1fr);
+  margin-top: 0.58em;
+  border-radius: 1.6em;
 }
 #truck-tabs button {
-  flex: 1;
-  background: none;
-  padding: 0.49em 0;
-  border: 0;
-  border-radius: 1.1em;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.45em;
+  padding: 0.32em 0.1em 0.42em;
+  font-size: 0.94em;
 }
-#truck-tabs [aria-pressed='true'] {
-  color: white;
-  background: linear-gradient(#ffae31, #f27812);
-  box-shadow:
-    inset 0 0.13em #ffef9a,
-    0 0.12em #8b3c18;
-  outline: 0.13em solid #944713;
-  text-shadow: 0 0.1em #7d370c;
+#truck-tabs svg {
+  width: 2.05em;
+  margin: 0;
 }
 #truck-score {
-  margin: 0.75em 0;
-  font-size: 1.01em;
-  color: #563085;
+  display: flex;
+  justify-content: space-evenly;
+  align-items: center;
+  font-size: 0.88em;
+  padding: 0.58em 0;
+  gap: 0.25em;
+}
+#truck-score span,
+#truck-bonus,
+#truck-ranks strong,
+#freight-goods small {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.28em;
+}
+#truck-score strong {
+  font-size: 1.23em;
+  color: #ffffbe;
+}
+#truck-score svg,
+#truck-bonus svg,
+#truck-ranks svg,
+#freight-goods small svg {
+  width: 1.32em;
+  filter: drop-shadow(0 1px 1px #15568473);
+}
+#truck-score svg {
+  width: 1.6em;
 }
 #freight-goods {
   display: grid;
-  grid-template-columns: repeat(2, 1fr);
-  gap: 0.34em;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.42em;
 }
 #freight-goods div {
-  padding: 0.33em 0.67em;
+  padding: 0.29em 0.55em 0.4em 0.35em;
   display: grid;
-  grid-template-columns: 36% auto;
-  text-align: left;
-  line-height: 1.14;
+  grid-template-columns: 35% 1fr;
+  gap: 0.1em 0.27em;
+  line-height: 1.06;
   align-items: center;
-  background: #fffbef;
-  border: 0.13em solid #ebb768;
-  border-radius: 0.83em;
+  justify-items: center;
+  border-radius: 1em;
+}
+#freight-goods div::after {
+  content: '';
+  width: 95%;
+  height: 0.32em;
+  border-radius: 1em;
+  background: linear-gradient(90deg, #5fb62a var(--loaded), #bdd3ab var(--loaded));
+  box-shadow: inset 0 1px 1px #20552840, 0 1px white;
 }
 #freight-goods .loaded {
-  background: #e2ffba;
-  border-color: #76b833;
-  color: #386b0a;
+  background: linear-gradient(#e9ffbf,#b9f572);
+  border-color: #eeffbf;
 }
 #freight-goods .ready {
-  background: #e2fcff;
-  border-color: #4bc4ce;
+  background: linear-gradient(#fffded,#ffe28e);
+  border-color: #ffcb39;
 }
-#freight-goods span {
-  grid-row: span 2;
-  font-size: 1.94em;
+#freight-goods div > svg {
+  grid-row: span 3;
+  width: 100%;
+  max-width: 3em;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  filter: drop-shadow(0 0.12em 0.08em #48301744);
 }
 #freight-goods strong {
-  font-size: 1.1em;
+  font-size: 1.08em;
   white-space: nowrap;
   letter-spacing: -0.035em;
 }
 #freight-goods small {
   font-size: 0.77em;
+  min-height: 1.32em;
 }
 #truck-progress {
   display: flex;
   justify-content: space-between;
-  font-size: 0.88em;
-  color: #783b9c;
-  margin: 0.78em 0.2em 0.27em;
+  align-items: center;
+  font-size: 0.89em;
+  margin: 0.84em 0.16em 0.32em;
+}
+#truck-bonus {
+  color: #fff0a0;
 }
 #truck-fill {
   display: block;
   width: 100%;
-  height: 0.56em;
-  border: none;
+  height: 0.82em;
+  border: 2px solid #204c2f;
   border-radius: 1em;
   overflow: hidden;
-  background: #eac18a;
-  accent-color: #8952da;
+  background: #174630b5;
+  box-shadow: 0 1px 0 #ddffab87;
+  accent-color: #ffcc32;
 }
 #truck-fill::-webkit-progress-bar {
-  background: #eac18a;
-  box-shadow: inset 0 0.1em 0.12em #9c56274a;
+  background: transparent;
 }
 #truck-fill::-webkit-progress-value {
   border-radius: 1em;
-  background: linear-gradient(#b98aff, #8040ce);
+  background: linear-gradient(#fff59a, #ffdb37 40%, #ff9a17);
 }
 #freight p {
-  font-size: 0.85em;
-  margin: 0.43em 0.4em 0.8em;
+  font-size: 0.82em;
+  line-height: 1.24;
+  margin: 0.68em 0.4em 0.82em;
   text-wrap: balance;
 }
 #to-truck {
   width: 100%;
-  border: 0.14em solid #357011;
-  border-radius: 2em;
-  padding: 0.57em;
-  color: white;
-  font-size: 1.18em;
-  background: linear-gradient(#abeb49, #66bf1f);
-  text-shadow: 0 0.1em #377416;
-  box-shadow:
-    inset 0 0.16em #eaffaa,
-    inset 0 -0.19em #50a518,
-    0 0.18em #26580f;
+  min-height: 44px;
+  font-size: 1.16em;
 }
 #truck-week {
-  background: none;
-  border: none;
-  color: #783b9c;
-  text-decoration: underline;
-  padding: 0.45em;
+  flex-shrink: 0;
+  min-height: 42px;
+  padding: 0.46em 1em;
+  border: 1px solid #d5f691a6;
+  border-radius: 2em;
+  background: #155233b0;
+  margin-bottom: 0.45em;
+}
+#truck-week:not(.previous)::before,
+#truck-week.previous::after {
+  content: '';
+  display: inline-block;
+  width: 0.48em;
+  height: 0.48em;
+  border: solid #ffeb73;
+  border-width: 0.2em 0.2em 0 0;
+  transform: rotate(-135deg);
+  margin-right: 0.4em;
+}
+#truck-week.previous::after {
+  transform: rotate(45deg);
+  margin: 0 0 0 0.4em;
 }
 #truck-ranks {
+  width: 100%;
+  margin: 0;
   padding: 0;
-  max-height: 42dvh;
+  max-height: 38dvh;
   overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
 }
 #truck-ranks li {
   display: flex;
-  justify-content: space-between;
-  background: #fffcf0;
-  border-radius: 0.74em;
-  padding: 0.66em 0.88em;
-  margin: 0.38em 0;
+  gap: 0.55em;
+  align-items: center;
+  border-radius: 0.92em;
+  padding: 0.36em 0.65em;
+  margin: 0.36em 0.15em;
+}
+#truck-ranks strong {
+  margin-left: auto;
+}
+#truck-ranks span {
+  min-width: 2.58em;
+  border-radius: 2em;
+  background: #d3ebbc;
+  padding: 0.2em 0.4em;
+}
+#truck-ranks [data-rank="1"] {
+  background: linear-gradient(#fff08e,#ffb821);
+  color: #7d3804;
+}
+#truck-ranks [data-rank="2"] {
+  background: linear-gradient(white,#adcbda);
+}
+#truck-ranks [data-rank="3"] {
+  background: linear-gradient(#ffdb92,#ee9c5e);
+  color: #732b10;
 }
 #truck-ranks .self {
-  background: #d8f6ab;
-  color: #305d14;
+  border-color: #ffe580;
+  background: linear-gradient(#fffacc,#ffe699);
+}
+#truck-standing {
+  display: grid;
+  width: 100%;
+  flex: 1 0 5.5em;
+  align-content: center;
+  justify-items: center;
+  margin-bottom: 0.32em;
+  container-type: size;
+  border-radius: 1.3em;
+  background: radial-gradient(ellipse at 50% 40%, #edffb040, transparent 60%), #124c384f;
+  box-shadow: inset 0 2px 6px #164c263d, 0 1px #ecffb463;
+}
+#truck-standing svg {
+  height: clamp(2.6em, 50cqh, 7em);
+  margin-bottom: 0.35em;
+  filter: drop-shadow(0 0.25em 0.16em #13482966);
+}
+#truck-standing strong {
+  color: #fff6a2;
+  font-size: 1.18em;
+}
+#freight #rank-note {
+  margin-bottom: 0;
+}
+@media (max-height: 690px) and (orientation: portrait) {
+  #freight {
+    padding: 0.5em 0.62em 0.72em;
+  }
+  #freight header {
+    height: 5.45em;
+    padding-left: 7.5em;
+  }
+  #truck-tabs {
+    margin-top: 0.32em;
+  }
+  #freight h2 {
+    font-size: 1.6em;
+  }
+  #truck-art {
+    width: 8em;
+  }
+  #truck-score {
+    padding-block: 0.35em;
+  }
+  #freight-goods {
+    gap: 0.29em;
+  }
+  #freight-goods div {
+    padding-block: 0.1em 0.15em;
+    row-gap: 0.04em;
+  }
+  #truck-progress, #freight p {
+    margin-block: 0.38em;
+  }
 }
 @media (max-height: 490px) {
   #truck-button:not([hidden]) {
     top: calc(max(env(safe-area-inset-top), 2.6em) + 14.5em);
   }
-  #freight {
-    width: min(94vw, 42em);
+}
+@media (orientation: landscape) and (max-height: 560px) and (min-width: 540px) {
+  #freight[open] {
+    width: min(95vw, 48em);
+    grid-template-columns: 43% 1fr;
+    grid-template-rows: auto auto auto;
+    gap: 0 0.8em;
+    align-content: safe center;
+    font-size: clamp(12px, min(2.2vw, 3.65dvh), 18px);
+    padding: 0.56em 0.75em 0.72em;
+  }
+  #truck-close {
+    right: auto;
+    left: 0.2em;
   }
   #freight header {
-    height: 4em;
-    padding: 0.24em 0 0 7em;
+    height: 7em;
+    padding: 0 0.16em 0.2em 7.4em;
+    align-self: end;
+    font-size: 0.86em;
   }
   #truck-art {
-    width: 6.1em;
+    width: 8em;
+  }
+  #truck-tabs button {
+    display: grid;
+    gap: 0.1em;
+  }
+  #truck-score {
+    display: grid;
+    font-size: 1em;
+  }
+  #manifest, #truck-board {
+    grid-area: 1 / 2 / 4 / 3;
   }
   #freight-goods {
-    grid-template-columns: repeat(5, 1fr);
+    gap: 0.29em;
+    font-size: 0.86em;
   }
   #freight-goods div {
-    padding: 0.25em;
-    font-size: 0.88em;
+    padding-block: 0.12em;
+    grid-template-columns: 26% 1fr;
+    grid-template-rows: auto auto;
+    column-gap: 0.2em;
+  }
+  #freight-goods div > svg {
+    grid-row: span 2;
+    width: 2.42em;
+  }
+  #freight-goods div::after {
+    display: none;
+  }
+  #truck-progress, #freight p {
+    margin-block: 0.33em;
   }
 }
