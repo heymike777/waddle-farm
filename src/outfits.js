@@ -12,6 +12,7 @@ const heroes = [
   'pudgy-pink',
   'phantom',
   'popcat',
+  'solana',
 ]
 const items = {
   hats: ['none', 'straw', 'sprout', 'beanie', 'wizard', 'crown'],

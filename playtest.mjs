@@ -259,6 +259,26 @@ try {
   await resume.tap()
   assert.deepEqual(errors, [])
   console.log('Pudgy Penguins selection, mobile fit and independent outfits OK')
+  await gear.tap()
+  await choose('characters', 'solana')
+  await wait('item-name', 'Solana')
+  assert.ok(
+    await page.locator('#choices button').evaluateAll((buttons) =>
+      buttons.every((button) => {
+        const label = button.querySelector('span').getBoundingClientRect()
+        const bounds = button.getBoundingClientRect()
+        return label.left >= bounds.left && label.right <= bounds.right
+      }),
+    ),
+    'Character names must stay inside their cards',
+  )
+  await shot('solana')
+  await resume.tap()
+  await page.reload()
+  await frames(5)
+  assert.equal(await gear.getAttribute('data-current'), 'solana')
+  assert.deepEqual(errors, [])
+  console.log('Solana mobile fit, selection and restore OK')
 } finally {
   await browser.close()
 }

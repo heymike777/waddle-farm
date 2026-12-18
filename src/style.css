@@ -558,9 +558,10 @@ button:focus-visible {
   font-size: 0.756em;
 }
 .choices[data-category='characters'] {
-  grid-template-columns: repeat(12, minmax(0, 1fr));
+  /* Rows of three, four and five cards share the same grid. */
+  grid-template-columns: repeat(60, minmax(0, 1fr));
   grid-template-rows: 4.7em repeat(2, 1.1em 4.7em);
-  gap: 0.28em 0.38em;
+  gap: 0.28em 0;
 }
 .collection-title {
   grid-column: 1/-1;
@@ -590,17 +591,29 @@ button[data-item='sol'] {
 button[data-item='blaze'] {
   --card: #ff947a;
 }
-.choices[data-category='characters'] button[data-collection] {
-  grid-column: span 3;
+.choices[data-category='characters'] button[data-collection='Solana'] {
+  grid-column: span 11;
+}
+.choices[data-category='characters'] button[data-item='phantom'] {
+  grid-column: span 12;
+}
+.choices[data-category='characters'] button[data-collection='Pudgy Penguins'] {
+  grid-column: span 13;
+}
+.choices[data-category='characters'] button[data-collection='Danger Valley Ducks'] {
+  grid-column: span 15;
 }
 .collection-title[data-collection='Pudgy Penguins'] {
-  grid-area: 4 / 1 / 5 / 7;
+  grid-area: 4 / 1 / 5 / 27;
 }
 .collection-title[data-collection='Solana'] {
-  grid-area: 4 / 7 / 5 / 13;
+  grid-area: 4 / 27 / 5 / -1;
 }
 button[data-item='phantom'] {
   --card: #c9adff;
+}
+button[data-item='solana'] {
+  --card: #71f6ce;
 }
 button[data-item='popcat'] {
   --card: #ffce80;
@@ -707,8 +720,14 @@ button[data-item='pudgy-pink'] {
   font-size: 0.766em;
   white-space: nowrap;
 }
+.choices[data-category='characters']
+  :is([data-collection='Pudgy Penguins'], [data-collection='Solana'])
+  span {
+  font-size: 0.67em;
+}
 .choices[data-category='characters'] button {
-  grid-column: span 4;
+  grid-column: span 20;
+  margin-inline: 0.128em;
   grid-template-rows: minmax(0, 1fr) auto;
   padding: 0.03em 0.05em 0.26em;
 }

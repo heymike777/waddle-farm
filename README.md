@@ -57,6 +57,10 @@ Under **Solana**, choose **Phantom** to float over the fields with a trail of st
 
 [![Phantom and POPCAT](preview/phantom-popcat.png)](preview/phantom-popcat.mp4)
 
+The free **Solana** farm robot is in the same collection. Its sprout sways as it runs. Pick up crops or goods to see its eyes smile and its three chest lights flash in sequence.
+
+[![Solana at rest and on pickup](preview/solana.png)](preview/solana.mp4)
+
 Unlocks are shared by all characters. Outfits are saved separately. Cosmetics leave carrying capacity, movement and orders unchanged.
 
 ## Solana Devnet

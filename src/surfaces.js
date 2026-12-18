@@ -2,6 +2,15 @@ import * as T from 'three'
 
 // All patterns use model space so the grain follows the moving pieces.
 const details = {
+  aurora: `
+    float band=smoothstep(-.485,.56,localPoint.x*.46+localPoint.y*.87);
+    diffuseColor.rgb=mix(vec3(.29,.042,.925),vec3(.023,.327,1.),smoothstep(.07,.67,band));
+    diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.012,.93,.545),smoothstep(.59,.98,band));
+  `,
+  display: `
+    float shine=smoothstep(.04,.44,localPoint.y-.16*localPoint.x);
+    diffuseColor.rgb+=vec3(.043,.086,.16)*shine;
+  `,
   nightfall: `
     float glow=1.-smoothstep(.0,.44,localPoint.y+.74);
     diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.11,.86,1.),glow);

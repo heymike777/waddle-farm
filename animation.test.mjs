@@ -7,6 +7,7 @@ import { duck } from './src/duck.js'
 import { bonk } from './src/bonk.js'
 import { penguin } from './src/penguin.js'
 import { phantom } from './src/phantom.js'
+import { solana } from './src/solana.js'
 import { popcat } from './src/popcat.js'
 import { catalog } from './src/wardrobe.js'
 import { carrotStack } from './src/cargo.js'
@@ -24,6 +25,7 @@ const penguins = ['pudgy-blue', 'pudgy-pink'].map((id) => [
 for (const [name, make, height] of [
   ...ducks,
   ...penguins,
+  ['Solana', solana, 0.155],
   ['POPCAT', popcat, 0.133],
   ['Duckling', duck, 0.103],
   ['BONK Dog', bonk, 0.15],
@@ -48,6 +50,7 @@ for (const [name, make, height] of [
 for (const [name, make] of [
   ...ducks,
   ...penguins,
+  ['Solana', solana],
   ['POPCAT', popcat],
   ['Phantom', phantom],
   ['Jupiter Cat', jupiter],
@@ -149,6 +152,19 @@ for (const [name, make] of [
         }
       }
     })
+
+test('Solana lights each stripe in order on pickup, then returns to rest', () => {
+  const bot = solana(new Group())
+  bot.collect(1)
+  for (const [i, stripe] of bot.stripes.entries()) {
+    bot.animate(1.11 + 0.092 * i, 0, 0, 0, 0)
+    assert.ok(stripe.scale.x > 1.3)
+    assert.ok(stripe.flash.scale.x > 0.9)
+    assert.ok(bot.stripes.every((other) => other === stripe || other.scale.x < 1.1))
+  }
+  bot.animate(1.5, 0, 0, 0, 0)
+  assert.ok(bot.stripes.every((stripe) => stripe.scale.x === 1))
+})
 
 test('Phantom floats above the ground and leaves sparks behind as it moves', () => {
   const tree = new Group()
