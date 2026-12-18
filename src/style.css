@@ -2549,13 +2549,36 @@ body:not(.demo) .demo-icon,
 }
 #freight-goods strong {
   font-size: 1.1em;
+  white-space: nowrap;
+  letter-spacing: -0.035em;
 }
 #freight-goods small {
   font-size: 0.77em;
 }
-#truck-bonus {
+#truck-progress {
+  display: flex;
+  justify-content: space-between;
+  font-size: 0.88em;
   color: #783b9c;
-  margin: 0.68em 0 0.4em;
+  margin: 0.78em 0.2em 0.27em;
+}
+#truck-fill {
+  display: block;
+  width: 100%;
+  height: 0.56em;
+  border: none;
+  border-radius: 1em;
+  overflow: hidden;
+  background: #eac18a;
+  accent-color: #8952da;
+}
+#truck-fill::-webkit-progress-bar {
+  background: #eac18a;
+  box-shadow: inset 0 0.1em 0.12em #9c56274a;
+}
+#truck-fill::-webkit-progress-value {
+  border-radius: 1em;
+  background: linear-gradient(#b98aff, #8040ce);
 }
 #freight p {
   font-size: 0.85em;

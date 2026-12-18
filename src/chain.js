@@ -189,7 +189,7 @@ export function decodeFarm(data, wallet) {
       pickAt: time(offset + 100),
       throwAt: time(offset + 108),
       bag: compact ? data[offset + 156] : undefined,
-      mixedSales: compact ? view.getUint32(offset + 157, true) : undefined,
+      mixedSales: compact ? (i === 1 ? view.getUint32(offset + 157, true) : 0) : undefined,
       ready: Array.from({ length: 20 }, (_, j) =>
         compact
           ? Math.max(time(offset + 92), handAt) + view.getUint16(offset + 116 + j * 2, true)

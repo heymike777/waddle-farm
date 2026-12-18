@@ -1,4 +1,4 @@
-use super::economy::{BONUS, DOCK, GOODS, LOADS, RATES, SHARED};
+use super::economy::{BONUS, DOCK, GOODS, LEGACY_LOADS, LOADS, RATES, SHARED};
 use super::{chapter, check, near, Action, Farm, ProgramResult, INVALID};
 use borsh::BorshDeserialize;
 
@@ -6,8 +6,11 @@ fn week(day: u16) -> u32 {
     (u32::from(day) + 3) / 7 // Unix day zero was Thursday.
 }
 
-// Ten four-bit counters. A new shipment can only consume the outstanding
-// part of an order from real backpack slots, never timer or helper bytes.
+// Keep the low nibbles at 377..382. Only Potato Hills uses mixed_sales,
+// so the first garden's zero word at 157..161 holds 10 high triples + flags.
+const EXPANDED: u32 = 1 << 31;
+const BONUS_PAID: u32 = 1 << 30;
+
 impl Farm {
     #[inline(never)]
     pub(super) fn unload(&mut self, data: &mut [u8], payload: &[u8], now: i64) -> ProgramResult {
@@ -46,20 +49,32 @@ impl Farm {
             };
             points = 0;
         }
-        let mut counts = [0u8; 5];
+        let mut low = [0u8; 5];
+        let mut high = 0u32;
         if old_day == day {
-            counts[..4].copy_from_slice(&ledger.checkpoint.revision.to_le_bytes());
-            counts[4] = ledger.checkpoint.count;
+            low[..4].copy_from_slice(&ledger.checkpoint.revision.to_le_bytes());
+            low[4] = ledger.checkpoint.count;
+            high = garden.mixed_sales;
         }
+        let mut counts = [0u8; 10];
+        for (i, n) in counts.iter_mut().enumerate() {
+            *n = (low[i / 2] >> (4 * (i % 2))) & 15;
+            *n |= (((high >> (3 * i)) & 7) as u8) << 4;
+        }
+        // A player who finished the smaller order can earn the difference
+        // today, but the original completion bonus has already been paid.
+        let paid = if high & EXPANDED == 0 {
+            counts == LEGACY_LOADS[usize::from(day) % LEGACY_LOADS.len()]
+        } else {
+            high & BONUS_PAID != 0
+        };
         let manifest = &LOADS[usize::from(day) % LOADS.len()];
         let mut earned = 0u16;
         let mut full = true;
+        low.fill(0);
+        high = EXPANDED;
         for (i, &id) in GOODS.iter().enumerate() {
-            let shift = 4 * (i % 2);
-            let packed = &mut counts[i / 2];
-            let mut due = manifest[i]
-                .checked_sub((*packed >> shift) & 15)
-                .ok_or(INVALID)?;
+            let mut due = manifest[i].checked_sub(counts[i]).ok_or(INVALID)?;
             let before = due;
             let mut take = |stock: &mut u8| {
                 let n = due.min(*stock);
@@ -79,22 +94,27 @@ impl Farm {
                 }
             }
             let moved = before - due;
-            *packed += moved << shift;
+            let loaded = manifest[i] - due;
+            low[i / 2] |= (loaded & 15) << (4 * (i % 2));
+            high |= u32::from(loaded >> 4) << (3 * i);
             earned += u16::from(moved) * RATES[i];
             full &= due == 0;
         }
         check(earned > 0)?;
-        if full {
+        if full && !paid {
             earned += BONUS;
+        }
+        if paid || full {
+            high |= BONUS_PAID;
         }
         let ledger = &mut self.fields[1];
         [ledger.land.tag, ledger.land.frontier] = day.to_le_bytes();
         ledger.land.paid = points.checked_add(earned).ok_or(INVALID)?;
         ledger.checkpoint.reserved = previous.to_le_bytes();
-        ledger.checkpoint.revision =
-            u32::from_le_bytes(counts[..4].try_into().map_err(|_| INVALID)?);
-        ledger.checkpoint.count = counts[4];
+        ledger.checkpoint.revision = u32::from_le_bytes(low[..4].try_into().map_err(|_| INVALID)?);
+        ledger.checkpoint.count = low[4];
         let garden = &mut self.fields[0];
+        garden.mixed_sales = high;
         garden.spare = u32::from_le_bytes(garden.spare)
             .checked_add(u32::from(earned))
             .ok_or(INVALID)?
@@ -133,42 +153,106 @@ mod tests {
             let mut data = vec![0; chapter::LENGTH];
             for g in &mut f.fields {
                 g.layout = FIELD_TAG;
-                g.inventory = 20;
+                g.inventory = 35;
             }
             f.fields[0].land.tag = 2;
             f.fields[0].land.frontier = 9;
             f.fields[0].checkpoint.revision = 123;
             f.fields[1].until = 123456;
+            f.fields[1].mixed_sales = 42;
             f.equip(&[1, 2, 2, 1, 1]).unwrap();
-            for (id, zone) in [
-                (0, 2),
-                (2, 5),
-                (3, 3),
-                (4, 9),
-                (5, 6),
-                (6, 8),
-                (10, 7),
-                (11, 9),
-            ] {
-                data[chapter::range(zone).start + 20 + id] = 20;
-            }
             data[chapter::range(3).start + 20] = 19;
             data[chapter::range(2).start + 24] = 111;
             assert!(send(&mut f, &mut data, day, 0).is_err());
-            send(&mut f, &mut data, day, DOCK[0]).unwrap();
-            assert_eq!(f.fields[1].land.paid, 200);
-            assert_eq!(f.fields[0].inventory, 20 - LOADS[day as usize % 3][0]);
+            let limits = LOADS[day as usize % 3];
+            let trips = limits.iter().max().unwrap().div_ceil(35);
+            for trip in 1..=trips {
+                f.fields[0].inventory = 35;
+                f.fields[1].inventory = 35;
+                for (id, zone) in [
+                    (0, 2),
+                    (2, 5),
+                    (3, 3),
+                    (4, 9),
+                    (5, 6),
+                    (6, 8),
+                    (10, 7),
+                    (11, 9),
+                ] {
+                    data[chapter::range(zone).start + 20 + id] = 35;
+                }
+                send(&mut f, &mut data, day, DOCK[0]).unwrap();
+                data[..PROFILE_SIZE].copy_from_slice(&borsh::to_vec(&f).unwrap());
+                f = Farm::decode(&data).unwrap();
+                let mut expected = 0u16;
+                for (i, &limit) in limits.iter().enumerate() {
+                    let n = limit.min(35 * trip);
+                    let low = (data[377 + i / 2] >> (4 * (i % 2))) & 15;
+                    let high = (f.fields[0].mixed_sales >> (3 * i)) & 7;
+                    assert_eq!(low | ((high as u8) << 4), n);
+                    expected += u16::from(n) * RATES[i];
+                }
+                if trip == trips {
+                    expected += BONUS;
+                }
+                assert_eq!(f.fields[1].land.paid, expected);
+            }
+            assert_eq!(f.fields[1].land.paid, 1180);
+            assert_eq!(
+                f.fields[0].inventory,
+                35 - limits[0].saturating_sub((trips - 1) * 35)
+            );
+            assert_eq!(f.fields[1].mixed_sales, 42);
             assert_eq!(data[chapter::range(3).start + 20], 19);
             assert_eq!(data[chapter::range(2).start + 24], 111);
             assert!(send(&mut f, &mut data, day, DOCK[0]).is_err());
             data[..PROFILE_SIZE].copy_from_slice(&borsh::to_vec(&f).unwrap());
             assert_eq!(&data[373..375], &day.to_le_bytes());
-            assert_eq!(&data[225..229], &200u32.to_le_bytes());
+            assert_eq!(&data[225..229], &1180u32.to_le_bytes());
             let saved = Farm::decode(&data).unwrap();
             assert_eq!(saved.fields[0].checkpoint.revision, 123);
             assert_eq!(saved.fields[1].until, 123456);
             assert_eq!(saved.fields[1].spare, *b"WD1\x01");
         }
+    }
+
+    #[test]
+    fn old_full_truck_can_earn_the_difference_but_not_a_second_bonus() {
+        let day = 21000u16;
+        let mut f = Farm {
+            version: 3,
+            ..Farm::default()
+        };
+        let mut data = vec![0; chapter::LENGTH];
+        let ledger = &mut f.fields[1];
+        [ledger.land.tag, ledger.land.frontier] = day.to_le_bytes();
+        ledger.land.paid = 200;
+        ledger.checkpoint.revision = u32::from_le_bytes([0xac, 0x8a, 0x48, 0x34]);
+        ledger.checkpoint.count = 0x26;
+        f.fields[0].spare = 200u32.to_le_bytes();
+        f.fields[0].inventory = 10;
+        send(&mut f, &mut data, day, DOCK[0]).unwrap();
+        assert_eq!(f.fields[1].land.paid, 210);
+        assert_ne!(f.fields[0].mixed_sales & BONUS_PAID, 0);
+        f.fields[0].inventory = 80;
+        f.fields[1].inventory = 80;
+        for (id, zone) in [
+            (0, 2),
+            (2, 5),
+            (3, 3),
+            (4, 9),
+            (5, 6),
+            (6, 8),
+            (10, 7),
+            (11, 9),
+        ] {
+            data[chapter::range(zone).start + 20 + id] = 80;
+        }
+        send(&mut f, &mut data, day, DOCK[0]).unwrap();
+        assert_eq!(f.fields[1].land.paid, 1180);
+        send(&mut f, &mut data, day + 1, DOCK[0]).unwrap();
+        assert_eq!(f.fields[0].mixed_sales & BONUS_PAID, 0);
+        assert_eq!(f.fields[0].inventory, 0);
     }
 
     #[test]

@@ -4,6 +4,14 @@ fn main() {
     let path = "../src/economy.json";
     println!("cargo:rerun-if-changed={path}");
     let cfg: serde_json::Value = serde_json::from_slice(&fs::read(path).unwrap()).unwrap();
+    for order in cfg["truckLoads"].as_array().unwrap() {
+        for item in order.as_array().unwrap() {
+            assert!(
+                (1..=127).contains(&item.as_u64().unwrap()),
+                "Truck counts use seven bits"
+            );
+        }
+    }
     let mut out = String::new();
     for (name, key, ty) in [
         ("HENS", "henSlot", "[i8;10]"),
@@ -16,6 +24,7 @@ fn main() {
         ("GOODS", "truckGoods", "[usize;10]"),
         ("RATES", "truckRates", "[u16;10]"),
         ("LOADS", "truckLoads", "[ [u8;10];3]"),
+        ("LEGACY_LOADS", "legacyTruckLoads", "[ [u8;10];3]"),
         ("BONUS", "truckBonus", "u16"),
         ("LAND", "land", "[u16;10]"),
         ("BAG", "bag", "[u32;8]"),

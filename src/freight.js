@@ -99,16 +99,25 @@ export function freightPanel(account, roster, stop, walk, bag) {
       row.className = n === limit ? 'loaded' : due[i] ? 'ready' : ''
       row.setAttribute(
         'aria-label',
-        names[id] + ' ' + n + ' of ' + limit + ', ' + truckRates[i] + ' crystals each',
+        names[id] +
+          ' ' +
+          n +
+          ' of ' +
+          limit +
+          ', ' +
+          truckRates[i] +
+          (truckRates[i] === 1 ? ' crystal each' : ' crystals each'),
       )
       row.title = names[id]
       row.append(icon, count, rate)
       return row
     })
     $('freight-goods').replaceChildren(...rows)
-    $('truck-bonus').textContent = t.full
-      ? 'Truck sent! Bonus earned · +' + truckBonus + ' 💎'
-      : 'Full truck bonus · +' + truckBonus + ' 💎'
+    const fill = $('truck-fill')
+    fill.max = t.limits.reduce((a, b) => a + b, 0)
+    fill.value = t.loaded.reduce((a, b) => a + b, 0)
+    $('truck-loaded').textContent = fill.value + ' / ' + fill.max + (t.full ? ' sent!' : ' loaded')
+    $('truck-bonus').textContent = t.bonusPaid ? 'Bonus earned ✓' : 'Full truck +' + truckBonus + ' 💎'
     manifest.querySelector('p').textContent = t.full
       ? 'Come back at 00:00 UTC for a new order.'
       : 'Stand on the purple pad to load matching goods. Keep the rest in your bag.'

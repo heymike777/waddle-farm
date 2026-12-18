@@ -7,12 +7,17 @@ export const truckDay = (ms) => Math.floor(ms / 86400000)
 const week = (day) => Math.floor((day + 3) / 7)
 
 export function readTruck(view) {
-  // Field one's spare land + checkpoint bytes, separate from the real
-  // checkpoint at 178 and WD1 at 388. Four bits per product, low first.
+  // The carrot garden never had mixed sales. Its unused word extends
+  // the original four-bit counters with three high bits each and two flags.
+  const high = view.getUint32(157, true)
   return {
     day: view.getUint16(373, true),
     score: view.getUint16(375, true),
-    loaded: truckGoods.map((_, i) => (view.getUint8(377 + (i >> 1)) >> (4 * (i % 2))) & 15),
+    loaded: truckGoods.map((_, i) => {
+      const low = (view.getUint8(377 + (i >> 1)) >> (4 * (i % 2))) & 15
+      return low | (((high >>> (3 * i)) & 7) << 4)
+    }),
+    ...(high & 0x80000000 ? { bonusPaid: !!(high & 0x40000000) } : {}),
     previous: view.getUint16(382, true),
     total: view.getUint32(225, true),
   }
@@ -22,10 +27,13 @@ export function shipment(stored, day) {
   const age = stored ? week(day) - week(stored.day) : Infinity
   const loaded = stored?.day === day ? stored.loaded.slice() : truckGoods.map(() => 0)
   const limits = truckLoads[day % truckLoads.length]
+  const legacy = economy.legacyTruckLoads[day % economy.legacyTruckLoads.length]
+  const bonusPaid = stored?.day === day && (stored.bonusPaid ?? legacy.every((n, i) => n === loaded[i]))
   return {
     day,
     limits,
     loaded,
+    bonusPaid,
     full: limits.every((n, i) => n === loaded[i]),
     score: age === 0 ? stored.score : 0,
     previous: age === 1 ? stored.score : age === 0 ? stored.previous : 0,
@@ -75,9 +83,17 @@ export function unload(profile, action, now) {
       }
   }
   if (!earned) throw new TruckDeliveryError('Nothing to load')
-  if (trip.limits.every((n, i) => n === trip.loaded[i])) earned += truckBonus
+  const full = trip.limits.every((n, i) => n === trip.loaded[i])
+  if (full && !trip.bonusPaid) earned += truckBonus
   const { score, previous, total, loaded } = trip
-  profile.truck = { day, score: score + earned, previous, total: total + earned, loaded }
+  profile.truck = {
+    day,
+    score: score + earned,
+    previous,
+    total: total + earned,
+    loaded,
+    bonusPaid: trip.bonusPaid || full,
+  }
   garden.position = { x, z, at }
 }
 export function rankFarms(rows, day, lastWeek = false) {
