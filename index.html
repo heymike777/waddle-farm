@@ -270,6 +270,7 @@
       </section>
     </dialog>
     <button id="wallet" hidden aria-label="Sign in">
+      <svg class="demo-icon" aria-hidden="true" viewBox="0 0 56 56"><use href="#gamepad" /></svg>
       <svg
         viewBox="0 0 32 32"
         fill="none"
@@ -327,6 +328,18 @@
           </svg>
           <span>New game<small>Start with a short tutorial</small></span>
         </button>
+        <button id="play-demo" type="button">
+          <svg aria-hidden="true" viewBox="0 0 56 56">
+            <g id="gamepad" stroke="#175079" stroke-width="3" stroke-linejoin="round" stroke-linecap="round">
+              <path fill="#fff5ce" d="M7 25Q9 12 20 13L28 15L36 13Q47 12 49 25L53 40Q54 52 43 47L35 39H21L13 47Q2 52 3 40Z"/>
+              <path fill="none" stroke="#fff" d="M11 24Q13 16 20 17L28 19L36 17"/>
+              <path d="M12 28H23M17.5 22.5V33.5" stroke-width="4.5"/>
+              <circle fill="#ffb629" cx="35" cy="30" r="3.1" stroke-width="2"/>
+              <circle fill="#ff6753" cx="42" cy="24" r="3.1" stroke-width="2"/>
+            </g>
+          </svg>
+          <span>Play demo<small>7 zones · No wallet needed</small></span>
+        </button>
       </div>
       <p id="sign-detail"></p>
       <button id="farmhand" type="button" hidden>
@@ -368,6 +381,7 @@
         <span id="connect-label">Connect Wallet</span>
       </button>
       <div id="sign-status" role="status"></div>
+      <button id="try-demo" type="button">Play demo without a wallet</button>
       <button id="wallet-back" hidden>Back to farm</button>
     </dialog>
     <script type="module" src="/src/main.js"></script>

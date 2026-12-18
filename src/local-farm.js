@@ -29,7 +29,7 @@ import { adventure } from './progression.js'
 import { largestOrder, price, potatoPrice, orderSize, queueDelay } from './market.js'
 import { plotAt, sale, saleRadius, gardenDelayMs, regrow, harvestDelay, throwDelay } from './rules.js'
 
-const saveKey = 'pocket-harvest.local.v1'
+export const demoKey = 'pocket-harvest.demo.v1'
 
 function freshField(i) {
   if (i >= 2) return readStage(new Uint8Array(stageSize))
@@ -335,20 +335,22 @@ function assist(s, i, action, now) {
   Object.assign(s, worker, { stock: s.stock, bag: s.bag, position: s.position })
 }
 
-export function localFarm(storage) {
+export function localFarm(storage, { demo = false } = {}) {
+  const saveKey = demo ? demoKey : 'pocket-harvest.local.v1'
   const load = () => JSON.parse(storage.getItem(saveKey))
   const save = (profile) => storage.setItem(saveKey, JSON.stringify(profile))
   let profile = load()
   if (!profile) {
     profile = {
-      wallet: 'test-' + crypto.randomUUID(),
+      wallet: (demo ? 'demo-' : 'test-') + crypto.randomUUID(),
       rev: 0,
       economy: 2,
       active: 0,
-      frontier: 0,
+      frontier: demo ? 6 : 0,
       paid: 0,
       fields: farms.map((_, i) => freshField(i)),
     }
+    if (demo) profile.fields[0].coins = 50_000
     save(profile)
   }
   if (profile.frontier === undefined) {

@@ -6,7 +6,7 @@ import { resolveFences, penFences } from './src/pen-fences.js'
 import { farmhand, handAction, stepHand } from './src/farmhand.js'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { localFarm } from './src/local-farm.js'
+import { demoKey, localFarm } from './src/local-farm.js'
 import { useTestWallet, gameLink } from './src/wallets.js'
 import { jobsFor, upgrades, upgradeOffer, crewReady, jobPoint } from './src/chapter.js'
 import { orderSize } from './src/market.js'
@@ -37,6 +37,36 @@ function storage() {
   const data = new Map()
   return { getItem: (key) => data.get(key) ?? null, setItem: (key, value) => data.set(key, value) }
 }
+test('the demo has its own farm, normal deposits and working travel across all ten zones', () => {
+  const db = storage()
+  const original = localFarm(db)
+  const open = () => localFarm(db, { demo: true })
+  const demo = open()
+  assert.notEqual(demo.wallet, original.wallet)
+  assert.equal(demo.state.frontier, 6)
+  assert.equal(demo.state.coins, 50000)
+  assert.throws(() => demo.update(0, 7, 7))
+  let state = demo.update(0, 1, [{ type: 'pad', ...pads[1], plot: 3, at: Date.now() }])
+  let coins = 50000 - gardenHire[0]
+  assert.equal(state.coins, coins)
+  for (let zone = 1; zone < land.length; zone++) {
+    if (zone > state.frontier) {
+      assert.throws(() => demo.update(state.rev, 12, { plot: zone, x: 0, z: 0, at: Date.now() }))
+      for (let n = 0; n < landCost(zone); n += 1000)
+        state = demo.update(state.rev, 12, { plot: zone, ...landPad, at: Date.now() })
+      coins -= landCost(zone)
+    }
+    state = demo.update(state.rev, 7, zone)
+    assert.equal(state.active, zone)
+    assert.equal(state.coins, coins)
+  }
+  assert.deepEqual(open().state, state)
+  assert.deepEqual(localFarm(db).state, original.state)
+  db.setItem(demoKey, null)
+  assert.equal(open().state.coins, 50000)
+  assert.throws(() => demo.update(state.rev, 7, 0), /changed/)
+})
+
 test('local wallet keeps partial orders across refresh and detects stale tabs', () => {
   const db = storage()
   const a = localFarm(db)

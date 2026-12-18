@@ -1,7 +1,7 @@
 import { gardenHire, onShift, shiftLabel, timeLeft } from './economy.js'
 import { getWallets } from '@wallet-standard/app'
 import { walletChoices, gameLink, browseLink, useTestWallet } from './wallets.js'
-import { localFarm } from './local-farm.js'
+import { demoKey, localFarm } from './local-farm.js'
 import { catalog, slots } from './catalog.js'
 import bs58 from 'bs58'
 import { autosave } from './autosave.js'
@@ -16,11 +16,21 @@ const dialog = $('account'),
   button = $('connect'),
   hud = $('wallet'),
   back = $('wallet-back')
-const local = useTestWallet(location)
+const demo = new URLSearchParams(location.search).get('demo') === '1'
+const local = demo || useTestWallet(location)
 const registry = local ? null : getWallets()
 const storageKey = 'pocket-harvest.devnet.session'
 const tutorial = 'pocket-harvest.delivery'
 const wallets = () => walletChoices(registry.get())
+function switchDemo() {
+  const url = new URL(location.href)
+  url.hash = ''
+  if (demo) {
+    sessionStorage.removeItem(demoKey)
+    url.searchParams.delete('demo')
+  } else url.searchParams.set('demo', '1')
+  location.replace(url)
+}
 function lock(title, detail) {
   dialog.classList.remove('welcoming', 'choosing', 'managing', 'saving')
   dialog.onkeydown = null
@@ -39,6 +49,12 @@ function lock(title, detail) {
   }
 }
 function recover() {
+  if (demo) {
+    lock('Demo paused', 'Could not load the demo in this tab. Exit to reset it.')
+    $('connect-label').textContent = 'Exit & reset demo'
+    button.onclick = switchDemo
+    return
+  }
   lock(
     'Farm paused',
     local
@@ -68,7 +84,7 @@ export async function connectFarm() {
   let saved, wallet, session, farm, state, shop
   if (local) {
     try {
-      farm = localFarm(localStorage)
+      farm = demo ? localFarm(sessionStorage, { demo }) : localFarm(localStorage)
       wallet = farm.wallet
       state = farm.state
     } catch {
@@ -306,7 +322,10 @@ export async function connectFarm() {
   }
   function welcome() {
     pickWallet = false
-    lock('Pocket Harvest', 'Connect a wallet after your first delivery to save your farm.')
+    lock(
+      'Pocket Harvest',
+      'New games need a wallet after the first delivery. Demo progress stays in this tab.',
+    )
     dialog.classList.add('welcoming')
     dialog.onkeydown = (event) => {
       if (event.key === 'Escape') event.preventDefault()
@@ -325,8 +344,12 @@ export async function connectFarm() {
       const price = gardenHire[active]
       const coins = roster.coins
       lock(
-        'My farm',
-        active < 2 ? '' : 'Stand on a marked platform in ' + farms[active] + ' to spend farm coins.',
+        demo ? 'Demo farm' : 'My farm',
+        demo
+          ? 'Tap the map to visit open zones. Stand on a coin platform to hire help, upgrade or open new land.'
+          : active < 2
+            ? ''
+            : 'Stand on a marked platform in ' + farms[active] + ' to spend farm coins.',
       )
       dialog.classList.add('managing')
       if ($('farm-view').dataset.zone !== String(active)) {
@@ -337,13 +360,20 @@ export async function connectFarm() {
         $('farm-view').append(panorama)
         if (portrait) $('helper-art').append(portrait)
       }
-      $('farm-address').textContent = local ? 'Test wallet' : wallet.slice(0, 5) + '…' + wallet.slice(-5)
+      $('farm-address').textContent = demo
+        ? 'Demo Mode'
+        : local
+          ? 'Test wallet'
+          : wallet.slice(0, 5) + '…' + wallet.slice(-5)
       $('farm-coins').textContent = coins.toLocaleString('en-US') + (coins === 1 ? ' coin' : ' coins')
       back.hidden = false
       back.setAttribute('aria-label', 'Back to farm')
       back.textContent = '×'
-      button.hidden = local
-      if (!local) {
+      button.hidden = local && !demo
+      if (demo) {
+        $('connect-label').textContent = 'Exit & reset demo'
+        button.onclick = switchDemo
+      } else if (!local) {
         $('connect-label').textContent = 'Save to Solana & sign out'
         button.onclick = () => manage(3)
       }
@@ -366,11 +396,12 @@ export async function connectFarm() {
           walkToHire()
         }
       }
-      message.textContent =
-        backup?.status() ??
-        (active < 2
-          ? 'Walk to the hire pad. Shifts run in real time, even while away. No auto-renewal.'
-          : 'Local save · This browser only')
+      message.textContent = demo
+        ? 'Demo progress stays in this tab and never transfers to your wallet.'
+        : (backup?.status() ??
+          (active < 2
+            ? 'Walk to the hire pad. Shifts run in real time, even while away. No auto-renewal.'
+            : 'Local save · This browser only'))
     } else {
       lock(
         complete ? 'First delivery complete!' : 'Restore my farm',
@@ -399,6 +430,7 @@ export async function connectFarm() {
     : async () => shop.owned()
   const account = {
     local,
+    demo,
     get state() {
       return state
     },
@@ -451,10 +483,14 @@ export async function connectFarm() {
       stop = stopMovement
       hud.hidden = false
       hud.onclick = open
-      hud.setAttribute('aria-label', wallet ? 'My farm' : 'Sign in')
-      hud.classList.toggle('linked', !!wallet)
+      hud.setAttribute('aria-label', demo ? 'Demo farm' : wallet ? 'My farm' : 'Sign in')
+      hud.classList.toggle('linked', !!wallet && !demo)
+      if (demo) document.body.classList.add('demo')
       back.onclick = () => (wallet || tutorialStarted ? dialog.close() : welcome())
       if (wallet) return
+      $('play-demo').onclick = $('try-demo').onclick = () => {
+        if (!busy) switchDemo()
+      }
       $('restore-farm').onclick = open
       $('new-game').onclick = () => {
         tutorialStarted = true

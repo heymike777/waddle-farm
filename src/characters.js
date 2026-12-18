@@ -6,7 +6,8 @@ const $ = (id) => document.getElementById(id)
 export function characters(scene, renderer, stopMovement, account, visitWorkshop) {
   let storage
   try {
-    storage = window.localStorage
+    // Demo outfits live only in the temporary farm, never in guest or wallet preferences.
+    if (!account.demo) storage = window.localStorage
   } catch {
     /* Browser storage disabled. */
   }
@@ -25,7 +26,7 @@ export function characters(scene, renderer, stopMovement, account, visitWorkshop
     gear = $('gear'),
     choices = $('choices'),
     action = $('resume')
-  if (account.local) dialog.querySelector('.wallet b').textContent = 'Local'
+  if (account.local) dialog.querySelector('.wallet b').textContent = account.demo ? 'Demo' : 'Local'
   const view = studio(renderer, $('portrait'))
   const tabs = dialog.querySelectorAll('[data-slot]')
   const review = $('review')
@@ -118,7 +119,8 @@ export function characters(scene, renderer, stopMovement, account, visitWorkshop
       if (entry.shortName) button.setAttribute('aria-label', entry.name)
       const status = document.createElement('small')
       if (profile.owns(entry)) {
-        status.textContent = entry.id === 'none' ? '' : account.local && entry.price ? 'Test' : 'Owned'
+        status.textContent =
+          entry.id === 'none' ? '' : account.demo ? 'Demo' : account.local && entry.price ? 'Test' : 'Owned'
       } else {
         status.textContent = sol(entry.price)
         status.className = 'price'

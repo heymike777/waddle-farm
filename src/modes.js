@@ -35,11 +35,11 @@ export function modes({ account, roster, stopMovement, enterPractice, leavePract
   }
   function hud() {
     document.body.classList.toggle('practicing', !!run)
-    $('mode-name').textContent = run ? 'Practice' : 'Adventure'
+    $('mode-name').textContent = run ? 'Practice' : account.demo ? 'Demo Mode' : 'Adventure'
     $('mode-progress').textContent = run
       ? formatTime((run.deadline - Date.now()) / 1000)
       : count(progress.goals[0])
-    launcher.setAttribute('aria-label', run ? 'Practice menu' : 'Game modes')
+    launcher.setAttribute('aria-label', run ? 'Practice menu' : account.demo ? 'Demo map' : 'Game modes')
   }
   function rows(entries) {
     $('mode-list').replaceChildren(
@@ -150,6 +150,9 @@ export function modes({ account, roster, stopMovement, enterPractice, leavePract
     const issue = !here && travelIssue(selected)
     const remaining = landCost(selected) - (selected === state?.frontier + 1 ? state.paid : 0)
     let note = hints[selected]
+    if (account.demo && selected === 0)
+      note =
+        'Tap an open zone to visit it. Try feeding the hens in Sunny Coop or baking bread in Honeybread Village.'
     if (current.stars === 3) note = 'All three stars earned!'
     if (locked)
       note = 'Stand on the coin platform on the left of ' + farms[selected - 1] + '. Deposits are saved.'

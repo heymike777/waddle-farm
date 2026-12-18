@@ -1026,11 +1026,11 @@ function upgradeNotice(title, detail, kind = 'confirmed') {
   box.className = 'visible improvement ' + kind
   toastEnd = clock + (kind === 'preview' ? 2.4 : 3)
 }
-function toast(msg) {
+function toast(msg, duration = 1.65) {
   if (gameModes.paused || $('toast').classList.contains('improvement')) return
   $('toast').textContent = msg
   $('toast').className = 'visible'
-  toastEnd = clock + 1.65
+  toastEnd = clock + duration
 }
 function distance(obj) {
   return Math.hypot(player.x - obj.x, player.z - obj.z)
@@ -1522,6 +1522,9 @@ function effects(dt) {
         } else if (helperReward) toast('Farmhand +' + payout + ' coins')
         else if (line.sales === 1 && !account.offline && !account.wallet) {
           void account.finishTrial()
+        } else if (account.demo && stage === 0 && line.sales === 1) {
+          pop($('mode-button'))
+          toast('Tap the map to explore the farm', 3.5)
         } else
           toast(
             line.hills
@@ -1656,3 +1659,4 @@ account.init?.(roster, stopMovement, () => {
   if (atWorkshop()) return leaveWorkshop(pads[1])
   aim(pads[1].x, pads[1].z)
 })
+if (account.demo && saved.rev === 0) toast('Tap the carrot order to deliver', 3.5)
