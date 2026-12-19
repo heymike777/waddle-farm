@@ -23,6 +23,9 @@ export function harvestGesture({ lift = 0.21, hold = 0.36, lower = 0.32, maxHold
     amount(t) {
       return MathUtils.smoothstep(t - start, 0, lift) * (1 - MathUtils.smoothstep(t - releaseAt, 0, lower))
     },
+    elapsed(t) {
+      return t - start
+    },
     effectTime(t) {
       return t - effectStart
     },

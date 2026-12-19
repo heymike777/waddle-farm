@@ -24,6 +24,7 @@ const heroes = [
   'superteam',
   'simon',
   'honey-bear',
+  'banana-scout',
 ]
 const items = {
   hats: ['none', 'straw', 'sprout', 'beanie', 'wizard', 'crown'],

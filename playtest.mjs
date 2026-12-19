@@ -409,6 +409,7 @@ try {
     ['dogwifhat', 'kumeka-team', 'Kumeka Team'],
     ['kumeka-team', 'superteam', 'Superteam'],
     ['superteam', 'honey-bear', 'Honey Bear'],
+    ['honey-bear', 'banana-scout', 'Banana Scout'],
   ]) {
     await gear.tap()
     assert.ok(

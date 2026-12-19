@@ -780,6 +780,7 @@ try {
   for (const [hero, id] of [
     [22, 'simon'],
     [23, 'honey-bear'],
+    [24, 'banana-scout'],
     [21, 'superteam'],
     [20, 'kumeka-team'],
     [19, 'dogwifhat'],

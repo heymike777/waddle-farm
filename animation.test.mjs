@@ -18,6 +18,7 @@ import { kumekaTeam } from './src/kumeka-team.js'
 import { ecosystemCall } from './src/ecosystem-call.js'
 import { helius } from './src/helius.js'
 import { honeyBear } from './src/honey-bear.js'
+import { bananaScout } from './src/banana-scout.js'
 import { solana } from './src/solana.js'
 import { popcat } from './src/popcat.js'
 import { catalog } from './src/wardrobe.js'
@@ -71,6 +72,7 @@ for (const [name, make, height] of [
   ['Superteam', superteam, 0.142],
   ['Simon', simon, 0.148],
   ['Honey Bear', honeyBear, 0.152],
+  ['Banana Scout', bananaScout, 0.142],
   ['POPCAT', popcat, 0.133],
   ['Duckling', duck, 0.103],
   ['BONK Dog', bonk, 0.15],
@@ -105,6 +107,7 @@ for (const [name, make] of [
   ['Superteam', superteam],
   ['Simon', simon],
   ['Honey Bear', honeyBear],
+  ['Banana Scout', bananaScout],
   ['Helius', helius],
   ['Solana', solana],
   ['POPCAT', popcat],
@@ -208,6 +211,38 @@ for (const [name, make] of [
         }
       }
     })
+
+test('Banana Scout tosses once per row and catches the banana before lowering the hand', () => {
+  const scout = bananaScout(new Group())
+  const hand = scout.arms[1].hand
+  const clearance = () =>
+    scout.banana.getWorldPosition(new Vector3()).y - hand.getWorldPosition(new Vector3()).y
+  const sample = (t) => scout.animate(t, t * 14.6, 1, 0, 0)
+  let airborne = false
+  let throws = 0
+  let next = 0
+  for (let frame = 0; frame <= 180; frame++) {
+    const t = frame / 120
+    if (t >= next) {
+      scout.collect(next)
+      next += harvestDelay
+    }
+    sample(t)
+    const high = clearance() > 0.6
+    if (high && !airborne) throws++
+    airborne = high
+    if (frame === 39) assert.ok(clearance() > 0.9)
+    if (frame === 62) {
+      assert.ok(clearance() < 0.4)
+      assert.equal(scout.banana.scale.x, 1)
+    }
+  }
+  assert.equal(throws, 1)
+  assert.ok(scout.banana.scale.x < 0.01)
+  scout.collect(2.2)
+  sample(2.52)
+  assert.ok(clearance() > 0.9)
+})
 
 test('Honey Bear greets a bee above its raised paw, then returns to rest', () => {
   for (const { id: hats } of catalog.hats) {

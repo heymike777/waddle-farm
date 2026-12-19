@@ -111,6 +111,10 @@ The free **Superteam** bee wears the [Superteam symbol and colours](https://supe
 
 [![Honey Bear at rest and greeting a bee](preview/honey-bear.png)](preview/honey-bear.mp4)
 
+**Banana Scout** is a free original monkey in the Solana collection. The scout wears a mint scarf and tosses a banana once per harvest streak.
+
+[![Banana Scout at rest and tossing a banana](preview/banana-scout.png)](preview/banana-scout.mp4)
+
 Unlocks are shared by all characters. Outfits are saved separately. Cosmetics leave carrying capacity, movement and orders unchanged.
 
 ## Solana Devnet
