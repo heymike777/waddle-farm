@@ -11,16 +11,16 @@ const approachAt = 0.62
 const walkTime = 0.84
 const exitTime = 3.25
 
-// North row buyers turn back along the stall instead of walking out into the creek.
+// Keep the whole line on the stall side of the bank even when the creek unlocks mid-session.
 // Each stop includes the heading of the basket while waiting.
 const bankStops = [
   [customerSpot.x, customerSpot.z, -1.02],
-  [3.59, 7.24, -1.85],
-  [5.18, 7.57, -1.48],
-  [6.57, 6.93, -0.99],
-  [6.83, 5.37, -0.34],
+  [3.59, 7.1, -1.85],
+  [5.18, 7.36, -1.48],
+  [6.58, 6.78, -0.99],
+  [6.83, 5.3, -0.34],
   [6.83, 3.8, -0.22],
-  [6.83, 2.23, -0.23],
+  [6.83, 2.25, -0.23],
 ]
 function bankPose(place) {
   const j = Math.min(Math.floor(place), bankStops.length - 2)
@@ -50,7 +50,7 @@ export function soldPotatoes(sales) {
 export const queueDelay = approachAt + walkTime
 export const throwDuration = 1 / 2.35
 
-export function market(count, sales = 0, received = 0, hills = false, riverside = false) {
+export function market(count, sales = 0, received = 0, hills = false) {
   const customers = Array.from({ length: count }, (_, id) => ({
     id,
     potatoes: false,
@@ -117,50 +117,28 @@ export function market(count, sales = 0, received = 0, hills = false, riverside 
     pose(customer, now) {
       const age = now - customer.servedAt
       if (age < leaveAt + exitTime) {
-        // Leave along the opposite side of the road, clear of the incoming line.
+        // Depart west along the bank, clear of the incoming line and the bridge.
         const u = clamp((age - leaveAt) / exitTime)
-        if (riverside) {
-          // A separate exit runs west along the bank, short of the bridge.
-          const turn = clamp(u * 2.8)
-          return {
-            received: customer.received,
-            x: customerSpot.x - 6.55 * u,
-            z: customerSpot.z + 1.24 * turn * (2 - turn),
-            angle: -1.02 + 0.39 * smooth(clamp(age / leaveAt)) - 0.94 * smooth(turn),
-            hop: Math.abs(Math.sin(u * Math.PI * 8)),
-            happy: Math.sin(Math.PI * clamp(age / leaveAt)),
-            scale: smooth(clamp((1 - u) * 7)),
-          }
-        }
-        const bend = clamp(u * 5)
+        const turn = clamp(u * 2.8)
         return {
           received: customer.received,
-          x: customerSpot.x - 1.65 * Math.sin((bend * Math.PI) / 2) + 7.95 * u,
-          z: customerSpot.z + 11.6 * u,
-          angle: -1.02 + 0.58 * smooth(clamp(age / leaveAt)) + 1.05 * smooth(bend),
-          hop: Math.abs(Math.sin(u * Math.PI * 11)),
+          x: customerSpot.x - 6.55 * u,
+          z: customerSpot.z + 1.12 * turn * (2 - turn),
+          angle: -1.02 + 0.39 * smooth(clamp(age / leaveAt)) - 0.94 * smooth(turn),
+          hop: Math.abs(Math.sin(u * Math.PI * 8)),
           happy: Math.sin(Math.PI * clamp(age / leaveAt)),
+          scale: smooth(clamp((1 - u) * 7)),
         }
       }
       const rank = (customer.id - (served % count) + count) % count
       const u = clamp((now - completedAt - approachAt - rank * 0.055) / walkTime)
       const place = rank + 1 - smooth(u)
-      if (riverside) {
-        return {
-          ...bankPose(place),
-          received: rank === 0 ? customer.received : 0,
-          hop: Math.abs(Math.sin(u * Math.PI * 3)),
-          happy: 0,
-          scale: smooth(clamp((age - leaveAt - exitTime) * 4)),
-        }
-      }
       return {
+        ...bankPose(place),
         received: rank === 0 ? customer.received : 0,
-        x: customerSpot.x + place * 1.07,
-        z: customerSpot.z + place * 1.63,
-        angle: -1.02 - 0.48 * clamp(place) - 0.93 * Math.sin(Math.PI * u),
         hop: Math.abs(Math.sin(u * Math.PI * 3)),
         happy: 0,
+        scale: smooth(clamp((age - leaveAt - exitTime) * 4)),
       }
     },
   }

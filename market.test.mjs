@@ -6,7 +6,8 @@ import assert from 'node:assert/strict'
 import { market, customerSpot } from './src/market.js'
 import { customers } from './src/animals.js'
 import { districtMarket } from './src/district.js'
-import { rowDepth, creekHalfWidth, south } from './src/roads.js'
+import { shore } from './src/grounds.js'
+import { rowDepth, creekHalfWidth } from './src/roads.js'
 
 test('partial deliveries stay in the basket, including when the duck leaves', () => {
   const queue = market(customers.length)
@@ -95,10 +96,23 @@ test('mixed queues keep distinct buyers and valid basket targets across all Adve
   }
 })
 
+test('the six-carrot line turns inland in both the tutorial and a restored market', () => {
+  const restored = districtMarket(0, { sales: 5 })
+  const standalone = market(customers.length, 5)
+  for (const queue of [restored, standalone]) {
+    assert.equal(queue.remaining, 6)
+    const stops = queue.customers.map((_, i) =>
+      queue.pose(queue.customers[(queue.front().id + i) % customers.length], 0),
+    )
+    assert.equal(stops[0].x, customerSpot.x)
+    assert.ok(stops.at(-1).z < customerSpot.z)
+    assert.ok(stops.every((stop, i) => !i || Math.hypot(stop.x - stops[i - 1].x, stop.z - stops[i - 1].z) > 1.4))
+  }
+})
+
 test('customers and baskets stay on land while waiting, advancing and leaving on both banks', () => {
-  const shore = rowDepth / 2 - creekHalfWidth - 0.06
+  const bank = rowDepth / 2 - creekHalfWidth - 0.06
   for (const zone of farms.keys()) {
-    const dir = south(zone) ? -1 : 1
     const queue = districtMarket(zone, { sales: 11 })
     const root = new Group()
     const buyers = queue.customers.map(({ id }) => shopper(root, id, zone))
@@ -113,8 +127,8 @@ test('customers and baskets stay on land while waiting, advancing and leaving on
           const buyer = buyers[c.id]
           buyer.animate(now, pose)
           const basket = buyer.landing.getWorldPosition(new Vector3())
-          assert.ok(dir * pose.z + 0.65 < shore, farms[zone])
-          assert.ok(dir * basket.z + 0.45 < shore, farms[zone])
+          assert.ok(Math.abs(pose.z) + 1.1 < bank && pose.x + 0.65 < shore(pose.z), farms[zone])
+          assert.ok(Math.abs(basket.z) + 0.8 < bank && basket.x + 0.45 < shore(basket.z), farms[zone])
           if (tick === 40) {
             assert.equal(pose.scale ?? 1, 1)
             stops.add(`${pose.x},${pose.z}`)

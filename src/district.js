@@ -3,7 +3,7 @@ import { depotArt } from './depot.js'
 import { shopper } from './shoppers.js'
 import { beaver, workCap } from './beaver.js'
 import * as T from 'three'
-import { barn, windmill, fence, tree, flower, garden, stall, counter, lily, clump } from './farm.js'
+import { barn, windmill, fence, marketFence, tree, flower, garden, stall, counter, lily, clump } from './farm.js'
 import { group, bake, ball, cyl, ring, shade, PI } from './toys.js'
 import { carrot, potato, customers } from './animals.js'
 import { colors, landscape } from './chapter-art.js'
@@ -26,7 +26,7 @@ function hirePlatform(parent, point) {
 }
 
 export function districtMarket(i, field) {
-  return market(customers.length, field?.sales, field?.received, i === 1, !south(i))
+  return market(customers.length, field?.sales, field?.received, i === 1)
 }
 
 // Batch scenery once per visible strip. Animated models stay in local coordinates.
@@ -74,7 +74,7 @@ export function district(i, field) {
     [-6.94, 5.3],
     [-7.27, i === 3 ? -5.7 : -4.48],
     [0.61, south(i) ? -bankFence + 0.24 : -9.38],
-    [south(i) ? 5.84 : 5.33, south(i) ? 6.24 : 5.37],
+    [5.33, 5.37],
   ])
     clump(world, x, z, 0.83)
   const plots = [0, 1, 3, 7, 8].includes(i) ? garden(world) : []
@@ -103,13 +103,9 @@ export function district(i, field) {
   else fence(world, -0.04, -9.82, 6.85, -9.35, 5)
   fence(world, -edge, -8.35, -edge, -3.84, 3)
   fence(world, -edge, 3.18, -edge, 7.66, 3)
-  if (south(i)) {
-    fence(world, -4.65, 8.86, -1.72, 9.02, 3)
-    fence(world, 4.58, 7.4, 7.12, 6.6, 2)
-  } else {
-    fence(world, -4.65, bankFence - 0.08, -1.72, bankFence, 3)
-    fence(world, 4.22, 6.04, 5.63, 5.22, 2)
-  }
+  if (south(i)) fence(world, -4.65, 8.86, -1.72, 9.02, 3)
+  else fence(world, -4.65, bankFence - 0.08, -1.72, bankFence, 3)
+  marketFence(world)
   for (const [x, z, r] of [
     [0.56, -10.46, 0.84],
     [-edge, -7.52, 0.92],
@@ -138,8 +134,8 @@ export function district(i, field) {
           [5.4, -2.12],
         ]
       : []),
-    [0.12, south(i) ? 7.22 : 6.51],
-    [4.3, south(i) ? 6.22 : 5.7],
+    [0.12, 6.51],
+    [4.3, 5.7],
     [1.6, -7.3],
   ])
     flower(world, x, z, 1.13)

@@ -58,7 +58,10 @@ export function terrain(scene, hills, linked = false) {
         max(abs(p.x-.71*p.y+.7)-2.89,-p.y-.56));
       dist=min(dist,length((p-vec2(-.62,1.06))*vec2(1.,.96))-2.39);
       dist=min(dist,length((p-vec2(-2.01,-5.5))*vec2(1.,1.16))-1.61);
-      dist=max(dist,-p.y-5.77);
+      // Round the market path back toward the lane, leaving a grassy riverbank.
+      dist=min(dist,length(p-vec2(6.7,clamp(p.y,2.25,6.78)))-.94);
+      float corner=length(max(p-vec2(6.32,6.77),vec2(0.)))-1.35;
+      dist=max(dist,max(-p.y-5.77,corner));
       ${linked ? `p=world;dist=min(dist,max(abs(p.y-${laneZ})-${laneHalfWidth},max(bounds.x*spacing-p.x,p.x-bounds.y*spacing)));` : ''}
       if(creek!=0.){
         float depth=creek*world.y;
@@ -182,6 +185,10 @@ function lily(p, x, z, r, rotation) {
 }
 const lilyGeo = new T.CylinderGeometry(0.98, 1, 0.158, 42, 1, false, 0.247, TAU - 0.494)
 const waterArc = new T.TorusGeometry(1.127, 0.023, 5, 34, 4.14)
+export function marketFence(p) {
+  fence(p, 4.22, 6.04, 5.63, 5.22, 2)
+}
+
 function fence(p, x, z, X, Z, n) {
   const L = Math.hypot(X - x, Z - z)
   const g = group(p, x, 0, z)
@@ -378,14 +385,14 @@ export function farm(scene, p, hills, actors, stage = 0, accent) {
   tree(p, 0.67, -9.41, 0.815)
   fence(p, -0.04, -9.037, 4.64, -4.53, 4)
   fence(p, -8.73, 2.1, -3.65, 4.62, 4)
-  fence(p, -3.65, 4.62, 2.56, 10.41, 5)
-  fence(p, 4.33, 6.55, 9.4, 3.21, 5)
+  fence(p, -3.65, 4.62, -4.95, 8.35, 3)
+  marketFence(p)
   for (const [x, z, r] of [
     [-7.3, -1.96, 1.13],
     [-4.53, 3.68, 1.14],
     [-5.65, 8.52, 1.18],
     [4.39, -2.36, 1.075],
-    [7.45, 7.5, 1.18],
+    [9.35, 7.65, 1.18],
     [8.6, 1.96, 1.14],
     [3.25, 16.3, 1.18],
     [-9.14, 7, 1.6],
@@ -428,7 +435,7 @@ export function farm(scene, p, hills, actors, stage = 0, accent) {
     [3.548, -6.363, 0.79],
     [-4.827, -4.52, 0.923],
     [5.452, 2.21, 0.97],
-    [-1.421, 7.44, 0.52],
+    [-1.421, 8.35, 0.52],
     [-4.73, 2.385, 0.73],
     [0.22, -9.68, 0.74],
     [0.612, -8.64, 0.52],
@@ -441,8 +448,8 @@ export function farm(scene, p, hills, actors, stage = 0, accent) {
     [-2.52, 2.92],
     [-4.92, 1.935],
     [-6.63, -3.1],
-    [0.12, 7.22],
-    [4.3, 6.22],
+    [0.12, 6.51],
+    [4.3, 5.7],
     [-7.37, 4.4],
     [2.04, 8.73],
     [1.6, -7.3],

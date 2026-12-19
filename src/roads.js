@@ -31,15 +31,13 @@ export function bridgeBounds(p, oldZ, i, open) {
   // Keep the walkable strip inland of the rail, including on an old save
   // whose last player position is now on the other side of the fence.
   if (lower) p.z = Math.max(p.z, p.x > -0.55 ? -bankFence + 0.64 : -8.15)
-  else {
-    if (p.x > -5.15 && p.x < -1.2) p.z = Math.min(p.z, bankFence - 0.64)
-    // Slide along the queue from either direction without blocking the road.
-    if (p.x > 5.85 && p.z > 1.78) {
-      if (oldZ <= 1.78) p.z = 1.78
-      else p.x = 5.85
-    }
-    if (p.x > 3.7) p.z = Math.min(p.z, 5.4 - (p.x - 4.22) * 0.58)
+  else if (p.x > -5.15 && p.x < -1.2) p.z = Math.min(p.z, bankFence - 0.64)
+  // Slide along the queue from either direction without blocking the road.
+  if (p.x > 5.85 && p.z > 1.78) {
+    if (oldZ <= 1.78) p.z = 1.78
+    else p.x = 5.85
   }
+  if (p.x > 3.7) p.z = Math.min(p.z, 5.4 - (p.x - 4.22) * 0.58)
 }
 
 // Cart routes go down the lanes and use the same bridges as the player.
