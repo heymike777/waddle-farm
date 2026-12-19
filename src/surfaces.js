@@ -8,6 +8,21 @@ const clay = `
     diffuseColor.rgb*=1.+.045*grain*(1.-smoothstep(.85,2.4,fwidth(ridge)));
   `
 const details = {
+  kumekaHorn: `
+    float stripe=sin(9.*3.141593*localPoint.y);
+    float aa=max(.012,.55*fwidth(stripe));
+    diffuseColor.rgb=mix(vec3(.051,.17,.89), vec3(.96,.147,.009),smoothstep(-aa,aa,stripe));
+    diffuseColor.rgb*=.55+.45*smoothstep(.03,.17+aa,abs(stripe));
+  `,
+  kumekaHoodie: `
+    // Keep the three touching circles round as the sweatshirt curves away.
+    float x=atan(localPoint.x*.818,localPoint.z)*.706;
+    float cx=clamp(floor(x/.322+.5),-1.,1.);
+    float d=length(vec2(x-cx*.322,localPoint.y-.935));
+    float aa=max(.002,.58*fwidth(d));
+    vec3 logo=cx<0.?vec3(.88,.52,.62):cx>0.?vec3(.94,.175,.041):vec3(.85,.321,.256);
+    diffuseColor.rgb=mix(diffuseColor.rgb,logo,1.-smoothstep(.162-aa,.162+aa,d));
+  `,
   wifKnit: `
     // Chevron stitches wrap around the dome, with raised ribs on the cuff.
     float angle=atan(localPoint.x,localPoint.z);
@@ -251,6 +266,7 @@ export function surface(finish) {
       sizes=vec3(length(instanceMatrix[0].xyz),length(instanceMatrix[1].xyz),length(instanceMatrix[2].xyz));
       localPoint=position*sizes;
       ${finish === 'lionTail' ? 'localPoint.y=1.-uv.y;' : ''}
+      ${finish === 'kumekaHorn' ? 'localPoint.y=uv.x;' : ''}
       modelAxis=normal;`,
       )
     s.fragmentShader =

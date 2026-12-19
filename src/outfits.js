@@ -20,6 +20,7 @@ const heroes = [
   'ecosystem-call',
   'claynosaurz',
   'dogwifhat',
+  'kumeka-team',
 ]
 const items = {
   hats: ['none', 'straw', 'sprout', 'beanie', 'wizard', 'crown'],

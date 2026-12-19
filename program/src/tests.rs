@@ -551,7 +551,7 @@ fn wardrobe_updates_only_revision_and_selected_preset() {
         &[1, 1, 1, 1][..],
         &[1, 1, 1, 1, 1, 1],
         &[0, 1, 1, 1, 1],
-        &[20, 1, 1, 1, 1],
+        &[21, 1, 1, 1, 1],
         &[1, 7, 1, 1, 1],
         &[1, 1, 8, 1, 1],
         &[1, 1, 1, 5, 1],
@@ -560,6 +560,14 @@ fn wardrobe_updates_only_revision_and_selected_preset() {
         assert!(farm.equip(bad).is_err());
     }
     assert_eq!(borsh::to_vec(&farm).unwrap(), bytes[..PROFILE_SIZE]);
+    // Hero 20 may be the first WD2 choice, leaving hero 19 empty.
+    let mut kumeka = Farm::decode(&bytes).unwrap();
+    kumeka.equip(&[20, 2, 4, 2, 3]).unwrap();
+    assert_eq!(kumeka.fields[1].shifts[6], 0x262 << 10);
+    assert_eq!(kumeka.fields[1].spare, *b"WD2\x14");
+    kumeka.equip(&[19, 1, 2, 1, 1]).unwrap();
+    assert_eq!(kumeka.fields[1].shifts[6], (0x262 << 10) | 17);
+    assert_eq!(kumeka.fields[1].shifts[0], 0x34b | (0x3fe << 10));
     // Saving hero 19 migrates all 18 slots, including gaps. No other profile
     // bytes may change, especially the adjacent worker and truck ledgers.
     farm.equip(&[19, 6, 7, 4, 4]).unwrap();

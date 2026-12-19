@@ -12,6 +12,7 @@ import { orca } from './src/orca.js'
 import { raydium } from './src/raydium.js'
 import { claynosaurz } from './src/claynosaurz.js'
 import { dogwifhat } from './src/dogwifhat.js'
+import { kumekaTeam } from './src/kumeka-team.js'
 import { ecosystemCall } from './src/ecosystem-call.js'
 import { helius } from './src/helius.js'
 import { solana } from './src/solana.js'
@@ -37,6 +38,7 @@ for (const [name, make, height] of [
   ['Solana Ecosystem Call', ecosystemCall, 0.155],
   ['Claynosaurz', claynosaurz, 0.142],
   ['dogwifhat', dogwifhat, 0.142],
+  ['Kumeka Team', kumekaTeam, 0.103],
   ['POPCAT', popcat, 0.133],
   ['Duckling', duck, 0.103],
   ['BONK Dog', bonk, 0.15],
@@ -67,6 +69,7 @@ for (const [name, make] of [
   ['Solana Ecosystem Call', ecosystemCall],
   ['Claynosaurz', claynosaurz],
   ['dogwifhat', dogwifhat],
+  ['Kumeka Team', kumekaTeam],
   ['Helius', helius],
   ['Solana', solana],
   ['POPCAT', popcat],
@@ -170,6 +173,25 @@ for (const [name, make] of [
         }
       }
     })
+
+test('Kumeka Team raises both hands to its cheeks and grins on each pickup', () => {
+  for (const { id: hats } of catalog.hats) {
+    const hero = kumekaTeam(new Group(), { hats, backpacks: 'crate', glasses: 'round' })
+    const pose = (t) => hero.animate(t, 0, 0, 0, 0)
+    const heights = () => hero.arms.map(({ hand }) => hand.getWorldPosition(new Vector3()).y)
+    pose(0)
+    assert.ok(heights().every((y) => y < 0.7))
+    for (const t of [1, 1.35]) {
+      hero.collect(t)
+      pose(t + 0.21)
+      assert.ok(hero.grin.scale.y > 0.95)
+      assert.ok(heights().every((y) => y > 1.64))
+    }
+    pose(2)
+    assert.ok(hero.grin.scale.y < 0.01)
+    assert.ok(heights().every((y) => y < 0.7))
+  }
+})
 
 test('dogwifhat perks up on every pickup and swaps its knitted hat for equipped hats', () => {
   for (const { id: hats } of catalog.hats) {
