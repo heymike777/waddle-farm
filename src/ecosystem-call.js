@@ -1,5 +1,6 @@
 import { CatmullRomCurve3, MathUtils, SphereGeometry, TubeGeometry, Vector3 } from 'three'
 import { accessory, dress } from './accessories.js'
+import { harvestGesture } from './harvest-gesture.js'
 import { ball, box, cyl, geometry, group, lathe, line, part, ring, shade, TAU } from './toys.js'
 
 const sides = [-1, 1]
@@ -328,7 +329,7 @@ export function ecosystemCall(parent, look = { hats: 'none', backpacks: 'crate' 
   const pack = accessory(harness, look.backpacks)
   const rack = group(body, 0, 1.581, -0.89)
   const wear = dress(root, head, look, 'ecosystem-call')
-  let pickup = -Infinity
+  const gesture = harvestGesture()
   return {
     base,
     root,
@@ -339,12 +340,9 @@ export function ecosystemCall(parent, look = { hats: 'none', backpacks: 'crate' 
     mic,
     mouth,
     frames,
-    collect(t) {
-      pickup = t
-    },
+    collect: gesture.collect,
     animate(t, phase, motion, jump, turn) {
-      const dt = t - pickup
-      const talk = MathUtils.smoothstep(dt, 0, 0.16) * (1 - MathUtils.smoothstep(dt, 0.335, 0.585))
+      const talk = gesture.amount(t)
       const step = Math.sin(phase) * motion,
         pass = Math.cos(phase) * motion
       const idle = Math.sin(3 * t)
@@ -374,7 +372,7 @@ export function ecosystemCall(parent, look = { hats: 'none', backpacks: 'crate' 
       grip.rotateZ(0.288 - 0.625 * talk)
       grip.rotateX(0.122 + 0.291 * talk)
       arms[1].shoulder.rotation.set(
-        0.63 * step - 0.178,
+        0.63 * step * (1 - talk) - 0.178,
         0,
         MathUtils.lerp(0.266 + 0.24 * motion + 2.55 * jump, 1.566, talk),
         'ZXY',

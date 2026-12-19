@@ -1,5 +1,6 @@
 import { MathUtils, SphereGeometry } from 'three'
 import { accessory, dress } from './accessories.js'
+import { harvestGesture } from './harvest-gesture.js'
 import { ball, box, cyl, geometry, group, lathe, line, part, ring, shade } from './toys.js'
 
 const sides = [-1, 1]
@@ -185,11 +186,7 @@ export function simon(parent, look = { hats: 'none', backpacks: 'crate' }) {
   const rack = group(body, 0, 1.666, -1.03)
   const pack = accessory(harness, look.backpacks)
   const wear = dress(root, head, look, 'simon')
-  const hold = 0.36
-  const lower = 0.32
-  let flexStart = -Infinity
-  let releaseAt = -Infinity
-  let lastPickup = -Infinity
+  const gesture = harvestGesture()
   return {
     base,
     root,
@@ -198,19 +195,9 @@ export function simon(parent, look = { hats: 'none', backpacks: 'crate' }) {
     harness,
     rack,
     mouth,
-    collect(t) {
-      // One flex per row. Extend the hold briefly, but never rewind a moving arm.
-      if (t >= releaseAt + lower && t - lastPickup >= hold) {
-        flexStart = t
-        releaseAt = t + hold
-      } else if (t <= releaseAt) {
-        releaseAt = Math.min(t + hold, flexStart + 0.68)
-      }
-      lastPickup = t
-    },
+    collect: gesture.collect,
     animate(t, phase, motion, jump, turn) {
-      const flex =
-        MathUtils.smoothstep(t - flexStart, 0, 0.21) * (1 - MathUtils.smoothstep(t - releaseAt, 0, lower))
+      const flex = gesture.amount(t)
       const step = Math.sin(phase) * motion,
         pass = Math.cos(phase) * motion
       const rise = jump + 0.073 * pass ** 2 + 0.016 * Math.sin(t * 3)

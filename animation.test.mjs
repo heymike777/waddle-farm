@@ -323,6 +323,29 @@ test('Claynosaurz opens its jaw and fans out the frill on repeated pickups', () 
   }
 })
 
+test('Eno keeps both hands and the mic moving smoothly through a row of carrots', () => {
+  const host = ecosystemCall(new Group())
+  const running = ecosystemCall(new Group())
+  const pose = (actor, t) => {
+    actor.animate(t, 14.6 * t, 1, 0, 0)
+    return [actor.mic, ...actor.arms.map(({ hand }) => hand)].map((node) =>
+      node.getWorldPosition(new Vector3()),
+    )
+  }
+  for (let i = 0; i < 16; i++) {
+    const t = i * harvestDelay
+    const before = pose(host, t)
+    host.collect(t)
+    const after = pose(host, t)
+    after.forEach((point, j) => assert.ok(point.distanceTo(before[j]) < 1e-6, 'Pickup snapped the pose'))
+    if (i === 2) assert.ok(after[0].distanceTo(host.mouth.getWorldPosition(new Vector3())) < 0.46)
+    if (i >= 10) assert.deepEqual(after, pose(running, t))
+  }
+  host.collect(3)
+  const [mic] = pose(host, 3.25)
+  assert.ok(mic.distanceTo(host.mouth.getWorldPosition(new Vector3())) < 0.46)
+})
+
 test('Eno raises the mic, speaks and waves, then returns to rest with each hat', () => {
   for (const { id: hats } of catalog.hats) {
     const host = ecosystemCall(new Group(), { hats, backpacks: 'orbit' })
