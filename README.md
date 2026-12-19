@@ -165,6 +165,12 @@ Copy [.env.example](.env.example) to `.env.local` if needed. Restart Vite after 
 
 Each endpoint independently defaults to the public Solana Devnet RPC. Gameplay on the MagicBlock rollup uses its own endpoint.
 
+## Production deployment
+
+The `danger-valley/pocket-harvest` project on Vercel tracks `heymike777/pocket-harvest` on GitHub. Pushing to `main` triggers the web build in [vercel.json](vercel.json). Check the [production deployments](https://vercel.com/danger-valley/pocket-harvest/deployments) for a **Ready** Git deployment with the same commit as `git rev-parse origin/main` after fetching. Then open [Pocket Harvest](https://pocket-harvest-tau.vercel.app/).
+
+If a push produces no deployment, check **Settings → Git → Connected Git Repository** in the Vercel project. The local `.vercel/project.json` only identifies the CLI project. To restore a missing Git connection from this checkout, run `npx vercel git connect --project pocket-harvest --scope danger-valley` and verify the next push.
+
 ## Build and test
 
 - `npm run build` creates the web build and a self-contained `dist/Pocket-Harvest.html` for isolated offline playtests. File mode has no wallet or server rewards.
