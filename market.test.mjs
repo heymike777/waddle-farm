@@ -5,6 +5,8 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { market, customerSpot } from './src/market.js'
 import { customers } from './src/animals.js'
+import { districtMarket } from './src/district.js'
+import { rowDepth, creekHalfWidth, south } from './src/roads.js'
 
 test('partial deliveries stay in the basket, including when the duck leaves', () => {
   const queue = market(customers.length)
@@ -69,7 +71,7 @@ test('Potato orders retain their own queue, reserve throws and pay for a full or
 test('mixed queues keep distinct buyers and valid basket targets across all Adventure zones', () => {
   for (const zone of farms.keys()) {
     const root = new Group()
-    const queue = market(customers.length, 0, 0, zone === 1)
+    const queue = districtMarket(zone)
     const buyers = queue.customers.map(({ id }) => shopper(root, id, zone))
     const kinds = new Set(buyers.map((b) => b.kind))
     if (zone === 0) assert.deepEqual([...kinds], ['rabbit'])
@@ -90,5 +92,36 @@ test('mixed queues keep distinct buyers and valid basket targets across all Adve
     }
     root.updateMatrixWorld()
     root.traverse((node) => assert.ok(node.matrixWorld.elements.every(Number.isFinite)))
+  }
+})
+
+test('customers and baskets stay on land while waiting, advancing and leaving on both banks', () => {
+  const shore = rowDepth / 2 - creekHalfWidth - 0.06
+  for (const zone of farms.keys()) {
+    const dir = south(zone) ? -1 : 1
+    const queue = districtMarket(zone, { sales: 11 })
+    const root = new Group()
+    const buyers = queue.customers.map(({ id }) => shopper(root, id, zone))
+    for (let sale = 0; sale < buyers.length; sale++) {
+      const start = sale * 5
+      queue.advance(start)
+      const stops = new Set()
+      for (let tick = 0; tick <= 40; tick++) {
+        const now = start + tick / 10
+        for (const c of queue.customers) {
+          const pose = queue.pose(c, now)
+          const buyer = buyers[c.id]
+          buyer.animate(now, pose)
+          const basket = buyer.landing.getWorldPosition(new Vector3())
+          assert.ok(dir * pose.z + 0.65 < shore, farms[zone])
+          assert.ok(dir * basket.z + 0.45 < shore, farms[zone])
+          if (tick === 40) {
+            assert.equal(pose.scale ?? 1, 1)
+            stops.add(`${pose.x},${pose.z}`)
+          }
+        }
+      }
+      assert.equal(stops.size, buyers.length)
+    }
   }
 })

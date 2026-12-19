@@ -1,8 +1,11 @@
 import { route, rank } from './estate.js'
-import { span, laneZ } from './grounds.js'
+import { span, laneZ, workshopStart } from './grounds.js'
 
 // Two facing rows. Each new pair opens a shortcut across the creek.
 export const rowDepth = 22
+export const creekHalfWidth = 2.15
+// Leave space for the irregular waterline, fence posts and their shadows.
+export const bankFence = rowDepth / 2 - creekHalfWidth - 0.53
 export const bridgeX = -5.95
 export const south = (i) => rank(i) >= 5
 export const column = (i) => (south(i) ? 9 - rank(i) : rank(i))
@@ -16,11 +19,27 @@ export const offset = (i, j) => ({
   z: (Number(south(j)) - Number(south(i))) * rowDepth,
 })
 export function bridgeBounds(p, oldZ, i, open) {
-  if (!open) return
-  const dir = south(i) ? -1 : 1
-  if (oldZ * dir > (south(i) ? 8.65 : 8.15)) p.x = Math.min(bridgeX + 0.74, Math.max(bridgeX - 0.74, p.x))
-  if (Math.abs(p.x - bridgeX) <= 0.75)
-    p.z = dir * Math.max(south(i) ? -8.15 : -8.65, Math.min(rowDepth / 2 + 0.02, dir * p.z))
+  if (i === 0 && p.x > workshopStart) return
+  const lower = south(i)
+  const dir = lower ? -1 : 1
+  if (open && oldZ * dir > 8.15 && Math.abs(p.x - bridgeX) < 1.1)
+    p.x = Math.min(bridgeX + 0.74, Math.max(bridgeX - 0.74, p.x))
+  if (open && Math.abs(p.x - bridgeX) <= 0.75) {
+    p.z = dir * Math.max(lower ? -8.15 : -8.65, Math.min(rowDepth / 2 + 0.02, dir * p.z))
+    return
+  }
+  // Keep the walkable strip inland of the rail, including on an old save
+  // whose last player position is now on the other side of the fence.
+  if (lower) p.z = Math.max(p.z, p.x > -0.55 ? -bankFence + 0.64 : -8.15)
+  else {
+    if (p.x > -5.15 && p.x < -1.2) p.z = Math.min(p.z, bankFence - 0.64)
+    // Slide along the queue from either direction without blocking the road.
+    if (p.x > 5.85 && p.z > 1.78) {
+      if (oldZ <= 1.78) p.z = 1.78
+      else p.x = 5.85
+    }
+    if (p.x > 3.7) p.z = Math.min(p.z, 5.4 - (p.x - 4.22) * 0.58)
+  }
 }
 
 // Cart routes go down the lanes and use the same bridges as the player.

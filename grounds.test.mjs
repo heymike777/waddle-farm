@@ -2,6 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { farmBounds, laneZ, laneHalfWidth, shore, span, verge } from './src/grounds.js'
 import { workshopBounds, bridge } from './src/workshop.js'
+import { bankFence, bridgeBounds, bridgeX, rowDepth, south } from './src/roads.js'
 import { buildSites, station, windmills } from './src/work-sites.js'
 import { penObstacles, resolveFences, penRoute } from './src/pen-fences.js'
 import { landPad, pads } from './src/estate.js'
@@ -29,6 +30,31 @@ test('all ten farms have a clear outer walk and keep every plot and platform in 
     for (let x = -6.4; x < -2; x += 0.1) assert.deepEqual(move(stage, x, 8), { x, z: 8 })
     if (stage) assert.deepEqual(move(stage, 6.4, -7.5), { x: 6.4, z: -7.5 })
     assert.ok(move(stage, 2.4, 9).z < 6)
+  }
+})
+
+test('both river fences keep players inland and leave bridges, lanes and the workshop accessible', () => {
+  for (let stage = 0; stage < 10; stage++) {
+    const dir = south(stage) ? -1 : 1
+    for (const open of [false, true]) {
+      const atFence = { x: south(stage) ? 1.05 : -3, z: dir * 8.52 }
+      bridgeBounds(atFence, atFence.z, stage, open)
+      assert.ok(atFence.z * dir < bankFence - 0.45)
+      const crossing = { x: bridgeX, z: dir * (rowDepth / 2 + 0.05) }
+      bridgeBounds(crossing, dir * (rowDepth / 2 - 0.05), stage, open)
+      farmBounds(crossing, bridgeX, stage, true, true, open)
+      assert.equal(crossing.z * dir > rowDepth / 2, open)
+    }
+    for (const { x, z } of [...buildSites[stage], sale, landPad, { x: verge, z: laneZ }]) {
+      const p = { x, z }
+      bridgeBounds(p, z, stage, true)
+      assert.deepEqual(p, { x, z })
+    }
+  }
+  for (const x of [12.9, 20.3]) {
+    const p = { x, z: 2 }
+    bridgeBounds(p, p.z, 0, true)
+    assert.deepEqual(p, { x, z: 2 })
   }
 })
 

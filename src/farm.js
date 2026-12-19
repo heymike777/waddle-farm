@@ -1,4 +1,5 @@
 import { shore, span, laneZ, laneHalfWidth } from './grounds.js'
+import { rowDepth, creekHalfWidth } from './roads.js'
 import { bed, sale, plotAt } from './rules.js'
 export { bed, sale }
 import * as T from 'three'
@@ -61,7 +62,7 @@ export function terrain(scene, hills, linked = false) {
       ${linked ? `p=world;dist=min(dist,max(abs(p.y-${laneZ})-${laneHalfWidth},max(bounds.x*spacing-p.x,p.x-bounds.y*spacing)));` : ''}
       if(creek!=0.){
         float depth=creek*world.y;
-        bank=max(bank,2.15-abs(depth-11.)+.12*n);
+        bank=max(bank,${creekHalfWidth}-abs(depth-${(rowDepth / 2).toFixed(2)})+.12*n);
         dist=min(dist,max(abs(world.x+5.95)-.95,-depth));
       }
       dist+=.175*n+.123*(noise(p*10.)-.5)+.063*(noise(19.*p)-.5)+.024*grain;

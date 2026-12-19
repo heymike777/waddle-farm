@@ -1,4 +1,4 @@
-import { south } from './roads.js'
+import { south, bankFence } from './roads.js'
 import { depotArt } from './depot.js'
 import { shopper } from './shoppers.js'
 import { beaver, workCap } from './beaver.js'
@@ -23,6 +23,10 @@ function hirePlatform(parent, point) {
   cap.scale.setScalar(1.12)
   cap.rotation.x = -0.24
   return { g, item }
+}
+
+export function districtMarket(i, field) {
+  return market(customers.length, field?.sales, field?.received, i === 1, !south(i))
 }
 
 // Batch scenery once per visible strip. Animated models stay in local coordinates.
@@ -69,8 +73,8 @@ export function district(i, field) {
   for (const [x, z] of [
     [-6.94, 5.3],
     [-7.27, i === 3 ? -5.7 : -4.48],
-    [0.61, -9.38],
-    [5.84, 6.24],
+    [0.61, south(i) ? -bankFence + 0.24 : -9.38],
+    [south(i) ? 5.84 : 5.33, south(i) ? 6.24 : 5.37],
   ])
     clump(world, x, z, 0.83)
   const plots = [0, 1, 3, 7, 8].includes(i) ? garden(world) : []
@@ -95,15 +99,21 @@ export function district(i, field) {
   // One fence per shared boundary, with an opening onto the connecting lane.
   const edge = span / 2
   if (i === 0) fence(world, 0.97, -9.7, 4.35, -4.36, 5)
+  else if (south(i)) fence(world, -0.04, -bankFence, 6.85, -bankFence + 0.08, 5)
   else fence(world, -0.04, -9.82, 6.85, -9.35, 5)
   fence(world, -edge, -8.35, -edge, -3.84, 3)
   fence(world, -edge, 3.18, -edge, 7.66, 3)
-  fence(world, -4.65, 8.86, -1.72, 9.02, 3)
-  fence(world, 4.58, 7.4, 7.12, 6.6, 2)
+  if (south(i)) {
+    fence(world, -4.65, 8.86, -1.72, 9.02, 3)
+    fence(world, 4.58, 7.4, 7.12, 6.6, 2)
+  } else {
+    fence(world, -4.65, bankFence - 0.08, -1.72, bankFence, 3)
+    fence(world, 4.22, 6.04, 5.63, 5.22, 2)
+  }
   for (const [x, z, r] of [
     [0.56, -10.46, 0.84],
     [-edge, -7.52, 0.92],
-    [-edge, 7.98, 0.88],
+    south(i) ? [-edge, 7.98, 0.88] : [-edge + 0.18, 7.98, 0.62],
     i === 0 ? [4.96, -3.48, 0.84] : [5.66, -10.39, 1.08],
 
     ...(i ? [[2.65, -13, 1.3]] : []),
@@ -128,8 +138,8 @@ export function district(i, field) {
           [5.4, -2.12],
         ]
       : []),
-    [0.12, 7.22],
-    [4.3, 6.22],
+    [0.12, south(i) ? 7.22 : 6.51],
+    [4.3, south(i) ? 6.22 : 5.7],
     [1.6, -7.3],
   ])
     flower(world, x, z, 1.13)
@@ -138,6 +148,7 @@ export function district(i, field) {
       z = 9 * Math.cos(n * 16)
     if (
       Math.abs(x) < 3 ||
+      (south(i) ? -z : z) > bankFence ||
       Math.abs(z) < 1.9 ||
       (x > 0 && z > 1) ||
       (x < 0 && x > -5 && z < -3) ||
@@ -149,7 +160,7 @@ export function district(i, field) {
         -d * 0.55
   }
   const chapter = i >= 2 ? landscape(actors, i, plots) : null
-  const line = market(customers.length, field?.sales, field?.received, i === 1)
+  const line = districtMarket(i, field)
   const shoppers = line.customers.map(({ id }) => shopper(actors, id, i))
   const hire = i < 2 ? hirePlatform(actors, pads[1]) : null
   const pickup = i < 2 ? (i ? potato : carrot)(actors) : null

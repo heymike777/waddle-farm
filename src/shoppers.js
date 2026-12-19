@@ -266,8 +266,9 @@ export function shopper(parent, id, zone = 0) {
     base,
     landing,
     kind,
-    animate(time, { x, z, angle, hop, happy, received }) {
+    animate(time, { x, z, angle, hop, happy, received, scale = 1 }) {
       const t = time + id * 1.72
+      base.scale.setScalar(size * Math.max(0.001, scale))
       blink(eye, t + 0.31)
       base.position.set(x, 0, z)
       base.rotation.y = angle + 0.085 * Math.sin(t * 1.4)

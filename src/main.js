@@ -19,7 +19,7 @@ import { farmhand, handAction, stepHand } from './farmhand.js'
 import { penHand, stepPenHand } from './pen-hands.js'
 import { penObstacles, penRoute, resolveFences } from './pen-fences.js'
 import { feeder, basket, eggsDue, eggOrder } from './coop.js'
-import { district } from './district.js'
+import { district, districtMarket } from './district.js'
 import { shiftClock } from './shift-clock.js'
 import { workshop, workshopBounds, onIsland, bridge, landing } from './workshop.js'
 import { freight } from './truck-art.js'
@@ -344,7 +344,7 @@ async function travelTo(next, crossing = false) {
   stage = next
   hills = stage === 1
   const zone = ensureZone(stage)
-  zone.line = market(customers.length, saved.sales, saved.received, hills)
+  zone.line = districtMarket(stage, saved)
   selectZone(zone)
   if (crossing) {
     player.x += shift.x
