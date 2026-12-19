@@ -408,6 +408,7 @@ try {
   for (const [previous, id, name] of [
     ['dogwifhat', 'kumeka-team', 'Kumeka Team'],
     ['kumeka-team', 'superteam', 'Superteam'],
+    ['superteam', 'honey-bear', 'Honey Bear'],
   ]) {
     await gear.tap()
     assert.ok(

@@ -551,7 +551,7 @@ fn wardrobe_updates_only_revision_and_selected_preset() {
         &[1, 1, 1, 1][..],
         &[1, 1, 1, 1, 1, 1],
         &[0, 1, 1, 1, 1],
-        &[23, 1, 1, 1, 1],
+        &[24, 1, 1, 1, 1],
         &[1, 7, 1, 1, 1],
         &[1, 1, 8, 1, 1],
         &[1, 1, 1, 5, 1],
@@ -581,6 +581,10 @@ fn wardrobe_updates_only_revision_and_selected_preset() {
     assert_eq!(simon.fields[1].spare, *b"WD2\x16");
     assert_eq!(simon.fields[1].shifts[6], 0);
     assert_eq!(simon.fields[1].shifts[7], 0x262);
+    // Honey Bear shares the word with Simon without overwriting his outfit.
+    simon.equip(&[23, 1, 2, 1, 1]).unwrap();
+    assert_eq!(simon.fields[1].spare, *b"WD2\x17");
+    assert_eq!(simon.fields[1].shifts[7], 0x262 | (17 << 10));
     assert_eq!(
         simon.fields[1].shifts[5],
         0x315 | (0x1f3 << 10) | (0x07c << 20)

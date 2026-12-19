@@ -17,6 +17,7 @@ import { superteam } from './src/superteam.js'
 import { kumekaTeam } from './src/kumeka-team.js'
 import { ecosystemCall } from './src/ecosystem-call.js'
 import { helius } from './src/helius.js'
+import { honeyBear } from './src/honey-bear.js'
 import { solana } from './src/solana.js'
 import { popcat } from './src/popcat.js'
 import { catalog } from './src/wardrobe.js'
@@ -69,6 +70,7 @@ for (const [name, make, height] of [
   ['Kumeka Team', kumekaTeam, 0.103],
   ['Superteam', superteam, 0.142],
   ['Simon', simon, 0.148],
+  ['Honey Bear', honeyBear, 0.152],
   ['POPCAT', popcat, 0.133],
   ['Duckling', duck, 0.103],
   ['BONK Dog', bonk, 0.15],
@@ -102,6 +104,7 @@ for (const [name, make] of [
   ['Kumeka Team', kumekaTeam],
   ['Superteam', superteam],
   ['Simon', simon],
+  ['Honey Bear', honeyBear],
   ['Helius', helius],
   ['Solana', solana],
   ['POPCAT', popcat],
@@ -205,6 +208,26 @@ for (const [name, make] of [
         }
       }
     })
+
+test('Honey Bear greets a bee above its raised paw, then returns to rest', () => {
+  for (const { id: hats } of catalog.hats) {
+    const bear = honeyBear(new Group(), { hats, backpacks: 'crate', glasses: 'round' })
+    const paw = () => bear.arms[1].hand.getWorldPosition(new Vector3())
+    bear.animate(0, 0, 0, 0, 0)
+    const rest = paw()
+    assert.ok(bear.bee.scale.x < 0.01)
+    bear.collect(1)
+    bear.collect(1 + harvestDelay)
+    bear.animate(1.3, 0, 0, 0, 0)
+    const bee = bear.bee.getWorldPosition(new Vector3())
+    assert.ok(bear.bee.scale.x > 0.99)
+    assert.ok(paw().y > rest.y + 0.45)
+    assert.ok(bee.y > paw().y + 0.3 && Math.abs(bee.x - paw().x) < 0.25)
+    bear.animate(2, 0, 0, 0, 0)
+    assert.ok(bear.bee.scale.x < 0.01)
+    assert.ok(paw().distanceTo(rest) < 0.06)
+  }
+})
 
 test('Simon keeps both fists in the rotating wardrobe preview throughout the flex', () => {
   const host = simon(new Group())

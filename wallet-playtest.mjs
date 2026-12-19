@@ -776,8 +776,10 @@ try {
   }
   assert.deepEqual([...farm.subarray(406, 424)], Array(9).fill([0x21, 0x11]).flat())
   let outfits = 0
+  let latestOutfits = 0
   for (const [hero, id] of [
     [22, 'simon'],
+    [23, 'honey-bear'],
     [21, 'superteam'],
     [20, 'kumeka-team'],
     [19, 'dogwifhat'],
@@ -790,8 +792,9 @@ try {
     assert.equal(farm.toString('ascii', 424, 427), 'WD2')
     assert.equal(farm[427], hero)
     if (hero < 22) outfits |= 17 << ((hero - 19) * 10)
+    else latestOutfits |= 17 << ((hero - 22) * 10)
     assert.equal(farm.readUInt32LE(412), outfits)
-    assert.equal(farm.readUInt32LE(416), 17)
+    assert.equal(farm.readUInt32LE(416), latestOutfits)
     assert.equal(await page.locator('#gear').getAttribute('data-current'), id)
   }
   await tap('#gear')
@@ -806,7 +809,7 @@ try {
   assert.equal(farm[427], 6)
   assert.equal(farm.readUInt32LE(392) >>> 20, 19)
   assert.equal(farm.readUInt32LE(412), outfits)
-  assert.equal(farm.readUInt32LE(416), 17)
+  assert.equal(farm.readUInt32LE(416), latestOutfits)
   await page.evaluate(() => {
     for (const key of Object.keys(localStorage))
       if (key.startsWith('pocket-harvest.wardrobe.')) localStorage.removeItem(key)

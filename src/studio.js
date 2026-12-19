@@ -15,6 +15,7 @@ import { superteam } from './superteam.js'
 import { kumekaTeam } from './kumeka-team.js'
 import { ecosystemCall } from './ecosystem-call.js'
 import { helius } from './helius.js'
+import { honeyBear } from './honey-bear.js'
 import { solana } from './solana.js'
 import { popcat } from './popcat.js'
 import { valley, valleyDuck } from './valley.js'
@@ -49,6 +50,7 @@ export function makeHero(id, look) {
       'kumeka-team': kumekaTeam,
       simon,
       superteam,
+      'honey-bear': honeyBear,
     })[id](tree, look),
   )
 }
@@ -113,7 +115,7 @@ export function studio(renderer, canvas, cardSize = 192) {
       if (id === 'bonk') hero.base.position.x = -0.115
       hero.root.rotation.y = id === 'bonk' ? -0.4 : 0.32
       if (id === 'simon') draw(hero, output, 216, 2.85, 1.49, 0.35, 1.25)
-      else if (id === 'superteam') draw(hero, output, 216, 2.71, 1.476, 0.37, 1.25)
+      else if (id === 'superteam' || id === 'honey-bear') draw(hero, output, 216, 2.71, 1.476, 0.37, 1.25)
       else if (id === 'kumeka-team') draw(hero, output, 216, 2.64, 1.414, 0.37, 1.25)
       else if (id === 'raydium') draw(hero, output, 216, 2.92, 1.413, 0.36, 1.25)
       else if (
@@ -193,6 +195,7 @@ export function studio(renderer, canvas, cardSize = 192) {
       id === 'kumeka-team' ||
       id === 'superteam' ||
       id === 'simon' ||
+      id === 'honey-bear' ||
       (valley[id] && look.hats !== 'none') ||
       (id !== 'duck' && ['crown', 'wizard', 'beanie', 'sprout'].includes(look.hats))
     if (!frame) frame = requestAnimationFrame(tick)

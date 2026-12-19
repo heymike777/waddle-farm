@@ -107,6 +107,10 @@ The free **Superteam** bee wears the [Superteam symbol and colours](https://supe
 
 [![Superteam at rest and on pickup](preview/superteam.png)](preview/superteam.mp4)
 
+**Honey Bear** is an original free character in the Solana collection. The bear wears a teal hoodie with a honeycomb patch and raises a paw to greet a tiny bee when you collect crops or goods.
+
+[![Honey Bear at rest and greeting a bee](preview/honey-bear.png)](preview/honey-bear.mp4)
+
 Unlocks are shared by all characters. Outfits are saved separately. Cosmetics leave carrying capacity, movement and orders unchanged.
 
 ## Solana Devnet

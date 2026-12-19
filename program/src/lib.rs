@@ -436,7 +436,7 @@ impl Farm {
     // Cosmetic preferences only. Never use these IDs as proof of Core ownership.
     // Keep WD1 until a player saves a character outside its 18 slots.
     fn equip(&mut self, payload: &[u8]) -> ProgramResult {
-        let &[hero @ 1..=22, hat @ 1..=6, pack @ 1..=7, glasses @ 1..=4, effect @ 1..=4] = payload
+        let &[hero @ 1..=23, hat @ 1..=6, pack @ 1..=7, glasses @ 1..=4, effect @ 1..=4] = payload
         else {
             return Err(INVALID);
         };
