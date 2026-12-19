@@ -24,7 +24,7 @@ export const catalog = {
     { ...item('magicblock', 'MagicBlock'), collection: 'Solana' },
     { ...item('orca', 'Orca'), collection: 'Solana' },
     { ...item('raydium', 'Raydium'), collection: 'Solana' },
-    { ...item('ecosystem-call', 'Solana Ecosystem Call'), shortName: 'Ecosystem Call', collection: 'Solana' },
+    { ...item('ecosystem-call', 'Eno · Ecosystem Call'), shortName: 'Eno', collection: 'Solana' },
     { ...item('claynosaurz', 'Claynosaurz'), collection: 'Solana' },
     { ...item('dogwifhat', 'dogwifhat'), collection: 'Solana' },
     { ...item('kumeka-team', 'Kumeka Team'), collection: 'Solana' },

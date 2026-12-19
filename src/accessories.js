@@ -402,7 +402,7 @@ export function dress(root, head, look, character) {
     magicblock: 0.346,
     orca: 0.444,
     raydium: 0.447,
-    'ecosystem-call': 0.526,
+    'ecosystem-call': 0.519,
     claynosaurz: 0.412,
     dogwifhat: 0.405,
     'kumeka-team': 0.383,
@@ -421,7 +421,7 @@ export function dress(root, head, look, character) {
     magicblock: 0.447,
     orca: 0.564,
     raydium: 0.542,
-    'ecosystem-call': 0.556,
+    'ecosystem-call': 0.618,
     claynosaurz: 0.518,
     dogwifhat: 0.516,
     'kumeka-team': 0.472,
@@ -460,7 +460,10 @@ export function dress(root, head, look, character) {
   } else if (character === 'helius') {
     glasses.position.set(0, 0.05, 0.676)
     glasses.scale.setScalar(1.09)
-  } else if (character === 'solana' || character === 'ecosystem-call') {
+  } else if (character === 'ecosystem-call') {
+    glasses.position.set(0, 0.061, 0.667)
+    glasses.scale.setScalar(1.09)
+  } else if (character === 'solana') {
     glasses.position.set(0, 0.012, 0.707)
     glasses.scale.setScalar(1.13)
   } else if (character === 'phantom' || character === 'popcat') {

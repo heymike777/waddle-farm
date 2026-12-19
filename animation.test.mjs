@@ -36,7 +36,7 @@ for (const [name, make, height] of [
   ...penguins,
   ['Helius', helius, 0.142],
   ['Solana', solana, 0.155],
-  ['Solana Ecosystem Call', ecosystemCall, 0.155],
+  ['Eno · Ecosystem Call', ecosystemCall, 0.155],
   ['Claynosaurz', claynosaurz, 0.142],
   ['dogwifhat', dogwifhat, 0.142],
   ['Kumeka Team', kumekaTeam, 0.103],
@@ -68,7 +68,7 @@ for (const [name, make] of [
   ['MagicBlock', magicblock],
   ['Orca', orca],
   ['Raydium', raydium],
-  ['Solana Ecosystem Call', ecosystemCall],
+  ['Eno · Ecosystem Call', ecosystemCall],
   ['Claynosaurz', claynosaurz],
   ['dogwifhat', dogwifhat],
   ['Kumeka Team', kumekaTeam],
@@ -253,27 +253,31 @@ test('Claynosaurz opens its jaw and fans out the frill on repeated pickups', () 
   }
 })
 
-test('Ecosystem Call raises its microphone and broadcasts on each pickup, including with a hat', () => {
-  for (const hats of ['none', 'straw']) {
+test('Eno raises the mic, speaks and waves, then returns to rest with each hat', () => {
+  for (const { id: hats } of catalog.hats) {
     const host = ecosystemCall(new Group(), { hats, backpacks: 'orbit' })
     const pose = (t) => host.animate(t, 0, 0, 0, 0)
-    const height = () => host.mic.getWorldPosition(new Vector3()).y
-    const silent = () => host.waves.every(({ wave }) => wave.scale.x < 0.01)
+    const position = (node) => node.getWorldPosition(new Vector3())
     pose(0)
-    const idle = height()
-    assert.ok(silent())
-    assert.equal(host.waves.length, 6)
+    const idle = position(host.mic).y
+    assert.ok(host.frames)
     for (const time of [1, 1.29]) {
       host.collect(time)
-      pose(time)
-      assert.ok(silent())
       pose(time + 0.2)
-      assert.ok(height() > idle + 0.32)
-      assert.ok(host.waves.every(({ wave, s }) => wave.scale.x > 0.29 && wave.position.x * s > 0.8))
+      const mic = position(host.mic)
+      assert.ok(mic.y > idle + 0.32)
+      assert.ok(mic.distanceTo(position(host.mouth)) < 0.46)
+      assert.ok(mic.z > position(host.frames).z + 0.12)
+      assert.ok(host.mouth.scale.y > 1)
+      assert.ok(position(host.arms[1].hand).y > 1.36)
     }
     pose(2)
-    assert.ok(silent())
-    assert.ok(Math.abs(height() - idle) < 0.06)
+    assert.ok(host.mouth.scale.y < 1)
+    assert.ok(Math.abs(position(host.mic).y - idle) < 0.06)
+  }
+  for (const { id: glasses } of catalog.glasses) {
+    const host = ecosystemCall(new Group(), { glasses })
+    assert.equal(Boolean(host.frames), glasses === 'none')
   }
 })
 

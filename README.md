@@ -83,9 +83,9 @@ The free **Raydium** manta ray glides above the fields. On pickup its fins sprea
 
 [![Raydium gliding and spreading its fins](preview/raydium.png)](preview/raydium.mp4)
 
-The free **Solana Ecosystem Call** host raises its microphone on pickup. A waveform lights up the TV screen and signal arcs pulse on both sides. Hats replace the antennas.
+**Eno** takes the original **Solana Ecosystem Call** slot, keeping saved outfits. He wears a burgundy tee and wire frames, raises his microphone and waves on pickup. Equipping glasses replaces his own frames.
 
-[![Solana Ecosystem Call host at rest and on air](preview/ecosystem-call.png)](preview/ecosystem-call.mp4)
+[![Eno at rest and on air](preview/ecosystem-call.png)](preview/ecosystem-call.mp4)
 
 The free **Claynosaurz** triceratops fans out its spotted frill and gives a little roar with a burst of clay confetti on pickup. Hats replace its brow horns.
 

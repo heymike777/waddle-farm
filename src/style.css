@@ -688,9 +688,6 @@ button:focus-visible {
 .choices[data-category='characters'] button {
   grid-template-rows: minmax(0, 1fr) auto;
 }
-.choices [data-item='ecosystem-call'] span {
-  font-size: 0.67em;
-}
 .choices button:focus-visible {
   outline-offset: -0.36em;
 }
@@ -862,9 +859,6 @@ button:focus-visible {
   }
   .choices span {
     font-size: 0.82em;
-  }
-  .choices [data-item='ecosystem-call'] span {
-    font-size: 0.75em;
   }
   .choices small {
     font-size: 0.7em;

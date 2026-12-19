@@ -345,8 +345,8 @@ try {
   assert.deepEqual(errors, [])
   console.log('Raydium mobile selection and outfit restore OK')
   await gear.tap()
-  await page.getByRole('button', { name: 'Solana Ecosystem Call', exact: true }).tap()
-  await wait('item-name', 'Solana Ecosystem Call')
+  await page.getByRole('button', { name: 'Eno · Ecosystem Call', exact: true }).tap()
+  await wait('item-name', 'Eno · Ecosystem Call')
   await characterNumber('ecosystem-call')
   await shot('ecosystem-call-mobile')
   await choose('glasses', 'round')
@@ -359,7 +359,7 @@ try {
   assert.equal(await page.locator('[data-item=round]').getAttribute('aria-pressed'), 'true')
   await resume.tap()
   assert.deepEqual(errors, [])
-  console.log('Solana Ecosystem Call mobile selection and outfit restore OK')
+  console.log('Eno · Ecosystem Call mobile selection and outfit restore OK')
 
   await gear.tap()
   assert.ok(
