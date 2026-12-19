@@ -403,26 +403,31 @@ try {
   assert.deepEqual(errors, [])
   console.log('dogwifhat mobile selection and outfit restore OK')
 
-  await gear.tap()
-  assert.ok(
-    await visibleChoice(page.locator('[data-item=dogwifhat]')),
-    'Reopening reveals the current character',
-  )
-  await page.getByRole('button', { name: 'Kumeka Team', exact: true }).tap()
-  await wait('item-name', 'Kumeka Team')
-  await characterNumber('kumeka-team')
-  await shot('kumeka-team-mobile')
-  await choose('glasses', 'round')
-  await resume.tap()
-  await page.reload()
-  await frames(5)
-  assert.equal(await gear.getAttribute('data-current'), 'kumeka-team')
-  await gear.tap()
-  await page.locator('[data-slot=glasses]').tap()
-  assert.equal(await page.locator('[data-item=round]').getAttribute('aria-pressed'), 'true')
-  await resume.tap()
-  assert.deepEqual(errors, [])
-  console.log('Kumeka Team mobile selection and outfit restore OK')
+  for (const [previous, id, name] of [
+    ['dogwifhat', 'kumeka-team', 'Kumeka Team'],
+    ['kumeka-team', 'superteam', 'Superteam'],
+  ]) {
+    await gear.tap()
+    assert.ok(
+      await visibleChoice(page.locator('[data-item=' + previous + ']')),
+      'Reopening reveals the current character',
+    )
+    await page.getByRole('button', { name, exact: true }).tap()
+    await wait('item-name', name)
+    await characterNumber(id)
+    await shot(id + '-mobile')
+    await choose('glasses', 'round')
+    await resume.tap()
+    await page.reload()
+    await frames(5)
+    assert.equal(await gear.getAttribute('data-current'), id)
+    await gear.tap()
+    await page.locator('[data-slot=glasses]').tap()
+    assert.equal(await page.locator('[data-item=round]').getAttribute('aria-pressed'), 'true')
+    await resume.tap()
+    assert.deepEqual(errors, [])
+    console.log(name + ' mobile selection and outfit restore OK')
+  }
 } finally {
   await browser.close()
 }

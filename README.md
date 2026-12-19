@@ -97,6 +97,10 @@ The free **Kumeka Team** mascot wears a three-dot hoodie and striped horns. On p
 
 [![Kumeka Team at rest and on pickup](preview/kumeka-team.png)](preview/kumeka-team.mp4)
 
+The free **Superteam** bee wears the [Superteam symbol and colours](https://superteam.fun/branding). It spreads its wings, winks and punches the air on pickup. Its antennae tuck away under hats.
+
+[![Superteam at rest and on pickup](preview/superteam.png)](preview/superteam.mp4)
+
 Unlocks are shared by all characters. Outfits are saved separately. Cosmetics leave carrying capacity, movement and orders unchanged.
 
 ## Solana Devnet

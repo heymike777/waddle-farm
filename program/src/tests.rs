@@ -551,7 +551,7 @@ fn wardrobe_updates_only_revision_and_selected_preset() {
         &[1, 1, 1, 1][..],
         &[1, 1, 1, 1, 1, 1],
         &[0, 1, 1, 1, 1],
-        &[21, 1, 1, 1, 1],
+        &[22, 1, 1, 1, 1],
         &[1, 7, 1, 1, 1],
         &[1, 1, 8, 1, 1],
         &[1, 1, 1, 5, 1],
@@ -568,6 +568,13 @@ fn wardrobe_updates_only_revision_and_selected_preset() {
     kumeka.equip(&[19, 1, 2, 1, 1]).unwrap();
     assert_eq!(kumeka.fields[1].shifts[6], (0x262 << 10) | 17);
     assert_eq!(kumeka.fields[1].shifts[0], 0x34b | (0x3fe << 10));
+    // Superteam fills the highest slot without disturbing its neighbours.
+    kumeka.equip(&[21, 6, 7, 4, 4]).unwrap();
+    assert_eq!(kumeka.fields[1].spare, *b"WD2\x15");
+    assert_eq!(
+        kumeka.fields[1].shifts[6],
+        (0x3fe << 20) | (0x262 << 10) | 17
+    );
     // Saving hero 19 migrates all 18 slots, including gaps. No other profile
     // bytes may change, especially the adjacent worker and truck ledgers.
     farm.equip(&[19, 6, 7, 4, 4]).unwrap();

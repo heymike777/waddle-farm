@@ -406,6 +406,7 @@ export function dress(root, head, look, character) {
     claynosaurz: 0.412,
     dogwifhat: 0.405,
     'kumeka-team': 0.383,
+    superteam: 0.464,
   }
   const crownHeight = {
     duck: 0.49,
@@ -424,6 +425,7 @@ export function dress(root, head, look, character) {
     claynosaurz: 0.518,
     dogwifhat: 0.516,
     'kumeka-team': 0.472,
+    superteam: 0.55,
   }
   const y = (look.hats === 'crown' ? crownHeight : hatHeight)[character]
   hat.rotation.y = straw ? -0.412 : 0
@@ -432,7 +434,10 @@ export function dress(root, head, look, character) {
   hat.position.z = straw ? -0.089 : -0.021
   const animateHat = accessory(group(hat), look.hats)
   const glasses = group(head, 0, duck ? 0.009 : 0.093, duck ? 0.622 : 0.61)
-  if (character === 'kumeka-team') {
+  if (character === 'superteam') {
+    glasses.position.set(0, 0.024, 0.743)
+    glasses.scale.setScalar(1.13)
+  } else if (character === 'kumeka-team') {
     glasses.position.set(0, 0.142, 0.509)
     glasses.rotation.x = -0.294
     glasses.scale.setScalar(0.82)

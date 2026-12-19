@@ -773,24 +773,23 @@ try {
     assert.equal(await page.locator('#gear').getAttribute('data-current'), id)
   }
   assert.deepEqual([...farm.subarray(406, 424)], Array(9).fill([0x21, 0x11]).flat())
-  await tap('#gear')
-  await page.locator('[data-item=kumeka-team]').tap()
-  await wait('rarity', `Character 20 of ${catalog.characters.length}`)
-  await page.locator('#resume').tap()
-  await page.locator('#settings').waitFor({ state: 'hidden' })
-  assert.equal(farm.toString('ascii', 424, 427), 'WD2')
-  assert.equal(farm[427], 20)
-  assert.equal(farm.readUInt32LE(412), 17 << 10)
-  assert.equal(await page.locator('#gear').getAttribute('data-current'), 'kumeka-team')
-  await tap('#gear')
-  await page.locator('[data-item=dogwifhat]').tap()
-  await wait('rarity', `Character 19 of ${catalog.characters.length}`)
-  await page.locator('#resume').tap()
-  await page.locator('#settings').waitFor({ state: 'hidden' })
-  assert.equal(farm.toString('ascii', 424, 427), 'WD2')
-  assert.equal(farm[427], 19)
-  assert.equal(farm.readUInt32LE(412), (17 << 10) | 17)
-  assert.equal(await page.locator('#gear').getAttribute('data-current'), 'dogwifhat')
+  let outfits = 0
+  for (const [hero, id] of [
+    [21, 'superteam'],
+    [20, 'kumeka-team'],
+    [19, 'dogwifhat'],
+  ]) {
+    await tap('#gear')
+    await page.locator('[data-item=' + id + ']').tap()
+    await wait('rarity', 'Character ' + hero + ' of ' + catalog.characters.length)
+    await page.locator('#resume').tap()
+    await page.locator('#settings').waitFor({ state: 'hidden' })
+    assert.equal(farm.toString('ascii', 424, 427), 'WD2')
+    assert.equal(farm[427], hero)
+    outfits |= 17 << ((hero - 19) * 10)
+    assert.equal(farm.readUInt32LE(412), outfits)
+    assert.equal(await page.locator('#gear').getAttribute('data-current'), id)
+  }
   await tap('#gear')
   await tap('[data-item=sol]')
   await tap('[data-slot=hats]')
@@ -802,7 +801,7 @@ try {
   assert.equal(owned, true)
   assert.equal(farm[427], 6)
   assert.equal(farm.readUInt32LE(392) >>> 20, 19)
-  assert.equal(farm.readUInt32LE(412), (17 << 10) | 17)
+  assert.equal(farm.readUInt32LE(412), outfits)
   await page.evaluate(() => {
     for (const key of Object.keys(localStorage))
       if (key.startsWith('pocket-harvest.wardrobe.')) localStorage.removeItem(key)

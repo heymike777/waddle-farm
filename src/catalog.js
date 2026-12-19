@@ -28,6 +28,7 @@ export const catalog = {
     { ...item('claynosaurz', 'Claynosaurz'), collection: 'Solana' },
     { ...item('dogwifhat', 'dogwifhat'), collection: 'Solana' },
     { ...item('kumeka-team', 'Kumeka Team'), collection: 'Solana' },
+    { ...item('superteam', 'Superteam'), collection: 'Solana' },
   ],
   hats: [
     none,

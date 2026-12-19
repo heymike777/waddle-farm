@@ -12,6 +12,7 @@ import { orca } from './src/orca.js'
 import { raydium } from './src/raydium.js'
 import { claynosaurz } from './src/claynosaurz.js'
 import { dogwifhat } from './src/dogwifhat.js'
+import { superteam } from './src/superteam.js'
 import { kumekaTeam } from './src/kumeka-team.js'
 import { ecosystemCall } from './src/ecosystem-call.js'
 import { helius } from './src/helius.js'
@@ -39,6 +40,7 @@ for (const [name, make, height] of [
   ['Claynosaurz', claynosaurz, 0.142],
   ['dogwifhat', dogwifhat, 0.142],
   ['Kumeka Team', kumekaTeam, 0.103],
+  ['Superteam', superteam, 0.142],
   ['POPCAT', popcat, 0.133],
   ['Duckling', duck, 0.103],
   ['BONK Dog', bonk, 0.15],
@@ -70,6 +72,7 @@ for (const [name, make] of [
   ['Claynosaurz', claynosaurz],
   ['dogwifhat', dogwifhat],
   ['Kumeka Team', kumekaTeam],
+  ['Superteam', superteam],
   ['Helius', helius],
   ['Solana', solana],
   ['POPCAT', popcat],
@@ -173,6 +176,26 @@ for (const [name, make] of [
         }
       }
     })
+
+test('Superteam winks and punches the air on pickup, including with a hat equipped', () => {
+  for (const { id: hats } of catalog.hats) {
+    const bee = superteam(new Group(), { hats, backpacks: 'crate', glasses: 'round' })
+    assert.equal(bee.feelers.length, hats === 'none' ? 2 : 0)
+    const pose = (t) => {
+      bee.animate(t, 0, 0, 0, 0)
+      return bee.arms[0].hand.getWorldPosition(new Vector3()).y
+    }
+    assert.ok(pose(0) < 0.8)
+    for (const t of [1, 1.34]) {
+      bee.collect(t)
+      assert.ok(pose(t + 0.21) > 1.75)
+      assert.ok(bee.eyes[1].scale.y < 0.12)
+      assert.ok(bee.eyes[0].scale.y > 0.9)
+    }
+    assert.ok(pose(2) < 0.8)
+    assert.ok(bee.eyes[1].scale.y > 0.9)
+  }
+})
 
 test('Kumeka Team raises both hands to its cheeks and grins on each pickup', () => {
   for (const { id: hats } of catalog.hats) {
