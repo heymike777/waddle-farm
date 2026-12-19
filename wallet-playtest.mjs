@@ -38,6 +38,7 @@ try {
   })
   const { secretKey, publicKey } = ed25519.keygen()
   const address = bs58.encode(publicKey)
+  const presets = new Map()
   let approvals = 0,
     farm,
     backups = 0,
@@ -120,9 +121,18 @@ try {
         if (ix.data[0] === 14) {
           assert.equal(ix.data.length, 10)
           const [hero, hat, pack, glasses, effect] = ix.data.slice(5)
-          farm.write('WD1', 424)
+          presets.set(hero, [hat, pack, glasses, effect])
+          const compact = presets.has(19)
+          farm.write(compact ? 'WD2' : 'WD1', 424)
           farm[427] = hero
-          farm.set([hat | (pack << 4), glasses | (effect << 4)], 388 + (hero - 1) * 2)
+          farm.fill(0, 388, 424)
+          for (const [id, [h, b, g, e]] of presets) {
+            if (compact) {
+              const offset = 388 + 4 * Math.floor((id - 1) / 3)
+              const packed = h | (b << 3) | ((g - 1) << 6) | ((e - 1) << 8)
+              farm.writeUInt32LE(farm.readUInt32LE(offset) | (packed << (10 * ((id - 1) % 3))), offset)
+            } else farm.set([h | (b << 4), g | (e << 4)], 388 + (id - 1) * 2)
+          }
         } else if (ix.data[0] === 7) {
           assert.equal(ix.data.length, 6)
           assert.notEqual(ix.data[5], farm[475])
@@ -764,6 +774,15 @@ try {
   }
   assert.deepEqual([...farm.subarray(406, 424)], Array(9).fill([0x21, 0x11]).flat())
   await tap('#gear')
+  await page.locator('[data-item=dogwifhat]').tap()
+  await wait('rarity', `Character 19 of ${catalog.characters.length}`)
+  await page.locator('#resume').tap()
+  await page.locator('#settings').waitFor({ state: 'hidden' })
+  assert.equal(farm.toString('ascii', 424, 427), 'WD2')
+  assert.equal(farm[427], 19)
+  assert.equal(farm.readUInt32LE(412), 17)
+  assert.equal(await page.locator('#gear').getAttribute('data-current'), 'dogwifhat')
+  await tap('#gear')
   await tap('[data-item=sol]')
   await tap('[data-slot=hats]')
   await tap('[data-item=sprout]')
@@ -773,7 +792,8 @@ try {
   await page.locator('#settings').waitFor({ state: 'hidden' })
   assert.equal(owned, true)
   assert.equal(farm[427], 6)
-  assert.equal(farm[398], 0x23)
+  assert.equal(farm.readUInt32LE(392) >>> 20, 19)
+  assert.equal(farm.readUInt32LE(412), 17)
   await page.evaluate(() => {
     for (const key of Object.keys(localStorage))
       if (key.startsWith('pocket-harvest.wardrobe.')) localStorage.removeItem(key)
@@ -810,7 +830,9 @@ try {
   await tap('#mode-button')
   assert.equal(await page.locator('#weekly-tab').count(), 0)
   await tap('#mode-close')
-  await page.touchscreen.tap(60, 202)
+  await page.locator('#modes').waitFor({ state: 'hidden' })
+  // Target a ripe potato to the right of the map button.
+  await page.locator('#game').tap({ position: { x: 82, y: 210 } })
   await new Promise((resolve, reject) => {
     const deadline = Date.now() + 14000
     function check() {

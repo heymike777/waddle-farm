@@ -8,6 +8,29 @@ const clay = `
     diffuseColor.rgb*=1.+.045*grain*(1.-smoothstep(.85,2.4,fwidth(ridge)));
   `
 const details = {
+  wifKnit: `
+    // Chevron stitches wrap around the dome, with raised ribs on the cuff.
+    float angle=atan(localPoint.x,localPoint.z);
+    float column=angle*48.;
+    float y=localPoint.y;
+    float rib=cos(column);
+    float stitch=cos(y*100.+2.8*abs(fract(column/6.2831853)-.5)*2.);
+    float knit=mix(.16*rib,.05*rib+.107*stitch,smoothstep(.193,.216,y));
+    float fade=1.-smoothstep(.85,2.7,fwidth(column)+fwidth(y*80.));
+    diffuseColor.rgb*=1.+knit*fade;
+    diffuseColor.rgb*=mix(vec3(1.,.74,.81),vec3(1.),smoothstep(.175,.31,y));
+  `,
+  wifFace: `
+    float x=abs(localPoint.x);
+    float d=-.155+.113*smoothstep(.16,.51,x)-localPoint.y-.67*max(0.,.26-localPoint.z);
+    float aa=max(.002,.58*fwidth(d));
+    diffuseColor.rgb=mix(diffuseColor.rgb,vec3(1.,.9,.716),smoothstep(-aa,aa,d));
+  `,
+  wifBib: `
+    float d=localPoint.z-.334+.135*localPoint.y;
+    float aa=max(.002,.58*fwidth(d));
+    diffuseColor.rgb=mix(diffuseColor.rgb,vec3(1.,.9,.716),smoothstep(-aa,aa,d));
+  `,
   clay,
   clayBelly: `
     float patchZ=localPoint.z-.32-.105*localPoint.y;

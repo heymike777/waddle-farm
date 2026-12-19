@@ -152,9 +152,9 @@ struct Field {
     // Ten u32 deadlines in the former padding at field offset 108.
     // Each garden owns its own hand. Field zero also stores 2+2 pen roles and 5 crew.
     until: u32,
-    // In field one these 40 bytes (388..428) are WD1 outfit preferences.
+    // Field one uses bytes 388..428 for WD1 or WD2 outfit preferences.
     shifts: [u32; 9],
-    spare: [u8; 4], // Field zero stores lifetime crystals, field one the WD1 tag.
+    spare: [u8; 4], // Field zero stores lifetime crystals, field one the wardrobe tag and hero.
     reserved: [[u8; 11]; 4],
     layout: [u8; 3],
 }
@@ -434,9 +434,9 @@ impl Farm {
     }
 
     // Cosmetic preferences only. Never use these IDs as proof of Core ownership.
-    // Append-only IDs in src/outfits.js, 18 pairs of bytes. Zero means no preset.
+    // Keep WD1 until a player saves a character outside its 18 slots.
     fn equip(&mut self, payload: &[u8]) -> ProgramResult {
-        let &[hero @ 1..=18, hat @ 1..=6, pack @ 1..=7, glasses @ 1..=4, effect @ 1..=4] = payload
+        let &[hero @ 1..=19, hat @ 1..=6, pack @ 1..=7, glasses @ 1..=4, effect @ 1..=4] = payload
         else {
             return Err(INVALID);
         };
@@ -444,11 +444,17 @@ impl Farm {
         let rev = self.rev.checked_add(1).ok_or(INVALID)?;
         let field = &mut self.fields[1];
         let index = usize::from(hero - 1);
-        let shift = 16 * (index % 2);
-        let word = field.shifts.get_mut(index / 2).ok_or(INVALID)?;
-        let look = u32::from_le_bytes([hat | (pack << 4), glasses | (effect << 4), 0, 0]);
-        *word = (*word & !(0xffff << shift)) | (look << shift);
-        field.spare = [b'W', b'D', b'1', hero];
+        if hero <= 18 && &field.spare[..3] != b"WD2" {
+            let shift = 16 * (index % 2);
+            let word = &mut field.shifts[index / 2];
+            let look = u32::from_le_bytes([hat | (pack << 4), glasses | (effect << 4), 0, 0]);
+            *word = (*word & !(0xffff << shift)) | (look << shift);
+            field.spare = [b'W', b'D', b'1', hero];
+        } else {
+            field.compact_wardrobe();
+            field.set_outfit(index, hat, pack, glasses, effect);
+            field.spare = [b'W', b'D', b'2', hero];
+        }
         self.rev = rev;
         Ok(())
     }
@@ -475,6 +481,34 @@ impl Farm {
 }
 const FIELD_TAG: [u8; 3] = *b"FD1";
 impl Field {
+    fn compact_wardrobe(&mut self) {
+        if &self.spare[..3] == b"WD2" {
+            return;
+        }
+        let old = std::mem::take(&mut self.shifts);
+        if &self.spare[..3] != b"WD1" {
+            return;
+        }
+        for i in 0..18 {
+            let [a, b, _, _] = (old[i / 2] >> (16 * (i % 2))).to_le_bytes();
+            if a != 0 || b != 0 {
+                self.set_outfit(i, a & 15, a >> 4, b & 15, b >> 4);
+            }
+        }
+    }
+
+    // WD2 stores three ten-bit outfits per u32. Hat and pack keep their
+    // one-based IDs so zero still means unset. Glasses and effects use 0..3.
+    fn set_outfit(&mut self, index: usize, hat: u8, pack: u8, glasses: u8, effect: u8) {
+        let look = u32::from(hat & 7)
+            | (u32::from(pack & 7) << 3)
+            | (u32::from(glasses.wrapping_sub(1) & 3) << 6)
+            | (u32::from(effect.wrapping_sub(1) & 3) << 8);
+        let shift = 10 * (index % 3);
+        let word = &mut self.shifts[index / 3];
+        *word = (*word & !(0x3ff << shift)) | (look << shift);
+    }
+
     fn upgrade(&mut self, timers: &[u8], hills: bool) -> ProgramResult {
         self.layout = FIELD_TAG;
         self.hand_position = (0, 0);

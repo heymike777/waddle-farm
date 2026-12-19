@@ -1,5 +1,5 @@
 // Append only. These 1-based wire IDs must survive changes in catalog display order.
-// See Farm::equip. Two bytes per character, zero means no saved look.
+// See Farm::equip. Both formats reserve zero for an unset outfit.
 const heroes = [
   'duck',
   'bonk',
@@ -19,6 +19,7 @@ const heroes = [
   'raydium',
   'ecosystem-call',
   'claynosaurz',
+  'dogwifhat',
 ]
 const items = {
   hats: ['none', 'straw', 'sprout', 'beanie', 'wizard', 'crown'],
@@ -37,6 +38,7 @@ export function encodeOutfit({ character, look }) {
 
 export function decodeWardrobe(bytes) {
   const character = heroes[bytes[427] - 1]
+  const compact = bytes[426] === 50 // WD2
   if (
     !character ||
     bytes[472] !== 70 ||
@@ -44,17 +46,23 @@ export function decodeWardrobe(bytes) {
     bytes[474] !== 49 ||
     bytes[424] !== 87 ||
     bytes[425] !== 68 ||
-    bytes[426] !== 49
+    (!compact && (bytes[426] !== 49 || bytes[427] > 18))
   )
     return
   const looks = {}
+  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength)
   for (const [index, hero] of heroes.entries()) {
-    const start = 388 + 2 * index
-    const packed = bytes[start] | (bytes[start + 1] << 8)
+    if (!compact && index >= 18) break
+    const packed = compact
+      ? (view.getUint32(388 + 4 * Math.floor(index / 3), true) >>> (10 * (index % 3))) & 1023
+      : view.getUint16(388 + 2 * index, true)
     if (!packed) continue
+    const ids = compact
+      ? [packed & 7, (packed >> 3) & 7, 1 + ((packed >> 6) & 3), 1 + (packed >> 8)]
+      : [packed & 15, (packed >> 4) & 15, (packed >> 8) & 15, packed >> 12]
     const look = {}
     for (const [i, [slot, list]] of Object.entries(items).entries()) {
-      const id = (packed >> (4 * i)) & 15
+      const id = ids[i]
       if (list[id - 1]) look[slot] = list[id - 1]
     }
     looks[hero] = look

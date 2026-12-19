@@ -11,6 +11,7 @@ import { magicblock } from './src/magicblock.js'
 import { orca } from './src/orca.js'
 import { raydium } from './src/raydium.js'
 import { claynosaurz } from './src/claynosaurz.js'
+import { dogwifhat } from './src/dogwifhat.js'
 import { ecosystemCall } from './src/ecosystem-call.js'
 import { helius } from './src/helius.js'
 import { solana } from './src/solana.js'
@@ -35,6 +36,7 @@ for (const [name, make, height] of [
   ['Solana', solana, 0.155],
   ['Solana Ecosystem Call', ecosystemCall, 0.155],
   ['Claynosaurz', claynosaurz, 0.142],
+  ['dogwifhat', dogwifhat, 0.142],
   ['POPCAT', popcat, 0.133],
   ['Duckling', duck, 0.103],
   ['BONK Dog', bonk, 0.15],
@@ -64,6 +66,7 @@ for (const [name, make] of [
   ['Raydium', raydium],
   ['Solana Ecosystem Call', ecosystemCall],
   ['Claynosaurz', claynosaurz],
+  ['dogwifhat', dogwifhat],
   ['Helius', helius],
   ['Solana', solana],
   ['POPCAT', popcat],
@@ -167,6 +170,25 @@ for (const [name, make] of [
         }
       }
     })
+
+test('dogwifhat perks up on every pickup and swaps its knitted hat for equipped hats', () => {
+  for (const { id: hats } of catalog.hats) {
+    const dog = dogwifhat(new Group(), { hats, backpacks: 'crate' })
+    const pose = (t) => dog.animate(t, 0, 0, 0, 0)
+    pose(0)
+    assert.equal(Boolean(dog.beanie), hats === 'none')
+    const idle = dog.beanie?.position.y
+    for (const t of [1, 1.28]) {
+      dog.collect(t)
+      pose(t + 0.16)
+      assert.ok(dog.tongue.scale.y > 0.9)
+      if (dog.beanie) assert.ok(dog.beanie.position.y > idle + 0.08)
+    }
+    pose(2)
+    assert.ok(dog.tongue.scale.y < 0.01)
+    if (dog.beanie) assert.equal(dog.beanie.position.y, idle)
+  }
+})
 
 test('Claynosaurz opens its jaw and fans out the frill on repeated pickups', () => {
   for (const hats of ['none', 'straw']) {

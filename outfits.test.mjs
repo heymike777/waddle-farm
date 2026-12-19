@@ -12,31 +12,59 @@ const storage = () => {
   return { getItem: (k) => values.get(k) ?? null, setItem: (k, v) => values.set(k, v) }
 }
 
-test('every hero and catalog entry round-trips independently through WD1', () => {
-  const data = Buffer.alloc(chapterSize)
-  data[0] = 3
-  data.write('FD1', 273)
+for (const tag of ['WD1', 'WD2'])
+  test(tag + ' outfits round-trip independently for every supported hero and item', () => {
+    const data = Buffer.alloc(chapterSize)
+    data[0] = 3
+    data.write('FD1', 273)
+    data.write('FD1', 472)
+    const decode = () => decodeFarm(data, '1'.repeat(32)).wardrobe
+    assert.equal(decode(), undefined)
+    data.write(tag, 424)
+    assert.deepEqual(encodeOutfit({ character: 'bonk', look }), [2, 3, 3, 2, 2])
+    const looks = {}
+    for (const { id: character } of catalog.characters) {
+      for (const slot of slots)
+        for (const { id } of catalog[slot]) {
+          const outfit = { ...bare, [slot]: id }
+          const [hero, h, b, g, e] = encodeOutfit({ character, look: outfit })
+          if (tag === 'WD1' && hero > 18) continue
+          data[427] = hero
+          if (tag === 'WD1') data.set([h | (b << 4), g | (e << 4)], 388 + 2 * (hero - 1))
+          else {
+            const offset = 388 + 4 * Math.floor((hero - 1) / 3)
+            const shift = 10 * ((hero - 1) % 3)
+            const packed = h | (b << 3) | ((g - 1) << 6) | ((e - 1) << 8)
+            data.writeUInt32LE((data.readUInt32LE(offset) & ~(1023 << shift)) | (packed << shift), offset)
+          }
+          looks[character] = outfit
+          assert.deepEqual(decode(), { character, looks })
+        }
+    }
+    data[472] = 0
+    assert.equal(decodeWardrobe(data), undefined)
+    assert.equal(decodeWardrobe(data.subarray(0, 276)), undefined)
+    assert.throws(() => encodeOutfit({ character: 'bonk', look: { ...look, hats: 'bogus' } }))
+  })
+
+test('dogwifhat uses the first new WD2 slot without interpreting the WD1 tag as an outfit', () => {
+  const data = Buffer.alloc(chapterSize + 8).subarray(8)
   data.write('FD1', 472)
-  const decode = () => decodeFarm(data, '1'.repeat(32)).wardrobe
-  assert.equal(decode(), undefined)
   data.write('WD1', 424)
-  assert.deepEqual(encodeOutfit({ character: 'bonk', look }), [2, 3, 3, 2, 2])
-  const looks = {}
-  for (const { id: character } of catalog.characters) {
-    for (const slot of slots)
-      for (const { id } of catalog[slot]) {
-        const outfit = { ...bare, [slot]: id }
-        const [hero, h, b, g, e] = encodeOutfit({ character, look: outfit })
-        data[427] = hero
-        data.set([h | (b << 4), g | (e << 4)], 388 + 2 * (hero - 1))
-        looks[character] = outfit
-        assert.deepEqual(decode(), { character, looks })
-      }
-  }
-  data[472] = 0
+  data[427] = 19
   assert.equal(decodeWardrobe(data), undefined)
-  assert.equal(decodeWardrobe(data.subarray(0, 276)), undefined)
-  assert.throws(() => encodeOutfit({ character: 'bonk', look: { ...look, hats: 'bogus' } }))
+  assert.deepEqual(encodeOutfit({ character: 'dogwifhat', look }), [19, 3, 3, 2, 2])
+  // Match the migration fixture in program/src/tests.rs, including slots 18 and 19.
+  data.write('WD2', 424)
+  data.writeUInt32LE(0x07c << 20, 408)
+  data.writeUInt32LE(0x3fe, 412)
+  assert.deepEqual(decodeWardrobe(data), {
+    character: 'dogwifhat',
+    looks: {
+      claynosaurz: { hats: 'beanie', backpacks: 'reef', glasses: 'round', effects: 'none' },
+      dogwifhat: { hats: 'crown', backpacks: 'reef', glasses: 'hearts', effects: 'rainbow' },
+    },
+  })
 })
 
 test('old preferences migrate once, rollup overrides local, ownership gates paid slots', () => {

@@ -167,7 +167,7 @@ function arm(parent, s) {
 
 // A Shiba's tail holds a compact curl above the hips. With a pack, the
 // first stretch passes under the bag and the tip curls to one side.
-function shibaTail(body, packed) {
+export function shibaTail(body, packed, fur = orange) {
   const { smoothstep, lerp } = T.MathUtils
   const radius = (u) => (0.082 + 0.096 * smoothstep(u, 0.13, 0.66)) * (1 - smoothstep(u, 0.76, 1))
   const { mesh, wag } = tailTube(
@@ -192,7 +192,7 @@ function shibaTail(body, packed) {
   )
   const { uv } = mesh.attributes
   const colors = new T.BufferAttribute(new Float32Array(uv.count * 3), 3)
-  const coat = new T.Color(orange),
+  const coat = new T.Color(fur),
     tip = new T.Color(cream),
     color = new T.Color()
   for (let i = 0; i < uv.count; i++) {

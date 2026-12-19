@@ -551,7 +551,7 @@ fn wardrobe_updates_only_revision_and_selected_preset() {
         &[1, 1, 1, 1][..],
         &[1, 1, 1, 1, 1, 1],
         &[0, 1, 1, 1, 1],
-        &[19, 1, 1, 1, 1],
+        &[20, 1, 1, 1, 1],
         &[1, 7, 1, 1, 1],
         &[1, 1, 8, 1, 1],
         &[1, 1, 1, 5, 1],
@@ -560,6 +560,29 @@ fn wardrobe_updates_only_revision_and_selected_preset() {
         assert!(farm.equip(bad).is_err());
     }
     assert_eq!(borsh::to_vec(&farm).unwrap(), bytes[..PROFILE_SIZE]);
+    // Saving hero 19 migrates all 18 slots, including gaps. No other profile
+    // bytes may change, especially the adjacent worker and truck ledgers.
+    farm.equip(&[19, 6, 7, 4, 4]).unwrap();
+    bytes[73] += 1;
+    for (i, chunk) in bytes[388..424].chunks_exact_mut(4).enumerate() {
+        let word: u32 = match i {
+            0 => 0x34b | (0x3fe << 10),
+            2 => 0x009 << 20,
+            3 => 0x11c | (0x2d6 << 10) | (0x0da << 20),
+            4 => 0x275 | (0x13c << 10) | (0x0a2 << 20),
+            5 => 0x315 | (0x1f3 << 10) | (0x07c << 20),
+            6 => 0x3fe,
+            _ => 0,
+        };
+        chunk.copy_from_slice(&word.to_le_bytes());
+    }
+    bytes[424..428].copy_from_slice(b"WD2\x13");
+    assert_eq!(borsh::to_vec(&farm).unwrap(), bytes[..PROFILE_SIZE]);
+    let mut compact = Farm::decode(&bytes).unwrap();
+    compact.equip(&[2, 1, 1, 1, 1]).unwrap();
+    assert_eq!(compact.fields[1].shifts[0], 0x34b | (9 << 10));
+    assert_eq!(compact.fields[1].shifts[6], 0x3fe);
+    assert_eq!(compact.fields[1].spare, *b"WD2\x02");
     farm.version = 1;
     assert!(farm.equip(&[1; 5]).is_err());
     farm.version = 2;
