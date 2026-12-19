@@ -21,6 +21,7 @@ import { solana } from './src/solana.js'
 import { popcat } from './src/popcat.js'
 import { catalog } from './src/wardrobe.js'
 import { carrotStack } from './src/cargo.js'
+import { harvestDelay } from './src/rules.js'
 
 const ducks = Object.entries(valley).map(([id, { name }]) => [
   name,
@@ -191,6 +192,35 @@ test('Simon keeps both fists in the rotating wardrobe preview throughout the fle
       assert.ok(Math.hypot(p.x, p.z) + 0.22 < 3.77 / 2)
     }
   }
+})
+
+test('Simon makes one continuous flex while running through a row of carrots', () => {
+  const host = simon(new Group())
+  const pose = (t) => host.animate(t, 14.6 * t, 1, 0, 0)
+  const hands = () => host.arms.map(({ hand }) => hand.getWorldPosition(new Vector3()))
+  pose(0)
+  const rest = host.arms[0].biceps.scale.x
+  let previous = rest
+  let lowering = false
+  for (let frame = 0; frame <= 64; frame++) {
+    const t = (frame * harvestDelay) / 4
+    pose(t)
+    if (frame % 4 === 0) {
+      const before = hands()
+      host.collect(t)
+      pose(t)
+      hands().forEach((p, i) => assert.ok(p.distanceTo(before[i]) < 1e-6, 'Pickup snapped a fist'))
+    }
+    const width = host.arms[0].biceps.scale.x
+    if (lowering) assert.ok(width <= previous, 'Flex restarted during the same row')
+    if (width < previous) lowering = true
+    previous = width
+  }
+  assert.ok(lowering)
+  assert.equal(previous, rest)
+  host.collect(3)
+  pose(3.21)
+  assert.ok(host.arms[0].biceps.scale.x > rest)
 })
 
 test('Simon flexes both arms and relaxes after repeated pickups with every hat', () => {
