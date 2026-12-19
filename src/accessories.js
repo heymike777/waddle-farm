@@ -410,6 +410,7 @@ export function dress(root, head, look, character) {
     simon: 0.454,
     'honey-bear': 0.446,
     'banana-scout': 0.465,
+    meteora: 0.419,
   }
   const crownHeight = {
     duck: 0.49,
@@ -432,6 +433,7 @@ export function dress(root, head, look, character) {
     simon: 0.546,
     'honey-bear': 0.543,
     'banana-scout': 0.557,
+    meteora: 0.522,
   }
   const y = (look.hats === 'crown' ? crownHeight : hatHeight)[character]
   hat.rotation.y = straw ? -0.412 : 0
@@ -440,7 +442,10 @@ export function dress(root, head, look, character) {
   hat.position.z = straw ? -0.089 : -0.021
   const animateHat = accessory(group(hat), look.hats)
   const glasses = group(head, 0, duck ? 0.009 : 0.093, duck ? 0.622 : 0.61)
-  if (character === 'banana-scout') {
+  if (character === 'meteora') {
+    glasses.position.set(0, 0.064, 0.647)
+    glasses.scale.setScalar(1.077)
+  } else if (character === 'banana-scout') {
     glasses.position.set(0, 0.065, 0.731)
     glasses.scale.setScalar(1.015)
   } else if (character === 'honey-bear') {

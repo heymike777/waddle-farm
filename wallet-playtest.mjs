@@ -781,6 +781,7 @@ try {
     [23, 'honey-bear'],
     [24, 'banana-scout'],
     [25, 'pengu'],
+    [26, 'meteora'],
     [21, 'superteam'],
     [20, 'kumeka-team'],
     [19, 'dogwifhat'],

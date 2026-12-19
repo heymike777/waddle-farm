@@ -551,7 +551,7 @@ fn wardrobe_updates_only_revision_and_selected_preset() {
         &[1, 1, 1, 1][..],
         &[1, 1, 1, 1, 1, 1],
         &[0, 1, 1, 1, 1],
-        &[26, 1, 1, 1, 1],
+        &[27, 1, 1, 1, 1],
         &[1, 7, 1, 1, 1],
         &[1, 1, 8, 1, 1],
         &[1, 1, 1, 5, 1],
@@ -604,6 +604,10 @@ fn wardrobe_updates_only_revision_and_selected_preset() {
     pengu.equip(&[24, 6, 7, 4, 4]).unwrap();
     assert_eq!(pengu.fields[1].shifts[7], 0x3fe << 20);
     assert_eq!(pengu.fields[1].shifts[8], 0x262);
+    // Meteora shares the final word with PENGU.
+    pengu.equip(&[26, 1, 2, 1, 1]).unwrap();
+    assert_eq!(pengu.fields[1].shifts[8], 0x262 | (17 << 10));
+    assert_eq!(pengu.fields[1].spare, *b"WD2\x1a");
     // Saving hero 19 migrates all 18 slots, including gaps. No other profile
     // bytes may change, especially the adjacent worker and truck ledgers.
     farm.equip(&[19, 6, 7, 4, 4]).unwrap();

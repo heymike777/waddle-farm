@@ -19,6 +19,7 @@ import { ecosystemCall } from './src/ecosystem-call.js'
 import { helius } from './src/helius.js'
 import { honeyBear } from './src/honey-bear.js'
 import { bananaScout } from './src/banana-scout.js'
+import { meteora } from './src/meteora.js'
 import { solana } from './src/solana.js'
 import { popcat } from './src/popcat.js'
 import { catalog } from './src/wardrobe.js'
@@ -108,6 +109,7 @@ for (const [name, make] of [
   ['Simon', simon],
   ['Honey Bear', honeyBear],
   ['Banana Scout', bananaScout],
+  ['Meteora', meteora],
   ['Helius', helius],
   ['Solana', solana],
   ['POPCAT', popcat],
@@ -211,6 +213,33 @@ for (const [name, make] of [
         }
       }
     })
+
+test('Meteora launches one rising meteor per streak and resets between rows', () => {
+  const hero = meteora(new Group())
+  const { meteor } = hero
+  hero.animate(0, 0, 0, 0, 0)
+  meteor.updateWorldMatrix(true, false)
+  assert.ok(meteor.matrixWorld.elements.every(Number.isFinite))
+  assert.ok(meteor.scale.x < 0.01)
+  for (const start of [1, 3]) {
+    let launches = 0
+    let lastHeight = 0
+    for (let frame = 0; frame < 150; frame++) {
+      const t = start + (frame * harvestDelay) / 10
+      if (frame % 10 === 0) hero.collect(t)
+      hero.animate(t, t * 14.6, 1, 0, Math.sin(t))
+      if (meteor.scale.x < 0.01) {
+        lastHeight = 0
+        continue
+      }
+      if (!lastHeight) launches++
+      assert.ok(meteor.position.y > lastHeight)
+      lastHeight = meteor.position.y
+    }
+    assert.equal(launches, 1)
+    assert.ok(meteor.scale.x < 0.01)
+  }
+})
 
 test('PENGU balances one snowflake above the flipper per harvest streak', () => {
   const hero = makeHero('pengu')

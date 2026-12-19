@@ -33,6 +33,7 @@ export const catalog = {
     { ...item('superteam', 'Superteam'), collection: 'Solana' },
     { ...item('honey-bear', 'Honey Bear'), collection: 'Solana' },
     { ...item('banana-scout', 'Banana Scout'), collection: 'Solana' },
+    { ...item('meteora', 'Meteora'), collection: 'Solana' },
   ],
   hats: [
     none,
