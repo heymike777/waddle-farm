@@ -551,7 +551,7 @@ fn wardrobe_updates_only_revision_and_selected_preset() {
         &[1, 1, 1, 1][..],
         &[1, 1, 1, 1, 1, 1],
         &[0, 1, 1, 1, 1],
-        &[25, 1, 1, 1, 1],
+        &[26, 1, 1, 1, 1],
         &[1, 7, 1, 1, 1],
         &[1, 1, 8, 1, 1],
         &[1, 1, 1, 5, 1],
@@ -596,6 +596,14 @@ fn wardrobe_updates_only_revision_and_selected_preset() {
         simon.fields[1].shifts[5],
         0x315 | (0x1f3 << 10) | (0x07c << 20)
     );
+    // PENGU starts the final word immediately before the WD2 marker.
+    let mut pengu = Farm::decode(&bytes).unwrap();
+    pengu.equip(&[25, 2, 4, 2, 3]).unwrap();
+    assert_eq!(pengu.fields[1].shifts[8], 0x262);
+    assert_eq!(pengu.fields[1].spare, *b"WD2\x19");
+    pengu.equip(&[24, 6, 7, 4, 4]).unwrap();
+    assert_eq!(pengu.fields[1].shifts[7], 0x3fe << 20);
+    assert_eq!(pengu.fields[1].shifts[8], 0x262);
     // Saving hero 19 migrates all 18 slots, including gaps. No other profile
     // bytes may change, especially the adjacent worker and truck ledgers.
     farm.equip(&[19, 6, 7, 4, 4]).unwrap();

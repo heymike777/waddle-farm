@@ -32,7 +32,8 @@ function model(build) {
 }
 export function makeHero(id, look) {
   if (valley[id]) return model((tree) => valleyDuck(tree, id, look))
-  if (id === 'pudgy-blue' || id === 'pudgy-pink') return model((tree) => penguin(tree, id, look))
+  if (id === 'pudgy-blue' || id === 'pudgy-pink' || id === 'pengu')
+    return model((tree) => penguin(tree, id, look))
   return model((tree) =>
     ({
       duck,
@@ -188,7 +189,7 @@ export function studio(renderer, canvas, cardSize = 192) {
     if (preview) disposeModel(preview.graphics)
     preview = makeHero(id, look)
     preview.nextPop = 0
-    preview.span = id === 'jupiter' || id === 'helius' ? 3.74 : 3.38
+    preview.span = id === 'pengu' || id === 'jupiter' || id === 'helius' ? 3.74 : 3.38
     preview.tall =
       id === 'magicblock' ||
       id === 'orca' ||

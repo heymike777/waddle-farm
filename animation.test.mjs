@@ -55,7 +55,7 @@ const ducks = Object.entries(valley).map(([id, { name }]) => [
   (root, look) => valleyDuck(root, id, look),
   0.13,
 ])
-const penguins = ['pudgy-blue', 'pudgy-pink'].map((id) => [
+const penguins = ['pudgy-blue', 'pudgy-pink', 'pengu'].map((id) => [
   id,
   (root, look) => penguin(root, id, look),
   0.115,
@@ -211,6 +211,35 @@ for (const [name, make] of [
         }
       }
     })
+
+test('PENGU balances one snowflake above the flipper per harvest streak', () => {
+  const hero = makeHero('pengu')
+  const wing = hero.arms[1].shoulder
+  const tip = new Vector3()
+  const flake = new Vector3()
+  const pose = (t) => hero.animate(t, t * 14.6, 1, 0, Math.sin(t))
+  for (const start of [0, 2]) {
+    let rises = 0
+    let visible = false
+    for (let frame = 0; frame < 150; frame++) {
+      const t = start + (frame * harvestDelay) / 10
+      if (frame % 10 === 0) hero.collect(t)
+      pose(t)
+      const up = hero.snowflake.scale.x > 0.9
+      if (up && !visible) rises++
+      visible = up
+      if (frame === 30) {
+        assert.ok(up)
+        wing.localToWorld(tip.set(0, -0.938, 0))
+        hero.snowflake.getWorldPosition(flake)
+        assert.ok(flake.y > tip.y + 0.28)
+        assert.ok(Math.abs(flake.x - tip.x) < 0.35)
+      }
+    }
+    assert.equal(rises, 1)
+    assert.ok(hero.snowflake.scale.x < 0.01)
+  }
+})
 
 test('Banana Scout tosses once per row and catches the banana before lowering the hand', () => {
   const scout = bananaScout(new Group())

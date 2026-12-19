@@ -13,6 +13,7 @@ export const catalog = {
     { ...item('jupiter', 'Jupiter Cat'), collection: 'Farm Friends' },
     { ...item('pudgy-blue', 'Pudgy Blue'), collection: 'Pudgy Penguins' },
     { ...item('pudgy-pink', 'Pudgy Pink'), collection: 'Pudgy Penguins' },
+    { ...item('pengu', 'PENGU'), collection: 'Pudgy Penguins' },
     ...Object.entries(valleyNames).map(([id, name]) => ({
       ...item(id, name),
       collection: 'Danger Valley Ducks',

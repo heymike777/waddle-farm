@@ -1,6 +1,7 @@
 import { accessory, dress } from './accessories.js'
-import { SphereGeometry } from 'three'
-import { ball, box, geometry, group, lathe, line, part, shade } from './toys.js'
+import { MathUtils, SphereGeometry } from 'three'
+import { harvestGesture } from './harvest-gesture.js'
+import { ball, box, geometry, group, lathe, line, part, ring, shade } from './toys.js'
 
 const sides = [-1, 1]
 const orange = 0xff971c
@@ -72,9 +73,77 @@ function face(head, coat, pink, hat) {
   return eyes
 }
 
+function winterScarf(body) {
+  const gold = 0xffc21a
+  const wrap = group(body, 0, 1.243, 0)
+  wrap.rotation.z = -0.056
+  ring(wrap, 0xff9609, 0, -0.038, 0, 0.477, 0.104).scale.y *= 0.933
+  ring(wrap, gold, 0, 0.039, 0, 0.491, 0.104).scale.y *= 0.939
+  const knot = group(wrap, -0.252, -0.053, 0.447)
+  knot.rotation.y = -0.419
+  ball(knot, gold, 0, 0, 0, 0.311, 0.231, 0.247)
+  const end = group(knot)
+  box(end, gold, 0, -0.285, 0, 0.222, 0.546, 0.119, 0.05)
+  for (const y of [-0.39, -0.474]) box(end, 0xfff9df, 0, y, 0, 0.225, 0.044, 0.125, 0.019)
+  for (const x of [-0.078, -0.026, 0.026, 0.078]) {
+    ball(end, 0xffa512, x, -0.565, 0, 0.051, 0.115, 0.084)
+  }
+  return end
+}
+
+function winterGreeting(body, head, eyes) {
+  const scarf = winterScarf(body)
+  const wink = group(head, 0.275, -0.024, 0.544)
+  wink.rotation.y = 0.435
+  line(
+    wink,
+    0x130f20,
+    [
+      [-0.09, -0.01, 0],
+      [0, 0.038, 0.01],
+      [0.09, -0.01, 0],
+    ],
+    0.019,
+  )
+  for (const s of sides) {
+    const blush = ball(head, 0xff8996, s * 0.315, -0.173, 0.486, 0.159, 0.069, 0.03)
+    blush.rotation.set(0.31, s * 0.54, 0, 'YXZ')
+  }
+  const snowflake = group(body)
+  for (let i = 0; i < 6; i++) {
+    const branch = group(snowflake)
+    branch.rotation.z = (Math.PI * i) / 3
+    box(branch, 0x24baff, 0, 0.127, 0, 0.054, 0.265, 0.058)
+    for (const s of sides)
+      box(branch, 0x5ddfff, s * 0.038, 0.163, 0, 0.043, 0.136, 0.046).rotation.z = -s * 0.79
+    ball(branch, 0xe7fcff, 0, 0.25, 0, 0.065)
+  }
+  ball(snowflake, 0xf3ffff, 0, 0, 0, 0.148)
+  const gesture = harvestGesture({ lift: 0.24 })
+  return {
+    snowflake,
+    collect: gesture.collect,
+    animate(t, step, motion, wing) {
+      const lift = gesture.amount(t)
+      scarf.rotation.set(-0.297 - 0.091 * motion - 0.08 * step, 0, -0.192 + 0.074 * step)
+      const close = MathUtils.smoothstep(lift, 0.44, 0.93)
+      eyes[1].scale.multiplyScalar(Math.max(0.001, 1 - close))
+      wink.scale.setScalar(Math.max(0.001, close))
+      snowflake.position.set(1.134, 1.996 + 0.281 * (1 - lift) + 0.04 * Math.sin(t * 7), 0.362)
+      snowflake.rotation.set(-0.38, 0, t * 1.8)
+      snowflake.scale.setScalar(Math.max(0.001, lift))
+      head.rotation.y += 0.265 * lift
+      head.rotation.z -= 0.131 * lift
+      wing.rotation.x = MathUtils.lerp(wing.rotation.x, -0.33, lift)
+      wing.rotation.z = MathUtils.lerp(wing.rotation.z, 1.91, lift)
+    },
+  }
+}
+
 export function penguin(parent, id, look = { hats: 'none', backpacks: 'crate' }) {
   const pink = id === 'pudgy-pink'
-  const coat = pink ? 0xff95bd : 0x639cff
+  const pengu = id === 'pengu'
+  const coat = pengu ? 0x203356 : pink ? 0xff95bd : 0x639cff
   const base = group(parent)
   const root = group(base)
   const body = group(root)
@@ -101,6 +170,7 @@ export function penguin(parent, id, look = { hats: 'none', backpacks: 'crate' })
   belly.finish = 'penguinBelly'
   const head = group(body, 0, 1.715, 0.026)
   const eyes = face(head, coat, pink, look.hats)
+  const greeting = pengu ? winterGreeting(body, head, eyes) : null
   const wear = dress(root, head, look, 'penguin')
   const harness = group(body, 0, 1.012, -0.715)
   harness.scale.set(0.89, 0.94, 0.94)
@@ -139,6 +209,8 @@ export function penguin(parent, id, look = { hats: 'none', backpacks: 'crate' })
     feet,
     harness,
     rack,
+    snowflake: greeting?.snowflake,
+    collect: greeting?.collect,
     animate(t, phase, motion, jump, turn) {
       const pass = Math.cos(phase) * motion
       const step = Math.sin(phase) * motion
@@ -156,7 +228,7 @@ export function penguin(parent, id, look = { hats: 'none', backpacks: 'crate' })
         'YXZ',
       )
       const blink = 1 - 0.94 * Math.max(0, Math.cos(2.05 * t + 2.25)) ** 430
-      for (const eye of eyes) eye.scale.y = blink
+      for (const eye of eyes) eye.scale.set(1, blink, 1)
       for (const [i, s] of sides.entries()) {
         const lift = Math.max(0, s * pass)
         const foot = feet[i].foot
@@ -165,6 +237,7 @@ export function penguin(parent, id, look = { hats: 'none', backpacks: 'crate' })
         const flap = 0.475 + 0.045 * breath + motion * 0.203 + 0.09 * lift + 3.17 * jump
         arms[i].shoulder.rotation.set(0.48 * s * step - 0.061, 0, s * flap, 'ZXY')
       }
+      greeting?.animate(t, step, motion, arms[1].shoulder)
       wear(t, phase, motion)
       packMotion?.(t)
     },

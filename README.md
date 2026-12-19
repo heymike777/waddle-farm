@@ -55,9 +55,13 @@ The **Danger Valley Ducks** collection includes Stitches, Oracle, Sol and Blaze.
 
 ![Stitches, Oracle, Sol and Blaze](preview/valley-ducks.png)
 
-Choose **Pudgy Blue** or **Pudgy Pink** under **Pudgy Penguins**. Both are free. Select **None** under Hats to show their three crown feathers.
+Choose **Pudgy Blue**, **Pudgy Pink** or **PENGU** under **Pudgy Penguins**. All three are free. Select **None** under Hats to show their three crown feathers.
 
 [![Pudgy Blue and Pudgy Pink](preview/pudgy-penguins.png)](preview/pudgy-penguins.mp4)
+
+**PENGU** wears a striped yellow scarf and winks at a snowflake once per harvest streak.
+
+[![PENGU at rest and catching a snowflake](preview/pengu.png)](preview/pengu.mp4)
 
 Under **Solana**, choose **Phantom** to float over the fields with a trail of stars, or **POPCAT** to see the tabby open its mouth when you pick crops or collect goods. Both skins are free.
 

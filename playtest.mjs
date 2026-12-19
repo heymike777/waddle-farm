@@ -225,7 +225,7 @@ try {
   await wait('total', 108)
   assert.deepEqual(errors, [])
   console.log('Backpack Exchange fit, selection, restore and delivery OK')
-  for (const id of ['pudgy-blue', 'pudgy-pink']) {
+  for (const id of ['pudgy-blue', 'pengu', 'pudgy-pink']) {
     await gear.tap()
     const card = page.locator('[data-item="' + id + '"]')
     await card.tap()
@@ -245,6 +245,7 @@ try {
     )
     await shot(id)
     if (id === 'pudgy-blue') await choose('glasses', 'round')
+    if (id === 'pengu') await choose('backpacks', 'orbit')
     await resume.tap()
     await frames(4)
     assert.equal(await gear.getAttribute('data-current'), id)
@@ -255,6 +256,9 @@ try {
   await gear.tap()
   await page.locator('[data-slot=glasses]').tap()
   assert.equal(await page.locator('[data-item=none]').getAttribute('aria-pressed'), 'true')
+  await choose('characters', 'pengu')
+  await page.locator('[data-slot=backpacks]').tap()
+  assert.equal(await page.locator('[data-item=orbit]').getAttribute('aria-pressed'), 'true')
   await choose('characters', 'pudgy-blue')
   await page.locator('[data-slot=glasses]').tap()
   assert.equal(await page.locator('[data-item=round]').getAttribute('aria-pressed'), 'true')
