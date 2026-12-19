@@ -12,6 +12,7 @@ import { orca } from './src/orca.js'
 import { raydium } from './src/raydium.js'
 import { claynosaurz } from './src/claynosaurz.js'
 import { dogwifhat } from './src/dogwifhat.js'
+import { simon } from './src/simon.js'
 import { superteam } from './src/superteam.js'
 import { kumekaTeam } from './src/kumeka-team.js'
 import { ecosystemCall } from './src/ecosystem-call.js'
@@ -41,6 +42,7 @@ for (const [name, make, height] of [
   ['dogwifhat', dogwifhat, 0.142],
   ['Kumeka Team', kumekaTeam, 0.103],
   ['Superteam', superteam, 0.142],
+  ['Simon', simon, 0.148],
   ['POPCAT', popcat, 0.133],
   ['Duckling', duck, 0.103],
   ['BONK Dog', bonk, 0.15],
@@ -73,6 +75,7 @@ for (const [name, make] of [
   ['dogwifhat', dogwifhat],
   ['Kumeka Team', kumekaTeam],
   ['Superteam', superteam],
+  ['Simon', simon],
   ['Helius', helius],
   ['Solana', solana],
   ['POPCAT', popcat],
@@ -176,6 +179,43 @@ for (const [name, make] of [
         }
       }
     })
+
+test('Simon keeps both fists in the rotating wardrobe preview throughout the flex', () => {
+  const host = simon(new Group())
+  const p = new Vector3()
+  host.collect(0)
+  for (let frame = 0; frame <= 70; frame++) {
+    host.animate(frame / 100, 0, 0, 0, 0)
+    for (const { hand } of host.arms) {
+      hand.getWorldPosition(p)
+      assert.ok(Math.hypot(p.x, p.z) + 0.22 < 3.77 / 2)
+    }
+  }
+})
+
+test('Simon flexes both arms and relaxes after repeated pickups with every hat', () => {
+  for (const { id: hats } of catalog.hats) {
+    const host = simon(new Group(), { hats, backpacks: 'crate', glasses: 'round' })
+    const pose = (t) => host.animate(t, 0, 0, 0, 0)
+    const height = (node) => node.getWorldPosition(new Vector3()).y
+    pose(0)
+    const width = host.arms[0].biceps.scale.x
+    for (const t of [1, 1.32]) {
+      host.collect(t)
+      pose(t + 0.21)
+      for (const { hand, elbow, shoulder, biceps } of host.arms) {
+        assert.ok(height(hand) > height(elbow) + 0.45)
+        assert.ok(height(elbow) > height(shoulder))
+        assert.ok(biceps.scale.x > width * 1.15)
+      }
+    }
+    pose(2.1)
+    for (const { hand, elbow, biceps } of host.arms) {
+      assert.ok(height(hand) < height(elbow))
+      assert.equal(biceps.scale.x, width)
+    }
+  }
+})
 
 test('Superteam winks and punches the air on pickup, including with a hat equipped', () => {
   for (const { id: hats } of catalog.hats) {

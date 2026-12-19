@@ -729,7 +729,7 @@ button:focus-visible {
   letter-spacing: -0.03em;
   line-height: 1.12;
 }
-#settings:has([data-item='ecosystem-call'][aria-pressed='true']) #item-name {
+#settings:has(:is([data-item='ecosystem-call'], [data-item='simon'])[aria-pressed='true']) #item-name {
   font-size: 0.96em;
   text-wrap: balance;
 }

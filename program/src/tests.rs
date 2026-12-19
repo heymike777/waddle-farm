@@ -551,7 +551,7 @@ fn wardrobe_updates_only_revision_and_selected_preset() {
         &[1, 1, 1, 1][..],
         &[1, 1, 1, 1, 1, 1],
         &[0, 1, 1, 1, 1],
-        &[22, 1, 1, 1, 1],
+        &[23, 1, 1, 1, 1],
         &[1, 7, 1, 1, 1],
         &[1, 1, 8, 1, 1],
         &[1, 1, 1, 5, 1],
@@ -574,6 +574,16 @@ fn wardrobe_updates_only_revision_and_selected_preset() {
     assert_eq!(
         kumeka.fields[1].shifts[6],
         (0x3fe << 20) | (0x262 << 10) | 17
+    );
+    // Simon starts a fresh word, even if none of heroes 19–21 are equipped.
+    let mut simon = Farm::decode(&bytes).unwrap();
+    simon.equip(&[22, 2, 4, 2, 3]).unwrap();
+    assert_eq!(simon.fields[1].spare, *b"WD2\x16");
+    assert_eq!(simon.fields[1].shifts[6], 0);
+    assert_eq!(simon.fields[1].shifts[7], 0x262);
+    assert_eq!(
+        simon.fields[1].shifts[5],
+        0x315 | (0x1f3 << 10) | (0x07c << 20)
     );
     // Saving hero 19 migrates all 18 slots, including gaps. No other profile
     // bytes may change, especially the adjacent worker and truck ledgers.

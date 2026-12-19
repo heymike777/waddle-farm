@@ -344,28 +344,30 @@ try {
   await resume.tap()
   assert.deepEqual(errors, [])
   console.log('Raydium mobile selection and outfit restore OK')
-  await gear.tap()
-  await page.getByRole('button', { name: 'Eno · Ecosystem Call', exact: true }).tap()
-  await wait('item-name', 'Eno · Ecosystem Call')
-  await characterNumber('ecosystem-call')
-  await shot('ecosystem-call-mobile')
-  await choose('glasses', 'round')
-  await resume.tap()
-  await page.reload()
-  await frames(5)
-  assert.equal(await gear.getAttribute('data-current'), 'ecosystem-call')
-  await gear.tap()
-  await page.locator('[data-slot=glasses]').tap()
-  assert.equal(await page.locator('[data-item=round]').getAttribute('aria-pressed'), 'true')
-  await resume.tap()
-  assert.deepEqual(errors, [])
-  console.log('Eno · Ecosystem Call mobile selection and outfit restore OK')
+  for (const [id, name] of [
+    ['ecosystem-call', 'Eno · Ecosystem Call'],
+    ['simon', 'Simon · Ecosystem Call'],
+  ]) {
+    await gear.tap()
+    await page.getByRole('button', { name, exact: true }).tap()
+    await wait('item-name', name)
+    await characterNumber(id)
+    await shot(id + '-mobile')
+    await choose('glasses', 'round')
+    await resume.tap()
+    await page.reload()
+    await frames(5)
+    assert.equal(await gear.getAttribute('data-current'), id)
+    await gear.tap()
+    await page.locator('[data-slot=glasses]').tap()
+    assert.equal(await page.locator('[data-item=round]').getAttribute('aria-pressed'), 'true')
+    await resume.tap()
+    assert.deepEqual(errors, [])
+    console.log(name + ' mobile selection and outfit restore OK')
+  }
 
   await gear.tap()
-  assert.ok(
-    await visibleChoice(page.locator('[data-item=ecosystem-call]')),
-    'Reopening reveals the current character',
-  )
+  assert.ok(await visibleChoice(page.locator('[data-item=simon]')), 'Reopening reveals the current character')
   await page.getByRole('button', { name: 'Claynosaurz', exact: true }).tap()
   await wait('item-name', 'Claynosaurz')
   await characterNumber('claynosaurz')

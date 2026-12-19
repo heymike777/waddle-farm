@@ -8,6 +8,47 @@ const clay = `
     diffuseColor.rgb*=1.+.045*grain*(1.-smoothstep(.85,2.4,fwidth(ridge)));
   `
 const details = {
+  simonFace: `
+    float x=abs(localPoint.x), y=localPoint.y, z=localPoint.z;
+    float temple=smoothstep(.33,.56,x);
+    float hairline=.367+.055*smoothstep(.0,.28,x)-.303*temple-.57*(1.-smoothstep(-.25,.25,z));
+    float fadeLine=y-hairline;
+    float aa=max(.004,.6*fwidth(fadeLine));
+    float grain=fract(sin(dot(floor(localPoint*125.),vec3(3.1,17.4,8.5)))*471.37);
+    grain=(grain-.5)*(1.-smoothstep(.72,1.8,fwidth(x+y)*125.));
+    vec3 buzz=mix(vec3(.212,.108,.073),vec3(.063,.032,.03),smoothstep(.03,.24,fadeLine));
+    diffuseColor.rgb=mix(diffuseColor.rgb,buzz*(1.+grain*.51),smoothstep(-.018-aa,.018+aa,fadeLine));
+    float cheek=-.303+.199*smoothstep(.06,.388,x)+.36*smoothstep(.49,.59,x);
+    float jaw=min(cheek-y,z-.098+.414*max(0.,-y));
+    aa=max(.006,.61*fwidth(jaw));
+    vec3 beard=mix(vec3(.044,.018,.02),vec3(.087,.041,.032),smoothstep(-.58,-.06,y));
+    diffuseColor.rgb=mix(diffuseColor.rgb,beard*(1.+grain*.34),smoothstep(-aa,aa,jaw));
+  `,
+  simonJersey: `
+    // The college-style 23 follows the curve of the chest.
+    float x=atan(localPoint.x*.779,localPoint.z)*.606;
+    float y=localPoint.y-.91;
+    float u=abs(x)-.156;
+    float horizontal=max(abs(u)-.117,abs(abs(y)-.155)-.034);
+    float middle=max(abs(u)-.11,abs(y)-.034);
+    float stem=max(abs((x<0. && y>0. ? -u : u)-.087)-.03,abs(y)-.157);
+    float d=min(stem,min(horizontal,middle));
+    d=max(d,abs(u)+abs(y)-.267);
+    float aa=max(.002,.58*fwidth(d));
+    diffuseColor.rgb*=.91+.09*cos(76.*x)*(1.-smoothstep(.016,.038,fwidth(x)));
+    diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.99,.9,.82),1.-smoothstep(.014-aa,.014+aa,d));
+    diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.9,.019,.042),1.-smoothstep(-aa,aa,d));
+    float side=abs(localPoint.x)-.425+.235*(localPoint.y-1.42);
+    float piping=min(side,localPoint.y-1.22);
+    aa=max(.002,.58*fwidth(piping));
+    diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.88,.02,.036),1.-smoothstep(.032-aa,.032+aa,abs(piping)));
+    diffuseColor.rgb=mix(diffuseColor.rgb,vec3(1.,.945,.84),1.-smoothstep(.011-aa,.011+aa,abs(piping)));
+    float neck=localPoint.y-1.482-.35*abs(x);
+    aa=max(.003,.57*fwidth(neck));
+    diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.87,.014,.033),smoothstep(-aa,aa,neck));
+    diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.98,.921,.88),smoothstep(.029-aa,.029+aa,neck));
+    diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.91,.437,.21),smoothstep(.051-aa,.051+aa,neck));
+  `,
   kumekaHorn: `
     float stripe=sin(9.*3.141593*localPoint.y);
     float aa=max(.012,.55*fwidth(stripe));

@@ -87,6 +87,10 @@ The free **Raydium** manta ray glides above the fields. On pickup its fins sprea
 
 [![Eno at rest and on air](preview/ecosystem-call.png)](preview/ecosystem-call.mp4)
 
+**Simon** joins Eno in the Solana collection. He wears a black number 23 jersey and a silver Solana pendant. On pickup he grins and flexes both arms. His outfit is saved separately from Eno's.
+
+[![Simon at rest and flexing](preview/simon.png)](preview/simon.mp4)
+
 The free **Claynosaurz** triceratops fans out its spotted frill and gives a little roar with a burst of clay confetti on pickup. Hats replace its brow horns.
 
 [![Claynosaurz at rest and on pickup](preview/claynosaurz.png)](preview/claynosaurz.mp4)

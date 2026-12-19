@@ -753,6 +753,8 @@ try {
   assert.equal(approvals, 2)
   page.off('request', track)
   console.log('Adventure map without a separate practice tab OK')
+  // Card order can differ from the stable on-chain IDs.
+  const characterNumber = (id) => catalog.characters.findIndex((entry) => entry.id === id) + 1
   for (const [id, hero] of [
     ['phantom', 10],
     ['popcat', 11],
@@ -766,7 +768,7 @@ try {
   ]) {
     await page.locator('#gear').tap()
     await page.locator('[data-item=' + id + ']').tap()
-    await wait('rarity', `Character ${hero} of ${catalog.characters.length}`)
+    await wait('rarity', `Character ${characterNumber(id)} of ${catalog.characters.length}`)
     await page.locator('#resume').tap()
     await page.locator('#settings').waitFor({ state: 'hidden' })
     assert.equal(farm[427], hero)
@@ -775,19 +777,21 @@ try {
   assert.deepEqual([...farm.subarray(406, 424)], Array(9).fill([0x21, 0x11]).flat())
   let outfits = 0
   for (const [hero, id] of [
+    [22, 'simon'],
     [21, 'superteam'],
     [20, 'kumeka-team'],
     [19, 'dogwifhat'],
   ]) {
     await tap('#gear')
     await page.locator('[data-item=' + id + ']').tap()
-    await wait('rarity', 'Character ' + hero + ' of ' + catalog.characters.length)
+    await wait('rarity', 'Character ' + characterNumber(id) + ' of ' + catalog.characters.length)
     await page.locator('#resume').tap()
     await page.locator('#settings').waitFor({ state: 'hidden' })
     assert.equal(farm.toString('ascii', 424, 427), 'WD2')
     assert.equal(farm[427], hero)
-    outfits |= 17 << ((hero - 19) * 10)
+    if (hero < 22) outfits |= 17 << ((hero - 19) * 10)
     assert.equal(farm.readUInt32LE(412), outfits)
+    assert.equal(farm.readUInt32LE(416), 17)
     assert.equal(await page.locator('#gear').getAttribute('data-current'), id)
   }
   await tap('#gear')
@@ -802,6 +806,7 @@ try {
   assert.equal(farm[427], 6)
   assert.equal(farm.readUInt32LE(392) >>> 20, 19)
   assert.equal(farm.readUInt32LE(412), outfits)
+  assert.equal(farm.readUInt32LE(416), 17)
   await page.evaluate(() => {
     for (const key of Object.keys(localStorage))
       if (key.startsWith('pocket-harvest.wardrobe.')) localStorage.removeItem(key)
