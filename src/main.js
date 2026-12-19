@@ -2,7 +2,9 @@ import './depot.css'
 import { rowDepth, bridgeX, south, column, across, adjacent, offset, bridgeBounds } from './roads.js'
 import { detour } from './depot-workers.js'
 import { logistics, depotSigns } from './depot.js'
-import { sitesAt, quote, hireOp, couriers, limit } from './supply.js'
+import { entrances } from './warehouse.js'
+import { openRoom, keepInRoom, roomTarget } from './warehouse-room.js'
+import { sitesAt, quote, hireOp, couriers } from './supply.js'
 import { assistant, stepAssistant } from './assistant.js'
 import {
   capacity as bagCapacity,
@@ -74,10 +76,15 @@ let hills = saved?.active === 1
 let stage = saved?.active ?? 0
 let movingZone = false,
   purchasing = false
-let work
+let work, room
 const producing = () => work && !gameModes.active
 const paused = () =>
-  movingZone || roster.paused || $('account').open || $('freight').open || $('farm-map').open || gameModes.paused
+  movingZone ||
+  roster.paused ||
+  $('account').open ||
+  $('freight').open ||
+  $('farm-map').open ||
+  gameModes.paused
 const canvas = $('game'),
   scene = new T.Scene()
 canvas.setAttribute('aria-label', copy.controls)
@@ -104,6 +111,7 @@ rim.position.set(1, 3, -6)
 scene.add(rim)
 const camera = new T.OrthographicCamera(-8, 8, 5, -5, 0.1, 95)
 const render = softLight(renderer, camera)
+let renderRoom
 let width, height, viewW, viewH, pitch, foreshorten, portrait
 function resize() {
   width = innerWidth
@@ -161,8 +169,13 @@ const atWorkshop = () => saved && stage === 0 && !gameModes.active && player.x >
 window.addEventListener('resize', () => {
   resize()
   if (paused()) {
-    updateCamera(0)
-    render(scene)
+    if (room) {
+      room.project(account.state, 0)
+      renderRoom(room.scene)
+    } else {
+      updateCamera(0)
+      render(scene)
+    }
   }
 })
 const focus = new T.Vector3(0.22, 0, -1.49)
@@ -176,6 +189,13 @@ function updateCamera(dt) {
     player.x + inset,
   )
   if (saved && !gameModes.active) follow += (player.x - follow) * squash((Math.abs(player.x) - 2.5) / 3)
+  const entrance = saved?.depot && !gameModes.active && entrances.get(stage)
+  if (entrance && portrait) {
+    const near = 1 - T.MathUtils.smoothstep(distance(entrance), 3.2, 4.9)
+    const inset = viewW / 2 - 1.98
+    const framed = T.MathUtils.clamp(follow, entrance.x - inset, entrance.x + inset)
+    follow += (framed - follow) * portrait * near
+  }
   if (inPen() && portrait) {
     // Leave room for the animal and price beside the west arrow on narrow screens.
     const pad = buildSites[stage][0]
@@ -232,9 +252,12 @@ function updateCamera(dt) {
   orderUI.classList.toggle('edge', x > width)
 }
 // Dynamic instances keep their geometry when switching crop or entering practice.
-function crop() {
-  if (!saved) return carrot(actors)
-  const root = group(actors)
+const luggage = new T.Group(),
+  personal = new T.Group()
+scene.add(personal)
+function crop(parent = actors) {
+  if (!saved) return carrot(parent)
+  const root = group(parent)
   root.veg = carrot(root)
   root.spud = potato(root)
   return root
@@ -257,8 +280,8 @@ function restorePlots() {
 function hide(o) {
   o.position.y = -60
 }
-const load = Array.from({ length: 10 }, () => crop())
-const drawCargo = saved && cargoModels(actors)
+const load = Array.from({ length: 10 }, () => crop(luggage))
+const drawCargo = saved && cargoModels(luggage)
 let updateStack = carrotStack(bagOrder.length)
 let items = [],
   contents = [],
@@ -310,7 +333,7 @@ let hold = 0,
 if (latched >= 0) hold = 1
 const places = pads.map((p) => new T.Vector3(p.x, 0.12, p.z))
 const payment = Array.from({ length: 12 }, (_, i) => {
-  const o = group(actors, 0, -60, 0)
+  const o = group(luggage, 0, -60, 0)
   cyl(o, 0xf6a010, 0, 0, 0, 0.144, 0.049)
   ring(o, 0xffed58, 0, 0.033, 0, 0.11, 0.018)
   return o
@@ -689,18 +712,23 @@ function updatePads(dt) {
   animatePayment(places[near], hold)
   if (hold >= 1) void purchase(near)
 }
-function animatePayment(point, hold) {
+function animatePayment(point, hold, origin = player) {
   if (hold > 0.22)
     for (const [i, o] of payment.entries()) {
       const u = (hold - 0.22) * 2.25 - i * 0.076
       if (u < 0 || u > 1) continue
-      o.position.copy(player).lerp(point, u)
+      o.position.copy(origin).lerp(point, u)
       o.position.y += 1.36 * (1 - u) + 1.08 * Math.sin(u * PI)
       o.position.x += 0.68 * Math.sin(u * PI) * (i % 2 ? 1 : -1)
       o.rotation.set(PI * u, 0, u * 6)
     }
 }
-const depotUI = saved?.depot && depotSigns(aim)
+const depotUI =
+  saved?.depot &&
+  depotSigns((x, z) => {
+    if (onDepot === 0) depotHold = 0
+    aim(x, z)
+  })
 const routesAI = saved?.depot && logistics(actors)
 let onDepot = -1,
   depotHold = 0,
@@ -730,16 +758,8 @@ async function sendSupply(h, zone, op, id) {
     if (zone < 2 && op === 8) h.cargo = f.hand.cargo
     if (manual) {
       if (zone < 2) inventory = f.inventory
-      const moved = f.depot.stock.reduce((n, v, k) => n + Math.abs(v - before.depot.stock[k]), 0)
       toast(
-        [
-          moved ? 'Stored × ' + moved : 'Nothing to store',
-          moved ? 'Collected × ' + moved : 'Nothing to collect',
-          'Storage · ' + limit(f.depot) + ' each',
-          ['Share surplus', 'Reserve 10 for you', 'Reserve all for you'][f.depot.policy],
-          'Transporter 1 · 10 min',
-          'Both carts upgraded',
-        ][op] ?? 'Transporter 2 · 10 min',
+        op === 4 ? 'Transporter 1 · 10 min' : op === 14 ? 'Transporter 2 · 10 min' : 'Both carts upgraded',
       )
       particles(player.x, 0.65, player.z, 10)
       note(720)
@@ -759,7 +779,11 @@ async function sendSupply(h, zone, op, id) {
 }
 function updateDepots(dt) {
   const s = account.state
-  const j = sitesAt(stage).findIndex((p, k) => (k < 4 || couriers.includes(stage)) && distance(p) < 0.57)
+  const door = entrances.get(stage)
+  const j =
+    door && distance(door) < 0.6
+      ? 0
+      : sitesAt(stage).findIndex((p, k) => k >= 4 && couriers.includes(stage) && distance(p) < 0.57)
   if (depotStage !== stage || j !== onDepot) {
     depotHold = depotStage !== stage ? 1 : 0
     depotStage = stage
@@ -769,17 +793,18 @@ function updateDepots(dt) {
     const now = Math.floor(Date.now() / 1000)
     const op = j === 4 ? hireOp(s.depot, now) : j
     const cost = quote(stage, s.depot, op, now)
-    if (j === 4 && !cost) depotHold = 1
-    if (cost || [0, 1, 3].includes(j)) {
-      depotHold = Math.min(1, depotHold + dt / (cost ? 1.26 : 0.45))
-      if (cost && s.coins < cost) {
+    if (j === 0) {
+      depotHold += dt / 0.28
+      if (depotHold >= 1) enterWarehouse()
+    } else if (!cost) depotHold = 1
+    else {
+      depotHold = Math.min(1, depotHold + dt / 1.26)
+      if (s.coins < cost) {
         toast('Earn ' + (cost - s.coins) + ' more coins')
         depotHold = 1
       } else {
-        if (cost) {
-          const p = sitesAt(stage)[j]
-          animatePayment(pos.set(p.x, 0.2, p.z), depotHold)
-        }
+        const p = sitesAt(stage)[j]
+        animatePayment(pos.set(p.x, 0.2, p.z), depotHold)
         if (depotHold === 1) void sendSupply(player, stage, op)
       }
     }
@@ -798,7 +823,11 @@ function updateHands(dt) {
     }
     const h = (hands[i] ??= farmhand(s))
     const here = stage === i
-    if (routesAI && !h.busy && detour(h, i, account.state.fields, dt, here ? player : null, sendSupply))
+    if (
+      routesAI &&
+      !h.busy &&
+      detour(h, i, account.state.fields, dt, here && !room ? player : null, sendSupply)
+    )
       continue
     const due = here ? line.remaining : orderSize(s.sales) - s.received
     const now = account.frameTime(previous)
@@ -807,7 +836,7 @@ function updateHands(dt) {
       dt,
       due,
       (j) => (here ? plots[j].ready <= now : s.ready[j] <= now),
-      here ? player : null,
+      here && !room ? player : null,
     )
     if (plot === undefined) continue
     if (!here) {
@@ -880,7 +909,7 @@ function updatePenHands(dt) {
       if (
         routesAI &&
         !h.busy &&
-        detour(h, zone, account.state.fields, dt, stage === zone ? player : null, sendSupply)
+        detour(h, zone, account.state.fields, dt, stage === zone && !room ? player : null, sendSupply)
       )
         continue
       const action = (general ? stepAssistant : stepPenHand)(
@@ -889,7 +918,7 @@ function updatePenHands(dt) {
         zone,
         dt,
         Date.now(),
-        stage === zone ? player : null,
+        stage === zone && !room ? player : null,
       )
       if (!action || penSaving || settlingHand || work?.busy || payout || delivery.some((f) => f.age < 1))
         continue
@@ -1114,6 +1143,7 @@ function updateEstate(dt) {
 
 bake(world, scene)
 const sync = bake(actors, scene, true)
+const syncBag = bake(luggage, personal, true)
 let audio
 function unlock() {
   if (!window.AudioContext) return
@@ -1162,7 +1192,7 @@ canvas.onpointerdown = (e) => {
     r = rect.width / 2
   const x = rect.x + r,
     y = rect.y + r
-  const onPad = Math.hypot(x - e.clientX, y - e.clientY) < r && !(producing() && work.labelHit(e))
+  const onPad = !room && Math.hypot(x - e.clientX, y - e.clientY) < r && !(producing() && work.labelHit(e))
   press = {
     id: e.pointerId,
     x: onPad ? x : e.clientX,
@@ -1189,6 +1219,11 @@ function moveStick(e) {
 canvas.onpointermove = moveStick
 canvas.onpointerup = (e) => {
   if (press?.id !== e.pointerId) return
+  if (!press.pad && room) {
+    room.tap(e)
+    inputEnd()
+    return
+  }
   if (!press.pad) {
     let x = focus.x + (e.clientX / width - 0.5) * viewW,
       z = focus.z + ((e.clientY / height - 0.5) * viewH) / foreshorten
@@ -1332,21 +1367,7 @@ function bedHeight(point) {
   const [px, pz] = localXZ(bed, point)
   return 0.543 * squash((2.61 - Math.abs(px)) * 2.4) * squash((2.23 - Math.abs(pz)) * 2.4)
 }
-function walk(dt) {
-  const hero = roster.current
-  direction.copy(axis)
-  if (target) direction.set(target.x - player.x, target.z - player.z).multiplyScalar(5)
-  for (const key of keys) {
-    const [x, y] = keyMap[key]
-    direction.x += x
-    direction.y += y
-  }
-  direction.clampLength(0, 1)
-  velocity.lerp(direction, 1 - Math.exp(-dt * 17))
-  const oldX = player.x,
-    oldZ = player.z
-  player.x += dt * speedLimit * velocity.x
-  player.z += dt * speedLimit * velocity.y
+function outdoorBounds(oldX, oldZ, dt) {
   const [sx, sz] = localXZ(counter)
   if (Math.abs(sx) < 1.88 && Math.abs(sz) < 1.04) {
     const dx = Math.sign(sx) * (1.88 - Math.abs(sx)),
@@ -1404,11 +1425,44 @@ function walk(dt) {
     const clearance = Math.max(0, -player.z - 1.42) + Math.max(0, player.z - 3.1)
     player.x = Math.min(player.x, 1.31 + clearance * 0.72)
   }
-  const lift = atWorkshop()
-    ? 0.19 + 0.31 * squash((1.22 - distance(pads[0])) * 3)
-    : saved && hasPlot() && onLandPad(player)
-      ? 0.26
-      : bedHeight(player)
+  const door = entrances.get(stage)
+  if (door && saved && !gameModes.active) {
+    if (stage === 0) {
+      const edge = door.x - 0.42
+      if (player.x < edge && Math.abs(player.z - door.z + 0.87) < 1.76) {
+        if (oldX >= edge) player.x = edge
+        else player.z = door.z - 0.87 + Math.sign(oldZ - door.z + 0.87) * 1.76
+      }
+    } else if (player.z < door.z - 0.42 && Math.abs(player.x - door.x) < 1.84) {
+      if (oldX <= door.x - 1.84) player.x = door.x - 1.84
+      else player.z = door.z - 0.42
+    }
+  }
+}
+function walk(dt, player) {
+  const hero = roster.current
+  direction.copy(axis)
+  if (target) direction.set(target.x - player.x, target.z - player.z).multiplyScalar(5)
+  for (const key of keys) {
+    const [x, y] = keyMap[key]
+    direction.x += x
+    direction.y += y
+  }
+  direction.clampLength(0, 1)
+  velocity.lerp(direction, 1 - Math.exp(-dt * 17))
+  const oldX = player.x,
+    oldZ = player.z
+  player.x += dt * speedLimit * velocity.x
+  player.z += dt * speedLimit * velocity.y
+  if (room) keepInRoom(player, oldX, oldZ)
+  else outdoorBounds(oldX, oldZ, dt)
+  const lift = room
+    ? 0.18
+    : atWorkshop()
+      ? 0.19 + 0.31 * squash((1.22 - distance(pads[0])) * 3)
+      : saved && hasPlot() && onLandPad(player)
+        ? 0.26
+        : bedHeight(player)
   player.y += (lift - player.y) * (1 - Math.exp(-dt * 18))
   travel
     .set(player.x - oldX, player.z - oldZ)
@@ -1418,7 +1472,11 @@ function walk(dt) {
   // A reversal passes through zero speed. Only drop a blocked target if
   // a meaningful attempted step was actually stopped by a collision.
   const blocked = moving < 0.05 && velocity.lengthSq() > 0.01 && velocity.dot(direction) > 0
-  if (target && (distance(target) < (target.next ? 0.2 : 0.06) || blocked)) target = target.next ?? null
+  if (
+    target &&
+    (Math.hypot(player.x - target.x, player.z - target.z) < (target.next ? 0.2 : 0.06) || blocked)
+  )
+    target = target.next ?? null
   if (!target && !movingZone) walkTarget = undefined
   speed += (squash(moving / 6.1) - speed) * (1 - Math.exp(-dt * 14))
   if (speed < 0.085 && !target && direction.lengthSq() < 0.001) {
@@ -1625,7 +1683,7 @@ function stack(dt) {
     }
   }
   if (drawCargo) drawCargo(items, contents, links, scale)
-  if (inPen())
+  if (!room && inPen())
     chapter.updateFlights(links[0].position, links[items.lastIndexOf(stage === 3 ? grass : 0)]?.position)
   for (const [i, o] of load.entries()) {
     arc(i, null)
@@ -1881,6 +1939,80 @@ function adjustQuality(dt) {
     renderer.setPixelRatio(Math.max(1, renderer.getPixelRatio() * 0.78))
   }
 }
+function enterWarehouse() {
+  stopMovement()
+  velocity.set(0, 0)
+  flights.clear()
+  updateStack = carrotStack(bagOrder.length)
+  room = openRoom(account.state, (goal) => {
+    stopMovement()
+    target = roomTarget(room.player, goal)
+  })
+  renderRoom = softLight(renderer, room.camera)
+  room.scene.add(roster.current.graphics, personal)
+  room.project(account.state, 0)
+  document.body.classList.add('indoors')
+  note(650)
+}
+function leaveWarehouse() {
+  stopMovement()
+  velocity.set(0, 0)
+  scene.add(roster.current.graphics, personal)
+  room.close()
+  room = null
+  renderRoom.dispose()
+  renderRoom = null
+  document.body.classList.remove('indoors')
+  for (const o of payment) hide(o)
+  updateStack = carrotStack(bagOrder.length)
+  work?.syncBalance()
+  toast(farms[stage])
+}
+async function warehouseVisit(p) {
+  purchasing = true
+  try {
+    const next = await account.supply({
+      zone: stage,
+      op: p.op,
+      id: p.id,
+      x: player.x,
+      z: player.z,
+      inside: { x: room.player.x, z: room.player.z },
+      at: account.frameTime(previous),
+    })
+    if (next) {
+      if (stage < 2) inventory = next.inventory
+      roster.syncCoins()
+      work?.syncBalance()
+      note(p.op === 19 ? 990 : 720)
+    }
+    return next
+  } finally {
+    purchasing = false
+  }
+}
+function indoorFrame(dt) {
+  walk(dt, room.player)
+  stack(dt)
+  for (const o of payment) hide(o)
+  room.tick(
+    account.state,
+    dt,
+    !target && canSupply(),
+    (p, hold) => animatePayment(pos.set(p.x, 0.3, p.z), hold, room.player),
+    warehouseVisit,
+    leaveWarehouse,
+  )
+  if (!room) return
+  updateHands(dt)
+  updatePenHands(dt)
+  routesAI.tick(account.state, dt, clock, null, sendSupply)
+  effects(dt)
+  roster.current.sync()
+  syncBag()
+  room.project(account.state, dt)
+  renderRoom(room.scene)
+}
 function frame(now) {
   const dt = Math.max(0.001, Math.min((now - previous) / 1000, 0.066))
   previous = now
@@ -1897,7 +2029,12 @@ function frame(now) {
   clock += dt
   time.value = clock
   adjustQuality(dt)
-  walk(dt)
+  if (room) {
+    indoorFrame(dt)
+    requestAnimationFrame(frame)
+    return
+  }
+  walk(dt, player)
   if (producing()) {
     work.tick(settlingHand || purchasing || penSaving, dt, walkTarget !== undefined)
     chapter.update(account.state, clock, Math.floor(Date.now() / 1000), dt, player)
@@ -1911,6 +2048,11 @@ function frame(now) {
   effects(dt)
   updateCustomers()
   if (saved) updateEstate(dt)
+  if (room) {
+    requestAnimationFrame(frame)
+    return
+  }
+  syncBag()
   roster.current.sync()
   sync()
   updateCamera(dt)

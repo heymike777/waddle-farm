@@ -721,10 +721,7 @@ impl Stage {
                 self.upgrades[k] = 0;
                 self.visit(i, payload, now)?;
                 ends[index] = seconds.checked_add(SHIFT).ok_or(INVALID)?;
-                // Never let a new shift collect work from before its purchase.
-                if i == 8 {
-                    self.ready[4] = self.ready[4].max(seconds);
-                }
+                // Grain shifts use Stores deadlines. The retired ready[4] is warehouse stock.
                 return Ok(());
             }
         }

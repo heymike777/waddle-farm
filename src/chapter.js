@@ -25,7 +25,7 @@ export const hints = [
   'Feed cows 2 wheat from Wheat Fields and 1 carrot from Carrot Valley. Collect milk and bring it to the blue stall.',
   'Bring flour from Windmill Fields to the oven. Other recipes need milk from Milk Creek and eggs from Sunny Coop.',
   'Bring apples to the hive. Stand on a pad to add a hive. Blossom sites speed up production. Tap a built hive to move it.',
-  'Walk over wheat. Use Store or hire a harvester. Hire a transporter at the coop, mill or dairy to collect wheat from here.',
+  'Walk over wheat. Store it in the shared warehouse or hire a harvester. Hire a transporter at the coop, mill or dairy to collect wheat from here.',
   '+' + roundBonus + ' coins for each round of four stalls. Every tenth order at each stall pays double.',
 ]
 export const markets = ['Vegetables', 'Dairy', 'Bakery', 'Honey']

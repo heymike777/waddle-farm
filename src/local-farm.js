@@ -1,3 +1,4 @@
+import { unifyCapacity } from './warehouse.js'
 import { applySupply, migrateSupply } from './supply.js'
 import { encodeOutfit } from './outfits.js'
 import { unload } from './truck.js'
@@ -63,6 +64,7 @@ function snapshot(profile) {
   const { fields, active, rev } = profile
   for (const [i, s] of fields.entries())
     if (i >= 4) while (s.upgrades.length < costs[i].length) s.upgrades.push(0)
+  if (fields[0].depot) unifyCapacity(fields)
   joinEstate(fields, active)
   let xp = 0
   const stars = fields.map((s, i) => {
@@ -260,7 +262,6 @@ function production(s, i, { op, arg, at, x, z }) {
       s.until ??= Array(6).fill(0)
       s.until[arg] = t + shiftSeconds
       if (helperSlot[i] === arg) s.assistant = { at: t, stock: s.assistant?.stock ?? Array(12).fill(0) }
-      if (i === 8) s.ready[4] = Math.max(s.ready[4], t)
     } else u[arg]++
     if (pen) resumePen(s, i, t)
     if (pen && arg >= i && arg < i + 2) {

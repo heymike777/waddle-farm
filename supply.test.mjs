@@ -1,3 +1,4 @@
+import { entrances, hallPads, warehouseState } from './src/warehouse.js'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { localFarm } from './src/local-farm.js'
@@ -338,4 +339,94 @@ test('a second carrier takes carrots if wheat is en route and can finish a parti
   g.visit(5, 16)
   assert.equal(g.s.depot.second.load, 0)
   assert.equal(g.s.depot.stock[1] + g.s.stock[1], 28)
+})
+
+function hall(g, op, id = 0, zone = g.s.active, alt = {}) {
+  const inside = hallPads.find((p) => p.op === (op === 21 ? 18 : op) && p.id === id)
+  g.skip(3)
+  return g.visit(zone, op, id, { ...entrances.get(zone), inside, ...alt })
+}
+
+test('one warehouse across four entrances for all fourteen bag products', (t) => {
+  const g = game(t)
+  assert.deepEqual(Array.from(entrances.keys()).map(rank), [0, 3, 6, 9])
+  const shelves = hallPads.filter((p) => p.op === 17)
+  assert.equal(shelves.length, 14)
+  g.edit((p) => {
+    for (const { id, zone } of shelves) {
+      if (zone < 2) p.fields[zone].inventory = 7
+      else p.fields[zone].stock[id === 13 ? 0 : id] = 7
+    }
+  })
+  const bag = () => backpackContents(g.s.fields, g.s.active)
+  const stock = () => warehouseState(g.s.fields).stock
+  assert.deepEqual(bag(), Array(14).fill(7))
+  for (const { id } of shelves) {
+    const expected = bag()
+    expected[id] = 0
+    hall(g, 17, id)
+    assert.deepEqual(bag(), expected)
+    assert.equal(stock()[id], 7)
+  }
+  for (const zone of [2, 5, 9]) {
+    g.go(zone)
+    g.reload()
+    assert.deepEqual(stock(), Array(14).fill(7))
+    for (const { id } of shelves) hall(g, 18, id)
+    assert.deepEqual(bag(), Array(14).fill(7))
+    assert.deepEqual(stock(), Array(14).fill(0))
+    for (const { id } of shelves) hall(g, 17, id)
+  }
+})
+test('warehouse checks both locations, current farm, unlock, available coins and per-product limits', (t) => {
+  const g = game(t)
+  g.edit((p) => {
+    p.frontier = 0
+    p.fields[0].coins = 179
+    p.fields[0].depot.stock[1] = 19
+  })
+  assert.throws(() => hall(g, 18, 12))
+  assert.throws(() => hall(g, 19))
+  assert.throws(() => hall(g, 17, 1, 0, { x: 0 }))
+  assert.throws(() => hall(g, 17, 1, 0, { inside: { x: 0, z: 0 } }))
+  assert.throws(() => hall(g, 17, 1, 0, { inside: undefined }))
+  assert.throws(() => hall(g, 17, 1, 2))
+  const before = g.s.inventory
+  assert.equal(hall(g, 17, 1).inventory, before - 1)
+  assert.equal(g.s.depot.stock[1], 20)
+  assert.equal(hall(g, 18, 1).inventory, 10)
+  assert.equal(g.s.depot.stock[1], 10 + before - 1)
+  assert.equal(g.s.coins, 179)
+})
+test('legacy upgrades, deliveries and reserves survive global expansion and rule change', (t) => {
+  const g = game(t)
+  g.edit((p) => {
+    p.fields[5].depot.level = 1
+    p.fields[5].depot.cart = 2
+    p.fields[5].depot.policy = 1
+    p.fields[2].depot.stock[0] = 6
+    p.fields[4].depot.stock[0] = 7
+    p.fields[8].depot.stock[0] = 3
+  })
+  const w = () => warehouseState(g.s.fields)
+  assert.equal(w().limit, 50)
+  assert.equal(w().policy, 3)
+  assert.equal(w().delivered[0], 13)
+  const coins = g.s.coins
+  assert.equal(hall(g, 19).coins, coins - 480)
+  assert.throws(() => hall(g, 19))
+  g.reload()
+  assert.equal(w().policy, 3)
+  assert.equal(g.s.fields[5].depot.cart, 2)
+  assert.ok(g.s.fields.every((f) => f.depot.level === 2))
+  for (const policy of [2, 0, 1, 2]) {
+    hall(g, 20)
+    assert.ok(g.s.fields.every((f) => f.depot.policy === policy))
+  }
+  hall(g, 18, 0)
+  hall(g, 18, 0)
+  assert.equal(w().delivered[0], 13)
+  hall(g, 21, 0)
+  assert.equal(w().delivered[0], 6)
+  assert.equal(backpackContents(g.s.fields, 0)[0], 10)
 })

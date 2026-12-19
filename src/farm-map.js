@@ -1,4 +1,5 @@
 import './farm-map.css'
+import { entrances } from './warehouse.js'
 import { farms } from './chapter.js'
 import { unlocked, rank } from './estate.js'
 import { bounds, places, location } from './map-layout.js'
@@ -34,9 +35,11 @@ export function farmMap(account, roster, stop, player) {
     const number = document.createElement('span')
     number.textContent = farm ? rank(id) + 1 : id === 'shop' ? 'A' : 'B'
     const text = document.createElement('strong')
-    text.textContent = nameOf(id)
+    text.textContent = nameOf(id) + (entrances.has(id) ? ' 📦' : '')
     item.append(number, icon, text)
-    marker.append(number.cloneNode(true), text.cloneNode(true))
+    const compact = number.cloneNode(true)
+    if (entrances.has(id)) compact.textContent += ' 📦'
+    marker.append(compact, text.cloneNode(true))
     place(marker, x + (id === 'dock' ? 0.6 : 0), z + (farm ? 5.3 : id === 'shop' ? 5 : 3.6))
     world.append(marker)
     key.append(item)
@@ -119,7 +122,10 @@ export function farmMap(account, roster, stop, player) {
         el.classList.toggle('locked', locked)
         el.setAttribute(
           'aria-label',
-          'Locate ' + nameOf(id) + (locked ? ' · Locked' : id === here.id ? ' · You are here' : ''),
+          'Locate ' +
+            nameOf(id) +
+            (entrances.has(id) ? ' · Warehouse entrance' : '') +
+            (locked ? ' · Locked' : id === here.id ? ' · You are here' : ''),
         )
       }
     }

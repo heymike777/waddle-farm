@@ -1,4 +1,6 @@
 use super::{economy::*, *};
+#[path = "warehouse.rs"]
+mod warehouse;
 
 pub fn rank(zone: u8) -> u8 {
     ROUTE.iter().position(|&i| i == zone).unwrap_or(10) as u8
@@ -41,11 +43,15 @@ pub fn allowed(z: u8, op: u8, k: u8) -> bool {
 // Byte 91 marks the extension. Bytes 92..142 hold the five second carts.
 // Reuse only retired clocks and the unused dairy counter, never active jobs.
 #[derive(Clone)]
-struct Stores([u8; 144]);
+struct Stores([u8; 148]);
 impl Stores {
     fn copy(&mut self, data: &mut [u8], save: bool) {
         let mut at = 0;
-        for [i, k, n] in DEPOTS.into_iter().chain(SECOND_ROUTES) {
+        for [i, k, n] in DEPOTS
+            .into_iter()
+            .chain(SECOND_ROUTES)
+            .chain([WAREHOUSE_SLOTS])
+        {
             let start = chapter::range(i as u8).start + k;
             let bytes = &mut data[start..start + n];
             if save {
@@ -57,7 +63,11 @@ impl Stores {
         }
         if !save && self.0[91] == 0 {
             self.0[92..].fill(0);
-            self.0[91] = 1;
+        }
+        if !save && self.0[91] != 2 {
+            // The former Wheat Fields crew clock is not inventory.
+            self.0[144..].fill(0);
+            self.0[91] = 2;
         }
     }
     fn get(&self, k: usize) -> u32 {
@@ -252,12 +262,15 @@ impl Farm {
             s.serialize(&mut &mut data[chapter::range(i)])?;
         }
         coop.serialize(&mut &mut data[chapter::range(2)])?;
-        Stores([0; 144]).copy(data, true);
+        Stores([0; 148]).copy(data, true);
         Ok(())
     }
 
     #[inline(never)]
     pub(super) fn supply(&mut self, data: &mut [u8], payload: &[u8], now: i64) -> ProgramResult {
+        if payload.len() == 19 {
+            return self.warehouse(data, payload, now);
+        }
         check(payload.len() == 15)?;
         let zone = payload[0];
         let z = zone as usize;
@@ -280,8 +293,9 @@ impl Farm {
                 && at <= now + 2000,
         )?;
         let t = u32::try_from(now / 1000).map_err(|_| INVALID)?;
-        let mut d = Stores([0; 144]);
+        let mut d = Stores([0; 148]);
         d.copy(data, false);
+        d.unify_capacity();
         if !matches!(op, 10 | 13) {
             let site = match op {
                 0..=5 => op as usize,
@@ -503,8 +517,8 @@ mod tests {
             let z = dest as usize;
             for &id in BINS[z].iter().skip(usize::from(z != 9)) {
                 let src = BINS.iter().position(|b| b[0] == id).unwrap();
-                let mut d = Stores([0; 144]);
-                d.0[91] = 1;
+                let mut d = Stores([0; 148]);
+                d.0[91] = 2;
                 let k = Stores::bin(src, id).unwrap();
                 d.0[21 + src] = 16;
                 d.0[k] = 17;
@@ -518,7 +532,7 @@ mod tests {
                 assert!(d.route(z, 7, id, 100, false, &Stage::default()).is_err());
                 let mut data = [0; chapter::LENGTH];
                 d.copy(&mut data, true);
-                let mut next = Stores([0; 144]);
+                let mut next = Stores([0; 148]);
                 next.copy(&mut data, false);
                 assert_eq!(d.0, next.0);
                 next.route(z, 7, id, 150, false, &Stage::default()).unwrap();
@@ -531,7 +545,7 @@ mod tests {
 
     #[test]
     fn coverage_routes_match_orders_and_account_for_other_cart() {
-        let mut d = Stores([0; 144]);
+        let mut d = Stores([0; 148]);
         let mut s = Stage::default();
         for src in [0, 2, 4, 5, 6, 7, 8] {
             d.0[Stores::bin(src, BINS[src][0]).unwrap()] = 20;
@@ -570,10 +584,10 @@ mod tests {
     #[test]
     fn second_cart_never_reuses_old_clocks_or_overwrites_a_live_station() {
         let mut data = [0; chapter::LENGTH];
-        let mut old = Stores([0; 144]);
+        let mut old = Stores([0; 148]);
         old.0[96..].fill(255);
         old.copy(&mut data, true);
-        let mut d = Stores([0; 144]);
+        let mut d = Stores([0; 148]);
         d.copy(&mut data, false);
         assert!(d.0[92..].iter().all(|&b| b == 0));
         for &zone in &COURIERS {
@@ -588,7 +602,7 @@ mod tests {
             }
             assert_eq!(d.0[Stores::slot(z, true).unwrap() + 9], 2);
             d.copy(&mut data, true);
-            let mut next = Stores([0; 144]);
+            let mut next = Stores([0; 148]);
             next.copy(&mut data, false);
             assert_eq!(d.0, next.0);
             d.route(z, 7, id, 800, true, &Stage::default()).unwrap();

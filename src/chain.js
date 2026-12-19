@@ -322,6 +322,18 @@ export function encodeActions(actions) {
   })
   return data
 }
+export function encodeSupply(action) {
+  const payload = new Uint8Array(action.inside ? 19 : 15)
+  payload[0] = action.zone
+  payload.set(encodeActions([{ ...action, plot: action.op }]), 1)
+  payload[14] = action.id ?? 0
+  if (action.inside) {
+    const view = new DataView(payload.buffer)
+    view.setInt16(15, Math.round(action.inside.x * 1000), true)
+    view.setInt16(17, Math.round(action.inside.z * 1000), true)
+  }
+  return payload
+}
 export async function farmFor(wallet, endpoint = base) {
   const farm = await pda('farm', [key(wallet)])
   let confirmedRev = 0
@@ -376,7 +388,7 @@ export async function farmFor(wallet, endpoint = base) {
       throw Error('Invalid destination')
     const payload =
       op === 16
-        ? [actions.zone, ...encodeActions([{ ...actions, plot: actions.op }]), actions.id ?? 0]
+        ? encodeSupply(actions)
         : op === 15
           ? [...encodeActions([{ ...actions, plot: 0 }]), actions.day & 255, actions.day >> 8]
           : op === 14

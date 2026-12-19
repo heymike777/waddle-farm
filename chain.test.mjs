@@ -2,7 +2,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { catalog, slots } from './src/catalog.js'
-import { decodeFarm, encodeActions, sessionSigner, storeFor } from './src/chain.js'
+import { decodeFarm, encodeActions, encodeSupply, sessionSigner, storeFor } from './src/chain.js'
 import bs58 from 'bs58'
 
 test('Borsh farm snapshots validate owner, discriminator and size', () => {
@@ -228,6 +228,8 @@ test('linked farm wire layout restores stocks, flags and a loaded cart without t
     at += n
   }
   assert.equal(at, 144)
+  const wheatTimer = 486 + 6 * 88 + 54
+  row.writeUInt32LE(1900000000, wheatTimer)
   const before = Buffer.from(row)
   const s = decodeFarm(row, wallet)
   assert.equal(s.fields[0].depot.stock[1], 14)
@@ -245,4 +247,30 @@ test('linked farm wire layout restores stocks, flags and a loaded cart without t
   assert.equal(s.ready[1], 1900000010)
   assert.equal(s.stalls[0], 33)
   assert.deepEqual(row, before)
+  assert.equal(s.fields[8].depot.level, 1)
+  assert.equal(s.fields[3].depot.stock[13], 0)
+  assert.equal(s.fields[6].depot.stock[9], 0)
+  let offset = 0
+  for (const [zone, start, n] of depots) {
+    if (offset <= 91 && 91 < offset + n) row[486 + (zone - 2) * 88 + start + 91 - offset] = 2
+    offset += n
+  }
+  row.set([1, 2, 3, 4], wheatTimer)
+  const upgraded = decodeFarm(row, wallet)
+  assert.deepEqual(upgraded.fields[6].depot.stock.slice(7, 10), [1, 2, 3])
+  assert.equal(upgraded.fields[3].depot.stock[13], 4)
+  assert.deepEqual(upgraded.depot.second, s.depot.second)
+})
+
+test('warehouse actions append indoor millimeters without changing delivery payloads', () => {
+  const action = { zone: 2, op: 18, id: 10, at: 1900000000000, x: 5.12, z: -4.67 }
+  const wire = Buffer.from(encodeSupply({ ...action, inside: { x: -2.48, z: -31.5 } }))
+  assert.equal(wire.length, 19)
+  assert.deepEqual(wire.subarray(0, 15), Buffer.from(encodeSupply(action)))
+  assert.deepEqual([wire[0], wire[1], wire[14]], [2, 18, 10])
+  assert.equal(wire.readBigInt64LE(6), BigInt(action.at))
+  assert.deepEqual(
+    [2, 4, 15, 17].map((k) => wire.readInt16LE(k)),
+    [5120, -4670, -2480, -31500],
+  )
 })

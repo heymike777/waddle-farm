@@ -4,6 +4,7 @@ import { rank, unlocked, migrateLand } from './estate.js'
 import { capacity } from './backpack.js'
 import { nearSite, applyCut } from './work-sites.js'
 import { recipes, dairyInputs, orderFor } from './chapter.js'
+import { applyWarehouse, extraGoods, shelfZone, unifyCapacity } from './warehouse.js'
 import { sale } from './rules.js'
 export const { bins, couriers, storageLimits, cartLimits, supplyCosts } = economy
 export const depotSites = economy.depotSites.map(([x, z]) => ({ x: x / 1000, z: z / 1000, reach: 0.59 }))
@@ -21,10 +22,10 @@ export const reserve = (d) => [0, 10, limit(d)][d.policy]
 export const journey = (i, id) => 3 + Math.abs(rank(i) - rank(source(id))) * 3
 export function readSupply(fields, data) {
   // Reclaimed field clocks. Never treat pre-migration plot data as goods.
-  const bytes = new Uint8Array(144)
+  const bytes = new Uint8Array(148)
   let at = 0
   if (data)
-    for (const [zone, start, len] of [...economy.depots, ...economy.secondRoutes]) {
+    for (const [zone, start, len] of [...economy.depots, ...economy.secondRoutes, economy.warehouseSlots]) {
       const pos = 486 + (zone - 2) * 88 + start
       bytes.set(data.subarray(pos, pos + len), at)
       data.fill(0, pos, pos + len)
@@ -32,6 +33,7 @@ export function readSupply(fields, data) {
     }
   // The original 96-byte layout reserved byte 91. Ignore obsolete clocks until the first new write.
   if (!bytes[91]) bytes.fill(0, 92)
+  if (bytes[91] !== 2) bytes.fill(0, 144)
   const view = new DataView(bytes.buffer)
   const routeAt = (k) => ({
     until: view.getUint32(k, true),
@@ -42,8 +44,9 @@ export function readSupply(fields, data) {
   let p = 0
   for (const [i, s] of fields.entries()) {
     const flags = bytes[21 + i]
-    const stock = Array(13).fill(0)
+    const stock = Array(14).fill(0)
     for (const id of bins[i]) stock[id] = bytes[p++]
+    for (const [j, id] of extraGoods.entries()) if (shelfZone(id) === i) stock[id] = bytes[144 + j]
     const d = (s.depot = { stock, level: flags & 3, cart: (flags >> 2) & 3, policy: flags >> 4 })
     const j = couriers.indexOf(i)
     if (j >= 0) {
@@ -56,6 +59,7 @@ export function readSupply(fields, data) {
       s.doubleWheat = !!(fields[4].upgrades?.[1] || fields[6].upgrades?.[1])
     }
   }
+  unifyCapacity(fields)
 }
 export function migrateSupply(p) {
   if (p.fields.length < 10 || p.supply) return
@@ -156,7 +160,7 @@ export function needsStock(fields, i, t) {
 }
 export function applySupply(p, a, now, sell) {
   const { zone: i, x, z, at } = a
-  const second = a.op >= 14
+  const second = a.op >= 14 && a.op <= 16
   const op = second ? [4, 6, 7][a.op - 14] : a.op
   if (
     !Number.isInteger(i) ||
@@ -164,12 +168,14 @@ export function applySupply(p, a, now, sell) {
     !Number.isInteger(a.op) ||
     !Number.isInteger(op) ||
     op < 0 ||
-    op > 13 ||
+    op > 21 ||
     !Number.isSafeInteger(at) ||
     at < now * 1000 - 20000 ||
     at > now * 1000 + 2000
   )
     throw Error('Invalid supply visit')
+  unifyCapacity(p.fields)
+  if (op >= 17) return applyWarehouse(p, a)
   const s = p.fields[i],
     d = s.depot
   const check = (ok) => {

@@ -53,7 +53,7 @@ export function softLight(renderer, camera) {
   )
   post.add(quad)
   const size = new T.Vector2()
-  return (scene) => {
+  const draw = (scene) => {
     renderer.getDrawingBufferSize(size)
     target.setSize(size.x, size.y)
     uniforms.viewport.value.set(camera.right - camera.left, camera.top - camera.bottom)
@@ -62,4 +62,10 @@ export function softLight(renderer, camera) {
     renderer.setRenderTarget(null)
     renderer.render(post, eye)
   }
+  draw.dispose = () => {
+    target.dispose()
+    quad.geometry.dispose()
+    quad.material.dispose()
+  }
+  return draw
 }
