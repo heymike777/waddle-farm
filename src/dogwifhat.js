@@ -1,5 +1,6 @@
 import { MathUtils } from 'three'
 import { accessory, dress } from './accessories.js'
+import { harvestGesture } from './harvest-gesture.js'
 import { shibaTail } from './bonk.js'
 import { ball, box, group, lathe, line, shade } from './toys.js'
 
@@ -159,7 +160,7 @@ export function dogwifhat(parent, look = { hats: 'none', backpacks: 'crate' }) {
   const rack = group(body, 0, 1.558, -0.933)
   const pack = accessory(harness, look.backpacks)
   const wear = dress(root, head, look, 'dogwifhat')
-  let pickup = -Infinity
+  const gesture = harvestGesture({ lift: 0.16 })
   return {
     base,
     root,
@@ -169,12 +170,10 @@ export function dogwifhat(parent, look = { hats: 'none', backpacks: 'crate' }) {
     rack,
     beanie,
     tongue,
-    collect(t) {
-      pickup = t
-    },
+    collect: gesture.collect,
     animate(t, phase, motion, jump, turn) {
-      const dt = t - pickup
-      const perk = MathUtils.smoothstep(dt, 0, 0.128) * (1 - MathUtils.smoothstep(dt, 0.211, 0.52))
+      const dt = gesture.effectTime(t)
+      const perk = gesture.amount(t)
       const step = Math.sin(phase) * motion,
         pass = Math.cos(phase) * motion
       const rise = jump + 0.082 * pass ** 2 + 0.016 * Math.sin(t * 3)

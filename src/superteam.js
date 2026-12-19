@@ -1,5 +1,6 @@
 import { MathUtils, Shape, ShapeGeometry } from 'three'
 import { accessory, dress } from './accessories.js'
+import { harvestGesture } from './harvest-gesture.js'
 import { ball, geometry, group, lathe, line, part, ring, shade } from './toys.js'
 
 const sides = [-1, 1]
@@ -231,7 +232,7 @@ export function superteam(parent, look = { hats: 'none', backpacks: 'crate' }) {
   const rack = group(body, 0, 1.55, -1.047)
   const pack = accessory(harness, look.backpacks)
   const wear = dress(root, head, look, 'superteam')
-  let pickup = -Infinity
+  const gesture = harvestGesture()
   return {
     base,
     root,
@@ -241,12 +242,9 @@ export function superteam(parent, look = { hats: 'none', backpacks: 'crate' }) {
     rack,
     eyes,
     feelers,
-    collect(t) {
-      pickup = t
-    },
+    collect: gesture.collect,
     animate(t, phase, motion, jump, turn) {
-      const dt = t - pickup
-      const cheer = MathUtils.smoothstep(dt, 0, 0.163) * (1 - MathUtils.smoothstep(dt, 0.253, 0.567))
+      const cheer = gesture.amount(t)
       const step = Math.sin(phase) * motion,
         pass = Math.cos(phase) * motion
       const rise = jump + 0.073 * pass ** 2 + 0.017 * Math.sin(t * 3)

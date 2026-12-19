@@ -1,5 +1,6 @@
 import { MathUtils } from 'three'
 import { accessory, dress } from './accessories.js'
+import { harvestGesture } from './harvest-gesture.js'
 import { ball, group, lathe, line, part, ring, shade, TAU } from './toys.js'
 import { tailTube } from './tail.js'
 
@@ -151,7 +152,7 @@ export function helius(parent, look = { hats: 'none', backpacks: 'crate' }) {
   const rack = group(body, 0, 1.558, -0.933)
   const pack = accessory(harness, look.backpacks)
   const wear = dress(root, head, look, 'helius')
-  let pickup = -Infinity
+  const gesture = harvestGesture({ lift: 0.16, lower: 0.24 })
   return {
     base,
     root,
@@ -160,12 +161,10 @@ export function helius(parent, look = { hats: 'none', backpacks: 'crate' }) {
     harness,
     rack,
     rays,
-    collect(t) {
-      pickup = t
-    },
+    collect: gesture.collect,
     animate(t, phase, motion, jump, turn) {
-      const dt = t - pickup
-      const flare = MathUtils.smoothstep(dt, 0, 0.127) * (1 - MathUtils.smoothstep(dt, 0.17, 0.51))
+      const dt = gesture.effectTime(t)
+      const flare = gesture.amount(t)
       const step = Math.sin(phase) * motion,
         pass = Math.cos(phase) * motion
       const rise = jump + 0.078 * pass ** 2 + 0.015 * Math.sin(t * 3)

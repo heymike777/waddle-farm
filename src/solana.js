@@ -1,5 +1,6 @@
 import { BoxGeometry, MathUtils } from 'three'
 import { accessory, dress } from './accessories.js'
+import { harvestGesture } from './harvest-gesture.js'
 import { ball, box, geometry, group, lathe, line, part, ring, shade } from './toys.js'
 import { tailTube } from './tail.js'
 
@@ -212,7 +213,8 @@ export function solana(parent, look = { hats: 'none', backpacks: 'crate' }) {
   const pack = accessory(harness, look.backpacks)
   const rack = group(body, 0, 1.581, -0.89)
   const wear = dress(root, head, look, 'solana')
-  let pickup = -Infinity
+  const gesture = harvestGesture({ lift: 0.142, hold: 0.26, lower: 0.23, maxHold: 0.26 })
+  let lastFlash = -Infinity
   return {
     base,
     root,
@@ -223,12 +225,12 @@ export function solana(parent, look = { hats: 'none', backpacks: 'crate' }) {
     harness,
     stripes,
     collect(t) {
-      // Let the ears settle and all three stripes light up even in a dense row.
-      if (t - pickup >= 0.5) pickup = t
+      gesture.collect(t)
+      if (t - lastFlash >= 0.5) lastFlash = t
     },
     animate(t, phase, motion, jump, turn) {
-      const dt = t - pickup
-      const joy = MathUtils.smoothstep(dt, 0, 0.142) * (1 - MathUtils.smoothstep(dt, 0.26, 0.49))
+      const dt = t - lastFlash
+      const joy = gesture.amount(t)
       stripes.forEach((stripe, i) => {
         const pulse = Math.sin(Math.PI * MathUtils.clamp((dt - 0.092 * i) / 0.217, 0, 1))
         stripe.scale.set(1 + 0.315 * pulse, 1 + 0.285 * pulse, 1)

@@ -1,5 +1,6 @@
 import { CatmullRomCurve3, MathUtils, SphereGeometry, TubeGeometry, Vector3 } from 'three'
 import { accessory, dress } from './accessories.js'
+import { harvestGesture } from './harvest-gesture.js'
 import { ball, geometry, group, lathe, line, part, ring, shade } from './toys.js'
 
 const sides = [-1, 1]
@@ -257,7 +258,7 @@ export function kumekaTeam(parent, look = { hats: 'none', backpacks: 'crate' }) 
   const rack = group(body, 0, 1.559, -1.035)
   const pack = accessory(harness, look.backpacks)
   const wear = dress(root, head, look, 'kumeka-team')
-  let pickup = -Infinity
+  const gesture = harvestGesture({ lift: 0.23 })
   return {
     base,
     root,
@@ -266,12 +267,9 @@ export function kumekaTeam(parent, look = { hats: 'none', backpacks: 'crate' }) 
     harness,
     rack,
     grin,
-    collect(t) {
-      pickup = t
-    },
+    collect: gesture.collect,
     animate(t, phase, motion, jump, turn) {
-      const dt = t - pickup
-      const joy = MathUtils.smoothstep(dt, 0, 0.185) * (1 - MathUtils.smoothstep(dt, 0.272, 0.634))
+      const joy = gesture.amount(t)
       const step = Math.sin(phase) * motion,
         pass = Math.cos(phase) * motion
       const rise = jump + 0.078 * pass ** 2 + 0.016 * Math.sin(t * 3)

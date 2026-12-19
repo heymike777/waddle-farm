@@ -1,5 +1,6 @@
 import { Color, Float32BufferAttribute, MathUtils } from 'three'
 import { accessory, dress } from './accessories.js'
+import { harvestGesture } from './harvest-gesture.js'
 import { ball, box, group, lathe, line, part, ring, shade } from './toys.js'
 import { tailTube } from './tail.js'
 
@@ -175,6 +176,7 @@ export function popcat(parent, look = { hats: 'none', backpacks: 'crate' }) {
   const pack = accessory(harness, look.backpacks)
   const wear = dress(root, head, look, 'popcat')
   const rack = group(body, 0, 1.639, -0.873)
+  const gesture = harvestGesture()
   let lastPop = -Infinity
   return {
     base,
@@ -185,9 +187,11 @@ export function popcat(parent, look = { hats: 'none', backpacks: 'crate' }) {
     arms,
     jaw,
     collect(t) {
+      gesture.collect(t)
       lastPop = t
     },
     animate(t, phase, motion, jump, turn) {
+      const stretch = gesture.amount(t)
       const dt = t - lastPop
       const open = MathUtils.smoothstep(dt, 0, 0.064) * (1 - MathUtils.smoothstep(dt, 0.125, 0.296))
       const step = Math.sin(phase) * motion,
@@ -199,7 +203,7 @@ export function popcat(parent, look = { hats: 'none', backpacks: 'crate' }) {
       body.position.set(0.66 * roll, rise, -0.66 * pitch)
       body.rotation.set(pitch, -0.102 * step, roll, 'YXZ')
       head.rotation.set(
-        -0.373 - 0.092 * motion - 0.082 * open + 0.018 * breath,
+        -0.373 - 0.092 * motion - 0.082 * stretch + 0.018 * breath,
         0.084 * Math.sin(t * 1.74) + 0.186 * turn,
         -0.54 * roll,
         'YXZ',
@@ -210,7 +214,7 @@ export function popcat(parent, look = { hats: 'none', backpacks: 'crate' }) {
         arms[i].shoulder.rotation.set(
           0.746 * s * step - 0.39 - 0.04 * breath,
           0,
-          s * (0.259 + 0.184 * motion + 3.16 * jump + 0.192 * open),
+          s * (0.259 + 0.184 * motion + 3.16 * jump + 0.192 * stretch),
           'ZXY',
         )
         const { hip, shin, foot } = feet[i]

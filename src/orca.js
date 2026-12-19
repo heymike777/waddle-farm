@@ -1,5 +1,6 @@
 import { MathUtils, SphereGeometry } from 'three'
 import { accessory, dress } from './accessories.js'
+import { harvestGesture } from './harvest-gesture.js'
 import { ball, geometry, group, line, part, ring, shade } from './toys.js'
 
 const sides = [-1, 1]
@@ -136,7 +137,7 @@ export function orca(parent, look = { hats: 'none', backpacks: 'crate' }) {
   const pack = accessory(harness, look.backpacks)
   const wear = dress(root, head, look, 'orca')
   const droplets = spray(body)
-  let pickup = -Infinity
+  const gesture = harvestGesture()
   return {
     base,
     root,
@@ -145,12 +146,10 @@ export function orca(parent, look = { hats: 'none', backpacks: 'crate' }) {
     rack,
     tail,
     droplets,
-    collect(t) {
-      pickup = t
-    },
+    collect: gesture.collect,
     animate(t, phase, motion, jump, turn) {
-      const dt = t - pickup
-      const splash = MathUtils.smoothstep(dt, 0, 0.13) * (1 - MathUtils.smoothstep(dt, 0.32, 0.53))
+      const dt = gesture.effectTime(t)
+      const splash = gesture.amount(t)
       const bob = Math.sin(t * 3.4)
       const stroke = Math.sin(phase * 0.5) * motion
       const roll = -0.207 * turn + 0.052 * Math.sin(2.24 * t)

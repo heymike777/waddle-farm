@@ -1,5 +1,6 @@
 import { MathUtils } from 'three'
 import { accessory, dress } from './accessories.js'
+import { harvestGesture } from './harvest-gesture.js'
 import { ball, group, lathe, part, shade } from './toys.js'
 import { tailTube } from './tail.js'
 
@@ -123,7 +124,7 @@ export function claynosaurz(parent, look = { hats: 'none', backpacks: 'crate' })
   const rack = group(body, 0, 1.558, -0.933)
   const pack = accessory(harness, look.backpacks)
   const wear = dress(root, head, look, 'claynosaurz')
-  let pickup = -Infinity
+  const gesture = harvestGesture()
   return {
     base,
     root,
@@ -133,12 +134,10 @@ export function claynosaurz(parent, look = { hats: 'none', backpacks: 'crate' })
     rack,
     frill,
     jaw,
-    collect(t) {
-      pickup = t
-    },
+    collect: gesture.collect,
     animate(t, phase, motion, jump, turn) {
-      const dt = t - pickup
-      const roar = MathUtils.smoothstep(dt, 0, 0.139) * (1 - MathUtils.smoothstep(dt, 0.21, 0.54))
+      const dt = gesture.effectTime(t)
+      const roar = gesture.amount(t)
       const step = Math.sin(phase) * motion,
         pass = Math.cos(phase) * motion
       const rise = jump + 0.084 * pass ** 2 + 0.018 * Math.sin(t * 3)

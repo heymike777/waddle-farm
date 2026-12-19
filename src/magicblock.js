@@ -1,5 +1,6 @@
 import { ExtrudeGeometry, LatheGeometry, MathUtils, Shape, Vector2 } from 'three'
 import { accessory, dress } from './accessories.js'
+import { harvestGesture } from './harvest-gesture.js'
 import { ball, box, geometry, group, lathe, line, part, ring, shade } from './toys.js'
 
 const sides = [-1, 1]
@@ -190,7 +191,7 @@ export function magicblock(parent, look = { hats: 'none', backpacks: 'crate' }) 
   const pack = accessory(harness, look.backpacks)
   const wear = dress(root, head, look, 'magicblock')
   const blocks = spell(body)
-  let pickup = -Infinity
+  const gesture = harvestGesture()
   return {
     base,
     root,
@@ -198,12 +199,10 @@ export function magicblock(parent, look = { hats: 'none', backpacks: 'crate' }) 
     arms,
     harness,
     blocks,
-    collect(t) {
-      pickup = t
-    },
+    collect: gesture.collect,
     animate(t, phase, motion, jump, turn) {
-      const dt = t - pickup
-      const cast = MathUtils.smoothstep(dt, 0, 0.101) * (1 - MathUtils.smoothstep(dt, 0.308, 0.522))
+      const dt = gesture.effectTime(t)
+      const cast = gesture.amount(t)
       const bob = Math.sin(3.2 * t)
       const roll = -0.169 * turn + 0.045 * Math.sin(t * 2.35)
       const lean = 0.179 * motion

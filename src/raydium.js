@@ -1,5 +1,6 @@
 import { MathUtils, SphereGeometry, TorusGeometry } from 'three'
 import { accessory, dress } from './accessories.js'
+import { harvestGesture } from './harvest-gesture.js'
 import { ball, box, cyl, geometry, group, line, part, shade } from './toys.js'
 
 const sides = [-1, 1]
@@ -181,7 +182,7 @@ export function raydium(parent, look = { hats: 'none', backpacks: 'crate' }) {
   const pack = accessory(harness, look.backpacks)
   const wear = dress(root, head, look, 'raydium')
   const sparks = burst(body)
-  let pickup = -Infinity
+  const gesture = harvestGesture({ hold: 0.4 })
   return {
     base,
     root,
@@ -190,12 +191,10 @@ export function raydium(parent, look = { hats: 'none', backpacks: 'crate' }) {
     rack,
     tail,
     sparks,
-    collect(t) {
-      pickup = t
-    },
+    collect: gesture.collect,
     animate(t, phase, motion, jump, turn) {
-      const dt = t - pickup
-      const pulse = MathUtils.smoothstep(dt, 0, 0.146) * (1 - MathUtils.smoothstep(dt, 0.33, 0.574))
+      const dt = gesture.effectTime(t)
+      const pulse = gesture.amount(t)
       const wave = Math.sin(t * 3.86)
       const beat = wave * (1 - motion) + Math.sin(phase * 0.5) * motion
       const lean = 0.318 * motion - 0.079 * pulse

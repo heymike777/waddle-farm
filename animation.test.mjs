@@ -22,6 +22,31 @@ import { popcat } from './src/popcat.js'
 import { catalog } from './src/wardrobe.js'
 import { carrotStack } from './src/cargo.js'
 import { harvestDelay } from './src/rules.js'
+import { makeHero } from './src/studio.js'
+
+for (const { id, name } of catalog.characters) {
+  test(name + ' keeps both arms continuous during a harvest streak', () => {
+    const look = { hats: 'none', backpacks: 'crate' }
+    const hero = makeHero(id, look)
+    const pose = (actor, t) => {
+      actor.animate(t, t * 14.6, 1, 0, Math.sin(t * 2))
+      actor.base.updateMatrixWorld()
+      return actor.arms.flatMap(({ shoulder, elbow }) =>
+        (elbow ? [shoulder, elbow] : [shoulder]).map((joint) => joint.matrixWorld.clone()),
+      )
+    }
+    // Sample both sides of each pickup at the same stride and turn.
+    for (let i = 0; i < 15; i++) {
+      const t = i * harvestDelay
+      const before = pose(hero, t)
+      hero.collect?.(t)
+      assert.deepEqual(pose(hero, t), before, 'Pose jumped on pickup ' + (i + 1))
+    }
+    // A long row should allow the normal running motion to resume.
+    const t = 14.5 * harvestDelay
+    assert.deepEqual(pose(hero, t), pose(makeHero(id, look), t))
+  })
+}
 
 const ducks = Object.entries(valley).map(([id, { name }]) => [
   name,
@@ -450,6 +475,13 @@ for (const [name, make] of [
     }
   })
 }
+
+test('MagicBlock lets the first burst rise through a rapid row of carrots', () => {
+  const wizard = magicblock(new Group())
+  for (let i = 0; i < 3; i++) wizard.collect(i * harvestDelay)
+  wizard.animate(0.3, 0, 0, 0, 0)
+  assert.ok(wizard.blocks.every(({ cube }) => cube.position.y > 1.6 && cube.scale.x > 0.7))
+})
 
 test('MagicBlock casts six blocks on pickup and resets them for the next harvest', () => {
   const wizard = magicblock(new Group())
