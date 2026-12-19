@@ -63,7 +63,7 @@ Under **Solana**, choose **Phantom** to float over the fields with a trail of st
 
 [![Phantom and POPCAT](preview/phantom-popcat.png)](preview/phantom-popcat.mp4)
 
-The free **Solana** farm robot is in the same collection. Its sprout sways as it runs. Pick up crops or goods to see its eyes smile and its three chest lights flash in sequence.
+The free **Solana** arctic fox wears a dark hoodie and has a violet-to-mint tail that curls up at rest. Collect crops or goods to see its ears perk up and the three stripes on its hoodie light up in sequence.
 
 [![Solana at rest and on pickup](preview/solana.png)](preview/solana.mp4)
 

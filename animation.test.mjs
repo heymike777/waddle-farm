@@ -469,16 +469,36 @@ test('Helius flares on pickup and hides the sparks again with and without a hat'
 })
 
 test('Solana lights each stripe in order on pickup, then returns to rest', () => {
-  const bot = solana(new Group())
-  bot.collect(1)
-  for (const [i, stripe] of bot.stripes.entries()) {
-    bot.animate(1.11 + 0.092 * i, 0, 0, 0, 0)
+  const fox = solana(new Group())
+  fox.collect(1)
+  for (const [i, stripe] of fox.stripes.entries()) {
+    fox.animate(1.11 + 0.092 * i, 0, 0, 0, 0)
     assert.ok(stripe.scale.x > 1.3)
     assert.ok(stripe.flash.scale.x > 0.9)
-    assert.ok(bot.stripes.every((other) => other === stripe || other.scale.x < 1.1))
+    assert.ok(fox.stripes.every((other) => other === stripe || other.scale.x < 1.1))
   }
-  bot.animate(1.5, 0, 0, 0, 0)
-  assert.ok(bot.stripes.every((stripe) => stripe.scale.x === 1))
+  fox.animate(1.5, 0, 0, 0, 0)
+  assert.ok(fox.stripes.every((stripe) => stripe.scale.x === 1))
+})
+
+test('Solana perks both ears without snapping back on consecutive pickups with any hat', () => {
+  for (const { id: hats } of catalog.hats) {
+    const fox = solana(new Group(), { hats, backpacks: 'crate' })
+    const pose = (t) => {
+      fox.animate(t, 0, 0, 0, 0)
+      return fox.ears.map((ear) => Math.abs(ear.rotation.z))
+    }
+    const rest = pose(0)
+    fox.collect(0)
+    for (let i = 1; i <= 3; i++) {
+      const t = i * harvestDelay
+      const lifted = pose(t)
+      assert.ok(lifted.every((angle, j) => angle < rest[j]))
+      fox.collect(t)
+      assert.deepEqual(pose(t), lifted)
+    }
+    assert.ok(pose(0.55).every((angle, j) => Math.abs(angle - rest[j]) < 0.05))
+  }
 })
 
 test('Phantom floats above the ground and leaves sparks behind as it moves', () => {

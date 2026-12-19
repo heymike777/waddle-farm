@@ -170,13 +170,15 @@ const details = {
     diffuseColor.rgb=mix(diffuseColor.rgb,vec3(1.,.105,.019),printMask);
   `,
   aurora: `
-    float band=smoothstep(-.485,.56,localPoint.x*.46+localPoint.y*.87);
+    float band=smoothstep(-.015,.54,localPoint.y/sizes.y);
     diffuseColor.rgb=mix(vec3(.29,.042,.925),vec3(.023,.327,1.),smoothstep(.07,.67,band));
     diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.012,.93,.545),smoothstep(.59,.98,band));
   `,
-  display: `
-    float shine=smoothstep(.04,.44,localPoint.y-.16*localPoint.x);
-    diffuseColor.rgb+=vec3(.043,.086,.16)*shine;
+  foxTail: `
+    float u=localPoint.y;
+    diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.023,.32,1.),smoothstep(.15,.55,u));
+    diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.012,.94,.55),smoothstep(.45,.7,u));
+    diffuseColor.rgb=mix(diffuseColor.rgb,vec3(1.,.98,1.),smoothstep(.72,.74,u));
   `,
   nightfall: `
     float glow=1.-smoothstep(.0,.44,localPoint.y+.74);
@@ -306,7 +308,7 @@ export function surface(finish) {
       #include <begin_vertex>
       sizes=vec3(length(instanceMatrix[0].xyz),length(instanceMatrix[1].xyz),length(instanceMatrix[2].xyz));
       localPoint=position*sizes;
-      ${finish === 'lionTail' ? 'localPoint.y=1.-uv.y;' : ''}
+      ${finish === 'lionTail' || finish === 'foxTail' ? 'localPoint.y=1.-uv.y;' : ''}
       ${finish === 'kumekaHorn' ? 'localPoint.y=uv.x;' : ''}
       modelAxis=normal;`,
       )
