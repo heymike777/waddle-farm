@@ -1,28 +1,22 @@
 // Reproducible baseline, not a forecast of player behaviour. Run with node scripts/economy.mjs.
-// Use the actual wallet and routes, no network. Start each 10-minute run with ripe crops,
-// one stocked depot per importing zone and no coins. Treat installed upgrades as sunk costs.
-import { grainShift, detour } from '../src/depot-workers.js'
-import { imports, sitesAt, storageLimits } from '../src/supply.js'
+import assert from 'node:assert/strict'
+import { simulate } from './crew.mjs'
+import { couriers, imports, sitesAt, storageLimits } from '../src/supply.js'
 import { route, landCost } from '../src/estate.js'
 import { mock } from 'node:test'
-import { assistant, stepAssistant } from '../src/assistant.js'
 import { capacity } from '../src/backpack.js'
 import { localFarm } from '../src/local-farm.js'
-import { stepHand, farmhand, handAction } from '../src/farmhand.js'
-import { penHand, stepPenHand } from '../src/pen-hands.js'
 import { penAt, penPlots, feeder, basket, nests } from '../src/coop.js'
 import { penRoute, penObstacles } from '../src/pen-fences.js'
-import { orderSize, queueDelay } from '../src/market.js'
+import { queueDelay } from '../src/market.js'
 import { openPad, upgrades, farms, jobsFor, jobPoint } from '../src/chapter.js'
 import { plots, cropAt, plotEnd, station } from '../src/work-sites.js'
 import { sale } from '../src/rules.js'
 import { millAt } from '../src/mill.js'
-import { bag, isHire, helperSlot, gardenHire, shiftSeconds } from '../src/economy.js'
+import { bag, isHire, shiftSeconds } from '../src/economy.js'
 const start = 1e6,
   end = start + shiftSeconds * 1000
-const fps = 60,
-  dt = 1 / fps
-function run(z, max, staff, level = storageLimits.length - 1, stocked = true) {
+function manual(z, max) {
   let db = null
   const store = { getItem: () => db, setItem: (_, v) => (db = v) }
   localFarm(store)
@@ -32,80 +26,22 @@ function run(z, max, staff, level = storageLimits.length - 1, stocked = true) {
   p.active = z
   p.fields[0].bag = max ? bag.length : 0
   const f = p.fields[z]
-  f.depot.level = level
-  for (const id of imports(z)) f.depot.stock[id] = stocked ? storageLimits[level] : 0
-  let wages = 0
-  if (z < 2) {
-    f.ready.fill(0)
-    f.inventory = 0
-
-    if (staff) {
-      f.worker = true
-      wages = gardenHire[z]
-    }
-  } else {
-    for (const [j, [, limit, cost]] of upgrades[z].entries()) {
-      if (!openPad(z, j)) continue
-      if (isHire(z, j)) {
-        if (staff) {
-          wages += cost
-          f.upgrades[j] = 1
-        }
-      } else if (max) f.upgrades[j] = limit
-    }
-    if (z === 7 && max) f.site = 63
-    if (z === 8 && staff) f.flags = 17
+  f.depot.level = storageLimits.length - 1
+  for (const id of imports(z)) f.depot.stock[id] = storageLimits.at(-1)
+  if (z < 2) f.ready.fill(0)
+  if (max) {
+    for (const [j, [, cap]] of upgrades[z].entries()) if (openPad(z, j) && !isHire(z, j)) f.upgrades[j] = cap
+    if (z === 7) f.site = 63
   }
-  f.handTimes = [0, 0]
-  const general = staff && helperSlot[z] >= 0
-  if (general) f.assistant = { at: start / 1000, stock: Array(12).fill(0) }
-  f.until = Array(Math.max(6, upgrades[z].length)).fill(end / 1000)
   db = JSON.stringify(p)
   const g = localFarm(store)
   let s = g.state,
-    at = start,
-    breakEven
+    at = start
   function update(op, a) {
     if (at >= end) return
     s = g.update(s.rev, op, a)
-    if (wages && !breakEven && s.coins >= wages) breakEven = Math.ceil((at - start) / 1000)
   }
   const clock = mock.method(Date, 'now', () => at)
-  if (staff) {
-    const grain = []
-    const send = (h, zone, op) => update(16, { zone, op, at, x: h.x, z: h.z })
-    const worker = assistant()
-    const h = farmhand(s),
-      pair = [penHand(0), penHand(1)]
-    for (let frame = 1; frame < shiftSeconds * fps; frame++) {
-      at = start + Math.round((frame * 1000) / fps)
-      if (z < 2) {
-        const plot = stepHand(h, dt, orderSize(s.sales) - s.received, (j) => s.ready[j] <= at)
-        if (plot === undefined || (plot === 20 && s.throwAt > at)) continue
-        update(1, [{ type: 'hand', zone: z, x: h.x, z: h.z, at, plot }])
-        handAction(h, plot)
-      } else if (general) {
-        if (detour(worker, z, s.fields, dt, null, send)) continue
-        const a = stepAssistant(worker, s, z, dt, at)
-        if (a) {
-          update(11, a)
-          worker.wait = 0.52
-        }
-      } else if (z === 8) {
-        grainShift(grain, s, dt, null, send)
-      } else
-        for (const w of pair) {
-          if (detour(w, z, s.fields, dt, null, send)) continue
-          const a = stepPenHand(w, s, z, dt, at)
-          if (a) {
-            update(11, a)
-            w.wait = 0.52
-          }
-        }
-    }
-    clock.mock.restore()
-    return { gross: s.coins, wages, net: s.coins - wages, breakEven }
-  }
   // One farmer, 4.5 tiles/s, 0.45s per station interaction, no network latency.
   // Use the pen visibility graph and harvest one point of contact at a time.
   let pos = { x: 0, z: 0.81 },
@@ -196,23 +132,66 @@ function run(z, max, staff, level = storageLimits.length - 1, stocked = true) {
   clock.mock.restore()
   return Math.round((s.coins * 60) / shiftSeconds)
 }
-console.table(
-  route.map((i) => {
-    const farm = farms[i]
-    const base = run(i, false, false),
-      max = run(i, true, false)
-    const crew = run(i, false, true)
-    return {
-      farm,
-      land: landCost(i),
-      base,
-      max,
-      ...crew,
-      ...(imports(i).length && {
-        emptyGross: run(i, false, true, 0, false).gross,
-        starterGross: run(i, false, true, 0).gross,
-      }),
-      ...(crew && i >= 2 && i <= 3 ? { maxNet: run(i, true, true).net } : {}),
+// Keep the isolated, pre-stocked benchmark for comparing processing speed.
+function isolated(i) {
+  const run = (level, stocked = true, max = false) => simulate([i], { carts: 0, level, stocked, max })
+  const highest = storageLimits.length - 1
+  const { rows, gross, wages, net } = run(highest)
+  return {
+    farm: farms[i],
+    land: landCost(i),
+    base: manual(i, false),
+    max: manual(i, true),
+    gross,
+    wages,
+    net,
+    breakEven: rows[i].breakEven,
+    ...(imports(i).length && { emptyGross: run(0, false).gross, starterGross: run(0).gross }),
+    ...((i === 2 || i === 3) && { maxNet: run(highest, true, true).net }),
+  }
+}
+
+function benchmark(zones, carts) {
+  const { rows, gross, wages, freight, net, share } = simulate(zones, { carts })
+  const single = zones.length === 1
+  const local = single ? rows[zones[0]].wages : wages
+  const farm = single ? farms[zones[0]] : 'All farms'
+  assert.equal(
+    Object.values(rows).reduce((sum, r) => sum + r.gross, 0),
+    gross,
+  )
+  if (process.argv.includes('--check')) {
+    assert.ok(share >= 0.4 && share <= 0.5, farm + ' wage share ' + share)
+    for (const [i, row] of Object.entries(rows)) {
+      for (const id of imports(Number(i))) assert.ok(row.delivered[id] > 0, farm + ' missing input ' + id)
     }
-  }),
-)
+  }
+  return {
+    farm,
+    gross,
+    local,
+    suppliers: wages - local,
+    freight,
+    payroll: wages + freight,
+    net,
+    share: (100 * share).toFixed(1) + '%',
+  }
+}
+
+const extra = process.argv.find((arg) => arg.startsWith('--extra='))
+if (process.argv.includes('--isolated')) console.table(route.map(isolated))
+else if (extra) {
+  const doubled = extra.slice('--extra='.length).split(',').map(Number)
+  assert.ok(
+    doubled.every((i) => couriers.includes(i)),
+    'Expected receiving zones ' + couriers.join(', '),
+  )
+  console.log('Second transporter at', doubled.map((i) => farms[i]).join(', '))
+  console.table([benchmark(route, doubled)])
+} else {
+  for (const carts of [1, 2]) {
+    console.log('Ten minutes from empty stores. Transporters per receiving zone:', carts)
+    const result = route.map((i) => benchmark([i], carts)).concat(benchmark(route, carts))
+    console.table(result)
+  }
+}

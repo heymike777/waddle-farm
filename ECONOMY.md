@@ -9,25 +9,42 @@ Walk to the coin platform to open the next zone. Partial deposits persist. All n
 | Zone | Land | Local staff per ten minutes | Incoming goods |
 |---|---:|---|---|
 | Carrot Valley | Free | Farmhand 500 | None |
-| Potato Hills | 480 | Farmhand 460 | None |
-| Wheat Fields | 1,200 | Harvester 300, seller 300 | None |
-| Sunny Coop | 1,200 | Feed keeper 300, seller 450 | Wheat |
-| Woolly Meadows | 2,400 | Feed keeper 260, seller 390 | None |
-| Windmill Fields | 4,000 | Miller 420 | Wheat |
-| Milk Creek | 5,400 | Farmhand 600 | Wheat, carrots |
-| Honeybread Village | 7,200 | Baker 700 | Flour, eggs, milk |
-| Blossom Orchard | 9,000 | Beekeeper 650 | None |
-| Harvest Festival | 15,000 | Trader 680 | Carrots, milk, bread, honey |
+| Potato Hills | 480 | Farmhand 675 | None |
+| Wheat Fields | 1,200 | Harvester 350, seller 320 | None |
+| Sunny Coop | 1,200 | Feed keeper 230, seller 320 | Wheat |
+| Woolly Meadows | 2,400 | Feed keeper 360, seller 520 | None |
+| Windmill Fields | 4,000 | Miller 190 | Wheat |
+| Milk Creek | 5,400 | Farmhand 420 | Wheat, carrots |
+| Honeybread Village | 7,200 | Baker 240 | Flour, eggs, milk |
+| Blossom Orchard | 9,000 | Beekeeper 1,000 | None |
+| Harvest Festival | 15,000 | Trader 230 | Carrots, milk, bread, honey |
 
 ## Ten-minute hires
 
-Stand on the cap platform to pay once. The timer runs in real time, including menus, paused roles and time away. Each shift expires independently. Each receiving depot supports two transporters at 260 coins per shift each. Both carts share capacity upgrades and finish existing shipments after expiry. Only surplus can be loaded. A full destination keeps the excess in transit until there is room. Each helper has a separate basket.
+Stand on the cap platform to pay once. The timer runs in real time, including menus, paused roles and time away. Each shift expires independently. Each receiving depot supports two transporters at 60 coins per shift each. Both carts share capacity upgrades and finish existing shipments after expiry. Only surplus can be loaded. A full destination keeps the excess in transit until there is room. Each helper has a separate basket.
 
-Run `node scripts/economy.mjs` to simulate each zone independently. The manual columns (`base`, `max`) show coins per minute. All crew results cover one uninterrupted ten-minute shift at 60 simulation steps per second, starting with ripe crops and no player interference, network delays or incoming shipments.
+### Linked production
 
-The main run starts with 100 units of each imported ingredient and base production buildings. `gross` counts paid orders, `wages` covers the whole local crew and `net` subtracts those wages. `breakEven` is the first second when sales cover wages. For importing zones, `starterGross` starts with 20 units of each ingredient and `emptyGross` with none. For the pens, `maxNet` includes all permanent improvements.
+Run `node scripts/economy.mjs --check` to simulate one and two transporters at every receiving zone. The target payroll is 40–50% of customer revenue for a full ten-minute shift. Hires still have fixed prices. Actual returns depend on equipment, saved stock, player activity and connection speed.
 
-For example, the Carrot Valley farmhand sells 250 carrots for 1,000 coins, recovers the 500-coin hire in 4m 53s and leaves 500 coins. An active transporter can divert part of that harvest to storage. The estimates exclude the costs of buildings, producing inputs and delivery. Summing zones would count some goods twice.
+Run `node scripts/economy.mjs --extra=9 --check` for one transporter per receiving zone plus a second at Harvest Festival. Pass comma-separated zone IDs to compare other routes (2 coop, 4 mill, 5 dairy, 6 bakery, 9 festival).
+
+| Transporters across all ten zones | Sales | Payroll including freight | Net | Payroll share |
+|---|---:|---:|---:|---:|
+| One per receiving zone | 12,019 | 5,655 | 6,364 | 47.1% |
+| Second at Harvest Festival only | 14,203 | 5,715 | 8,488 | 40.2% |
+| Two per receiving zone | 12,303 | 5,955 | 6,348 | 48.4% |
+
+For each destination, hire its local crew and recursively hire every supplier once. Start with ripe crops, empty shelves, base buildings, 20 spaces per ingredient and five items per cart. Use shared stock, 60 steps per second, no player intervention and no network delay. The model uses the game's workers, cart loads, journey times, stop delays and local wallet. It approximates loading at the pickup point without plotting the cart through the scene.
+
+- Revenue includes completed orders at all stalls in the chain. Goods used in recipes, sitting on shelves or in transit earn nothing.
+- The cost of raw materials is the payroll to grow, process and deliver them. Charging their retail price as well would double-count the inputs. Forgone sales already reduce stall revenue. One-time purchases are excluded.
+- Each row is an independent run. Use the all-farms run for the shared estate. Adding rows would pay and credit the same wheat farm several times.
+- Workers set aside a starter load of wheat or a batch of three processed goods per active destination. Goods at the receiving depot and goods in transit count toward that target. The warehouse reserve still applies.
+
+For example, Honeybread Village needs flour, eggs and milk. The mill, coop and dairy share Wheat Fields. Milk also needs carrots. The local baker costs 240, the five supplier crews cost 2,330 and four single transporters cost 240. Total payroll is 2,810.
+
+Run `node scripts/economy.mjs --isolated` for the older processing benchmark. It starts with up to 100 of each input without paying suppliers. Manual columns show coins per minute and crew columns cover ten minutes. Use it to compare capacity.
 
 ## Permanent improvements
 

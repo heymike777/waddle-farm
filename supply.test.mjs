@@ -2,7 +2,7 @@ import { entrances, hallPads, warehouseState } from './src/warehouse.js'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { localFarm } from './src/local-farm.js'
-import { sitesAt, source, couriers, imports, journey, cargo, limit, bins, gardenRequest } from './src/supply.js'
+import { sitesAt, source, couriers, imports, journey, cargo, limit, bins, gardenRequest, needsStock } from './src/supply.js'
 import { farmhand, handAction, stepHand, storedBasket } from './src/farmhand.js'
 import { orderSize } from './src/market.js'
 import { route, rank, unlocked } from './src/estate.js'
@@ -57,6 +57,44 @@ function game(t) {
     },
   }
 }
+test('grain reserves cover all live routes, including goods already in transit', (t) => {
+  const g = game(t)
+  const fields = g.s.fields
+  const wheat = fields[8].depot
+  const coop = fields[2].depot
+  const mill = fields[4].depot
+  const needs = () => needsStock(fields, 8, g.now)
+  coop.until = mill.second.until = g.now + 30
+  wheat.stock[0] = 9
+  assert.ok(needs())
+  mill.second.load = 1
+  assert.ok(!needs())
+  wheat.policy = 1
+  assert.ok(needs())
+  wheat.stock[0] = 19
+  assert.ok(!needs())
+  g.skip(30)
+  wheat.stock[0] = 10
+  assert.ok(!needs())
+})
+
+test('processors return to local sales once a batch is covered, regardless of shelf size', (t) => {
+  const g = game(t)
+  const fields = g.s.fields
+  const bakery = fields[6].depot
+  const mill = fields[4].depot
+  bakery.level = mill.level = 2
+  bakery.until = bakery.second.until = g.now + 60
+  bakery.stock[4] = 1
+  Object.assign(bakery, { id: 4, load: 1 })
+  Object.assign(bakery.second, { id: 2, load: 2 })
+  assert.ok(needsStock(fields, 4, g.now))
+  mill.stock[4] = 1
+  assert.ok(!needsStock(fields, 4, g.now))
+  bakery.load = 0
+  assert.ok(needsStock(fields, 4, g.now))
+})
+
 test('garden supply requires a live route, shelf space and room after incoming shipments', (t) => {
   const g = game(t)
   const fields = g.s.fields
@@ -228,7 +266,7 @@ for (const i of couriers)
     g.visit(i, 4)
     g.skip(1)
     g.visit(i, 5)
-    assert.equal(g.s.coins, 50000 - 260 - 320)
+    assert.equal(g.s.coins, 50000 - 60 - 320)
     for (const id of ids) {
       const req = cargo(g.s.fields, i, g.now)
       assert.deepEqual(req, { id, n: 7 })
@@ -396,7 +434,7 @@ for (const i of couriers)
     g.skip(8)
     assert.throws(() => g.visit(i, 14, 0, sale))
     g.visit(i, 14)
-    assert.equal(g.s.coins, 49480)
+    assert.equal(g.s.coins, 50000 - 2 * 60)
     assert.throws(() => g.visit(i, 14))
     g.visit(i, 6, id)
     assert.deepEqual(cargo(g.s.fields, i, g.now, true), { id, n: 2 })
@@ -415,7 +453,7 @@ for (const i of couriers)
     g.visit(i, 16)
     assert.throws(() => g.visit(i, 16))
     assert.equal(g.s.depot.stock[id], 20)
-    assert.equal(g.s.coins, 49220)
+    assert.equal(g.s.coins, 50000 - 3 * 60)
   })
 
 test('a second carrier takes carrots if wheat is en route and can finish a partial delivery', (t) => {

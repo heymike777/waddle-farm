@@ -1,5 +1,5 @@
 import { buildSites } from './src/work-sites.js'
-import { land, gardenHire } from './src/economy.js'
+import { land, gardenHire, costs } from './src/economy.js'
 import { landCost, landPad, pads } from './src/estate.js'
 import { penHand, stepPenHand } from './src/pen-hands.js'
 import { resolveFences, penFences } from './src/pen-fences.js'
@@ -206,7 +206,7 @@ test('a hired potato hand walks to ripe plants and finishes a shared order from 
   const profile = JSON.parse(db.getItem(key))
   profile.frontier = profile.active = 1
   Object.assign(profile.fields[0], { inventory: 0, sales: 20 })
-  Object.assign(profile.fields[1], { inventory: 2, coins: 460 })
+  Object.assign(profile.fields[1], { inventory: 2, coins: gardenHire[1] })
   db.setItem(key, JSON.stringify(profile))
   const game = localFarm(db)
   let s = game.state,
@@ -271,7 +271,7 @@ test('pen staff use their own baskets across reloads and pay the active zone for
     const p = JSON.parse(db.getItem(key))
     p.frontier = 9
     p.active = zone
-    p.fields[zone].coins = zone === 2 ? 750 : 650
+    p.fields[zone].coins = costs[zone][zone][0] + costs[zone][zone + 1][0]
     p.fields[zone].stock[0] = 14
     p.fields[zone].stock[zone] = 3
     db.setItem(key, JSON.stringify(p))
@@ -285,7 +285,7 @@ test('pen staff use their own baskets across reloads and pay the active zone for
     }
     assert.throws(() => crew(14, 0, plotAt(0), 11))
     hire(zone + 1)
-    assert.equal(s.coins, zone === 2 ? 300 : 260)
+    assert.equal(s.coins, costs[zone][zone][0])
     assert.throws(() => hire(zone + 1))
     hire(zone)
     assert.equal(s.coins, 0)
@@ -323,7 +323,7 @@ test('both beavers work for one ten-minute shift without crossing fences or usin
     const p = JSON.parse(db.getItem(key))
     p.frontier = 9
     p.active = zone
-    p.fields[zone].coins = zone === 2 ? 750 : 650
+    p.fields[zone].coins = costs[zone][zone][0] + costs[zone][zone + 1][0]
     p.fields[zone].stock[0] = 42
     p.fields[zone].stock[zone] = 13
     db.setItem(key, JSON.stringify(p))

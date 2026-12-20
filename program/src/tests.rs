@@ -184,7 +184,7 @@ fn pooled_coins_move_without_duplication() {
 #[test]
 fn farmhand_shares_harvest_and_queue_but_not_player_inventory() {
     let mut field = Field {
-        coins: 460,
+        coins: 675,
         inventory: 1,
         received: 2,
         position: SALE,

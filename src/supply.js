@@ -144,19 +144,25 @@ export function cargo(fields, i, now, second = false) {
   }
   return best
 }
+// Set aside a starter cart of wheat per route, or a batch of processed goods
+// (the largest flour recipe takes three). Count both carts' loads in transit.
+// Larger shelves should not drain a supplier's stall just because there is room.
 export function needsStock(fields, i, t) {
   const d = fields[i].depot,
     id = bins[i][0]
   if (!d || d.stock[id] >= limit(d)) return false
-  return (
-    d.stock[id] < reserve(d) ||
-    couriers.some(
-      (j) =>
-        imports(j).includes(id) &&
-        (fields[j].depot.until > t || fields[j].depot.second?.until > t) &&
-        fields[j].depot.stock[id] < limit(fields[j].depot),
-    )
-  )
+  let target = reserve(d)
+  if (d.stock[id] < target) return true
+  for (const j of couriers) {
+    if (!imports(j).includes(id)) continue
+    const dest = fields[j].depot
+    if (dest.until <= t && !(dest.second?.until > t)) continue
+    const incoming = (dest.id === id ? dest.load : 0) + (dest.second?.id === id ? dest.second.load : 0)
+    const wanted = i === 8 ? cartLimits[0] : 3
+    target += Math.max(0, wanted - dest.stock[id] - incoming)
+    if (d.stock[id] < target) return true
+  }
+  return false
 }
 // A reserve limits what carts may take. It isn't a standing harvest order.
 // Stage at most one trip per live cart, including incoming goods in the space check.

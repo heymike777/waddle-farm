@@ -22,7 +22,7 @@ export function grainShift(grain, s, dt, player, send) {
     h.received = d.loads[r]
     if (!(f.flags & (1 << (r * 4)))) continue
     const plot = ripe(8, f, now, 0)
-    const waiting = needsStock(fields, 8, now) && d.stock[0] < reserve(d) + 5
+    const waiting = needsStock(fields, 8, now)
     const op = r
       ? d.loads[r]
         ? 13

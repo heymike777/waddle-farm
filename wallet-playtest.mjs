@@ -501,7 +501,7 @@ try {
       const profile = JSON.parse(localStorage[key])
       profile.active = 1
       Object.assign(profile.fields[1], {
-        coins: 460,
+        coins: 675,
         sales: 0,
         inventory: 0,
         received: 0,
@@ -515,7 +515,7 @@ try {
     const balance = Number(await page.locator('#total').textContent())
     await tap('#wallet')
     await tap('#farmhand')
-    await wait('total', balance - 460)
+    await wait('total', balance - gardenHire[1])
     const clockTarget = page.locator('#hire-pad[aria-label^="Shift remaining"]')
     await clockTarget.waitFor({ state: 'attached' })
     // The timer is drawn by the scene. The HTML hit area must never paint over the player.
@@ -524,9 +524,9 @@ try {
     await page.waitForFunction(
       () => JSON.parse(localStorage['pocket-harvest.local.v1']).fields[1].hand?.cargo === 4,
     )
-    await wait('total', balance - 460 + 24)
+    await wait('total', balance - gardenHire[1] + 24)
     await tap('#east')
-    await wait('total', balance - 460 + 24 + 12)
+    await wait('total', balance - gardenHire[1] + 24 + 12)
     const result = await page.evaluate(() => JSON.parse(localStorage['pocket-harvest.local.v1']))
     assert.equal(result.active, 0)
     assert.equal(result.fields[1].inventory, 0)

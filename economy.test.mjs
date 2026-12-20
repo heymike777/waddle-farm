@@ -92,8 +92,8 @@ test('Wheat Fields has no catch-up after expiry', (t) => {
   at = 1600000
   assert.throws(pick)
   assert.deepEqual(act(7, 7).fields[8].depot, s.depot)
-  assert.equal(act(7, 8).coins, 4700)
-  assert.equal(buy(0, 50000).coins, 4400)
+  assert.equal(act(7, 8).coins, 5000 - costs[8][0][0])
+  assert.equal(buy(0, 50000).coins, 5000 - 2 * costs[8][0][0])
 })
 test('legacy land credit migrates once and previous hires get a single free shift', () => {
   const { act, load } = setup(0, (p, f) => {

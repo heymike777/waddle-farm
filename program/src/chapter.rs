@@ -1189,7 +1189,7 @@ mod tests {
                 2
             )
             .is_err());
-            s.coins = if zone == 2 { 750 } else { 650 };
+            s.coins = if zone == 2 { 550 } else { 880 };
             pen_visit(
                 &mut s,
                 zone,
@@ -1253,7 +1253,7 @@ mod tests {
     #[test]
     fn seller_finishes_partial_orders_and_keeps_surplus() {
         let mut s = Stage {
-            coins: 450,
+            coins: 320,
             ..Stage::default()
         };
         s.stalls[1] = 9;
@@ -1643,7 +1643,7 @@ mod tests {
         let oven = (-1980, 3180);
         assert!(run(&mut s, 20, FIELD, 98).is_err());
         run(&mut s, 8, hire, 100).unwrap();
-        assert_eq!(s.coins, 1300);
+        assert_eq!(s.coins, 2000 - UPGRADES[6][8][0]);
         assert!(run(&mut s, 8, hire, 101).is_err());
         assert!(run(&mut s, 22, mill, 104).is_err());
         run(&mut s, 20, FIELD, 106).unwrap();
@@ -1660,7 +1660,7 @@ mod tests {
         run(&mut s, 27, super::super::SALE, 130).unwrap();
         assert_eq!(
             (s.coins, s.sales, s.stock[GRAIN], s.stock[BREAD]),
-            (1420, 1, 6, 0)
+            (2120 - UPGRADES[6][8][0], 1, 6, 0)
         );
         assert_eq!(s.position, hire);
         run(&mut s, 8, hire, 700).unwrap();

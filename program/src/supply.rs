@@ -655,7 +655,7 @@ mod tests {
         visit(0, 0, 8000).unwrap();
         visit(1, 1, 10000).unwrap();
         let s = Stage::try_from_slice(&data[chapter::range(2)]).unwrap();
-        assert_eq!((s.coins, s.stock[0]), (480, 6));
+        assert_eq!((s.coins, s.stock[0]), (880, 6));
         for z in [2, 4, 5, 6, 9] {
             assert!(!allowed(z, 0, 0));
             assert!(!allowed(z, 20, 0));
