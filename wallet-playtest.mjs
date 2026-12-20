@@ -3,6 +3,7 @@ import {
   getTransactionEncoder,
   getCompiledTransactionMessageDecoder,
 } from '@solana/kit'
+import { gardenHire } from './src/economy.js'
 import { landCost, neighbour, rank } from './src/estate.js'
 import { penVisit, basketBody, atBasket } from './src/coop.js'
 import { base, rollup, chapterSize, readStage, stageSize, farmFor, storeFor, program } from './src/chain.js'
@@ -143,8 +144,8 @@ try {
           assert.equal(farm[475], 0)
           assert.equal(farm[87], 0)
           const coins = farm.readUInt32LE(77)
-          assert.ok(coins >= 300)
-          farm.writeUInt32LE(coins - 300, 77)
+          assert.ok(coins >= gardenHire[0])
+          farm.writeUInt32LE(coins - gardenHire[0], 77)
           farm[87] = 1
           farm.write('FD1', 273)
           farm.writeUInt32LE(Math.floor(Date.now() / 1000) + 600, 185)
@@ -730,7 +731,7 @@ try {
   await wait('need', 2)
   await page.screenshot({ path: 'test-results/linked.png' })
   await tap('#wallet')
-  await wait('hire-shortfall', 'Earn 284 more')
+  await wait('hire-shortfall', `Earn ${gardenHire[0] - 16} more`)
   assert.ok(await page.locator('#farmhand').isDisabled())
   await page.keyboard.press('Escape')
   await page.locator('#account').waitFor({ state: 'hidden' })
@@ -833,7 +834,7 @@ try {
   assert.equal(farm.readUInt32LE(73), savedRevision)
   // A settled 14-order Valley profile can travel without another wallet approval.
   farm.writeUInt32LE(14, 81)
-  farm.writeUInt32LE(472, 77)
+  farm.writeUInt32LE(672, 77)
   farm[476] = 1
   farm.writeBigUInt64LE(441n, 478)
   await page.reload()
@@ -844,7 +845,7 @@ try {
   await page.screenshot({ path: 'test-results/travel.png', animations: 'disabled' })
   await tap('#mode-go')
   await wait('mode-progress', '0 / 20')
-  await wait('total', 472)
+  await wait('total', 672)
   await wait('need', 4)
   await page.locator('#order.potatoes').waitFor()
   await page.screenshot({ path: 'test-results/hills.png' })
@@ -865,7 +866,7 @@ try {
   })
   await page.screenshot({ path: 'test-results/hills-garden.png' })
   await tap('#order')
-  await wait('total', 496)
+  await wait('total', 696)
   await wait('mode-progress', '1 / 20')
   await wait('need', 2)
   assert.equal(await page.locator('#order').getAttribute('aria-label'), '2 potatoes left')
@@ -878,11 +879,11 @@ try {
   await wait('mode-go', 'Visit Carrot Valley')
   await tap('#mode-go')
   await wait('mode-progress', '50 / 50')
-  await wait('total', 496)
+  await wait('total', 696)
   assert.equal(farm[475], 0)
   console.log('Locked farm, travel, crop OK')
   await tap('#wallet')
-  await wait('farm-coins', '496 coins')
+  await wait('farm-coins', '696 coins')
   const beforeBackup = farm.readUInt32LE(73)
   const beforeCount = backups
   await page.evaluate(() => {
@@ -896,7 +897,7 @@ try {
   assert.equal(delegated, true)
   assert.equal(approvals, 3)
   console.log('Page hide commits once and preserves the gameplay session OK')
-  await wait('hire-price', '300 coins')
+  await wait('hire-price', '500 coins')
   assert.ok(await page.locator('#helper-art canvas').isVisible())
   await page.screenshot({ path: 'test-results/my-farm.png', animations: 'disabled' })
   await page.locator('#farmhand').tap()

@@ -150,7 +150,7 @@ test('one estate preserves mixed cargo and pays only the matching line, with loc
   localFarm(db)
   const data = JSON.parse(db.getItem(key))
   Object.assign(data.fields[0], { sales: 14, inventory: 2, coins: 32, bag: 0 })
-  Object.assign(data.fields[1], { coins: 288, bag: 0 })
+  Object.assign(data.fields[1], { coins: 488, bag: 0 })
   data.frontier = 1
   data.fields[2].coins = 8
   db.setItem(key, JSON.stringify(data))
@@ -166,7 +166,7 @@ test('one estate preserves mixed cargo and pays only the matching line, with loc
   const pick = (plot) => ({ type: 'pick', plot, ...plotAt(plot), at: (at += 200) })
   const sell = () => ({ type: 'give', ...sale, at: (at += 2000) })
   const pad = (plot, x = pads[0].x, z = pads[0].z) => ({ type: 'pad', plot, x, z, at: (at += 3000) })
-  assert.equal(s.coins, 328)
+  assert.equal(s.coins, 528)
   visit(1)
   act(pick(2), pick(3))
   act(pick(6))
@@ -180,7 +180,7 @@ test('one estate preserves mixed cargo and pays only the matching line, with loc
   act(pick(7))
   act(sell(), sell())
   assert.equal(s.received, 2)
-  assert.equal(s.coins, 308)
+  assert.equal(s.coins, 508)
   visit(0)
   assert.equal(s.inventory, 2)
   assert.equal(s.bag, 1)

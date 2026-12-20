@@ -8,7 +8,7 @@ Walk to the coin platform to open the next zone. Partial deposits persist. All n
 
 | Zone | Land | Local staff per ten minutes | Incoming goods |
 |---|---:|---|---|
-| Carrot Valley | Free | Farmhand 300 | None |
+| Carrot Valley | Free | Farmhand 500 | None |
 | Potato Hills | 480 | Farmhand 460 | None |
 | Wheat Fields | 1,200 | Harvester 300, seller 300 | None |
 | Sunny Coop | 1,200 | Feed keeper 300, seller 450 | Wheat |
@@ -23,7 +23,11 @@ Walk to the coin platform to open the next zone. Partial deposits persist. All n
 
 Stand on the cap platform to pay once. The timer runs in real time, including menus, paused roles and time away. Each shift expires independently. Each receiving depot supports two transporters at 260 coins per shift each. Both carts share capacity upgrades and finish existing shipments after expiry. Only surplus can be loaded. A full destination keeps the excess in transit until there is room. Each helper has a separate basket.
 
-Run `node scripts/economy.mjs` to compare ten minutes of manual play with one shift of local workers. Each importing zone gets one initial stock of 100 of each ingredient. These numbers measure processing capacity. They exclude the costs and time of producing and shipping that stock. Do not combine them into a farm-wide income forecast.
+Run `node scripts/economy.mjs` to simulate each zone independently. The manual columns (`base`, `max`) show coins per minute. All crew results cover one uninterrupted ten-minute shift at 60 simulation steps per second, starting with ripe crops and no player interference, network delays or incoming shipments.
+
+The main run starts with 100 units of each imported ingredient and base production buildings. `gross` counts paid orders, `wages` covers the whole local crew and `net` subtracts those wages. `breakEven` is the first second when sales cover wages. For importing zones, `starterGross` starts with 20 units of each ingredient and `emptyGross` with none. For the pens, `maxNet` includes all permanent improvements.
+
+For example, the Carrot Valley farmhand sells 250 carrots for 1,000 coins, recovers the 500-coin hire in 4m 53s and leaves 500 coins. An active transporter can divert part of that harvest to storage. The estimates exclude the costs of buildings, producing inputs and delivery. Summing zones would count some goods twice.
 
 ## Permanent improvements
 

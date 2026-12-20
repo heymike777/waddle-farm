@@ -31,7 +31,7 @@ fn wire_layout_and_sales() {
         (24, 0, 2, 0)
     );
     assert!(farm.hire(false, 4480).is_err());
-    farm.coins = 304;
+    farm.coins = 504;
     farm.hire(false, 4480).unwrap();
     assert_eq!(farm.coins, 4);
     assert!(farm.hire(false, 4480).is_err());
@@ -115,13 +115,16 @@ fn bag_and_helpers_require_coins_and_location() {
         at: 4000,
     };
     assert!(f.play(buy(21, WORKSHOP), 4000, false).is_err());
-    f.coins = 320;
+    f.coins = 519;
     assert!(f.play(buy(21, SALE), 4000, false).is_err());
     assert!(f.play(buy(21, (-2100, 1800)), 4000, false).is_err());
     assert!(f.play(buy(21, WORKSHOP), 4000, true).is_err());
     f.play(buy(21, WORKSHOP), 4000, false).unwrap();
     assert!(f.play(buy(21, WORKSHOP), 4000, false).is_err());
-    assert_eq!((f.bag, f.coins), (1, 300));
+    assert_eq!((f.bag, f.coins), (1, 499));
+    assert_eq!(f.hire(false, 6200), Err(ProgramError::InsufficientFunds));
+    assert_eq!((f.worker, f.coins), (false, 499));
+    f.coins = 500;
     f.play(
         Action {
             kind: 24,

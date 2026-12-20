@@ -2,12 +2,11 @@
 // Use the actual wallet and routes, no network. Start each 10-minute run with ripe crops,
 // one stocked depot per importing zone and no coins. Treat installed upgrades as sunk costs.
 import { grainShift, detour } from '../src/depot-workers.js'
-import { imports, sitesAt } from '../src/supply.js'
+import { imports, sitesAt, storageLimits } from '../src/supply.js'
 import { route, landCost } from '../src/estate.js'
 import { mock } from 'node:test'
 import { assistant, stepAssistant } from '../src/assistant.js'
 import { capacity } from '../src/backpack.js'
-import { bag } from '../src/economy.js'
 import { localFarm } from '../src/local-farm.js'
 import { stepHand, farmhand, handAction } from '../src/farmhand.js'
 import { penHand, stepPenHand } from '../src/pen-hands.js'
@@ -18,10 +17,12 @@ import { openPad, upgrades, farms, jobsFor, jobPoint } from '../src/chapter.js'
 import { plots, cropAt, plotEnd, station } from '../src/work-sites.js'
 import { sale } from '../src/rules.js'
 import { millAt } from '../src/mill.js'
-import { isHire, helperSlot, gardenHire, shiftSeconds } from '../src/economy.js'
+import { bag, isHire, helperSlot, gardenHire, shiftSeconds } from '../src/economy.js'
 const start = 1e6,
   end = start + shiftSeconds * 1000
-function run(z, max, staff) {
+const fps = 60,
+  dt = 1 / fps
+function run(z, max, staff, level = storageLimits.length - 1, stocked = true) {
   let db = null
   const store = { getItem: () => db, setItem: (_, v) => (db = v) }
   localFarm(store)
@@ -31,8 +32,8 @@ function run(z, max, staff) {
   p.active = z
   p.fields[0].bag = max ? bag.length : 0
   const f = p.fields[z]
-  f.depot.level = 2
-  for (const id of imports(z)) f.depot.stock[id] = 100
+  f.depot.level = level
+  for (const id of imports(z)) f.depot.stock[id] = stocked ? storageLimits[level] : 0
   let wages = 0
   if (z < 2) {
     f.ready.fill(0)
@@ -76,25 +77,26 @@ function run(z, max, staff) {
     const worker = assistant()
     const h = farmhand(s),
       pair = [penHand(0), penHand(1)]
-    for (at = start + 50; at < end; at += 50) {
+    for (let frame = 1; frame < shiftSeconds * fps; frame++) {
+      at = start + Math.round((frame * 1000) / fps)
       if (z < 2) {
-        const plot = stepHand(h, 0.05, orderSize(s.sales) - s.received, (j) => s.ready[j] <= at)
+        const plot = stepHand(h, dt, orderSize(s.sales) - s.received, (j) => s.ready[j] <= at)
         if (plot === undefined || (plot === 20 && s.throwAt > at)) continue
         update(1, [{ type: 'hand', zone: z, x: h.x, z: h.z, at, plot }])
         handAction(h, plot)
       } else if (general) {
-        if (detour(worker, z, s.fields, 0.05, null, send)) continue
-        const a = stepAssistant(worker, s, z, 0.05, at)
+        if (detour(worker, z, s.fields, dt, null, send)) continue
+        const a = stepAssistant(worker, s, z, dt, at)
         if (a) {
           update(11, a)
           worker.wait = 0.52
         }
       } else if (z === 8) {
-        grainShift(grain, s, 0.05, null, send)
+        grainShift(grain, s, dt, null, send)
       } else
         for (const w of pair) {
-          if (detour(w, z, s.fields, 0.05, null, send)) continue
-          const a = stepPenHand(w, s, z, 0.05, at)
+          if (detour(w, z, s.fields, dt, null, send)) continue
+          const a = stepPenHand(w, s, z, dt, at)
           if (a) {
             update(11, a)
             w.wait = 0.52
@@ -206,6 +208,10 @@ console.table(
       base,
       max,
       ...crew,
+      ...(imports(i).length && {
+        emptyGross: run(i, false, true, 0, false).gross,
+        starterGross: run(i, false, true, 0).gross,
+      }),
       ...(crew && i >= 2 && i <= 3 ? { maxNet: run(i, true, true).net } : {}),
     }
   }),

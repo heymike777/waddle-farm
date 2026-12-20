@@ -33,6 +33,16 @@ function setup(zone, modify = () => {}) {
   const buy = (arg, t) => act(10, { op: 8, arg, ...buildSites[zone][arg], at: t * 1000 })
   return { load, act, buy }
 }
+test('Carrot Valley requires exactly 500 coins for a ten-minute shift', () => {
+  const hire = [{ type: 'pad', plot: 3, ...pads[1], at: 1000000 }]
+  const poor = setup(0, (_, f) => (f.coins = 499))
+  assert.throws(() => poor.act(1, hire))
+  assert.equal(poor.load().state.coins, 499)
+  const paid = setup(0, (_, f) => (f.coins = 500)).act(1, hire)
+  assert.equal(paid.coins, 0)
+  assert.equal(paid.until[0], 1600)
+})
+
 for (const zone of [0, 1])
   test('garden ' + zone + ' ends on the deadline and retains cargo until a paid rehire', () => {
     const { act, load } = setup(zone)
