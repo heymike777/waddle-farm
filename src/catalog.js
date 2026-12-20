@@ -31,7 +31,7 @@ export const catalog = {
     { ...item('dogwifhat', 'dogwifhat'), collection: 'Solana' },
     { ...item('kumeka-team', 'Kumeka Team'), collection: 'Solana' },
     { ...item('superteam', 'Superteam'), collection: 'Solana' },
-    { ...item('honey-bear', 'Honey Bear'), collection: 'Solana' },
+    { ...item('honey-bear', 'Okay Bears'), collection: 'Solana' },
     { ...item('banana-scout', 'Banana Scout'), collection: 'Solana' },
     { ...item('meteora', 'Meteora'), collection: 'Solana' },
   ],

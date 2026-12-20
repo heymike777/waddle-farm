@@ -408,7 +408,7 @@ export function dress(root, head, look, character) {
     'kumeka-team': 0.383,
     superteam: 0.464,
     simon: 0.454,
-    'honey-bear': 0.446,
+    'honey-bear': 0.437,
     'banana-scout': 0.465,
     meteora: 0.419,
   }
@@ -431,7 +431,7 @@ export function dress(root, head, look, character) {
     'kumeka-team': 0.472,
     superteam: 0.55,
     simon: 0.546,
-    'honey-bear': 0.543,
+    'honey-bear': 0.535,
     'banana-scout': 0.557,
     meteora: 0.522,
   }
@@ -449,8 +449,8 @@ export function dress(root, head, look, character) {
     glasses.position.set(0, 0.065, 0.731)
     glasses.scale.setScalar(1.015)
   } else if (character === 'honey-bear') {
-    glasses.position.set(0, 0.076, 0.754)
-    glasses.scale.setScalar(1.13)
+    glasses.position.set(0, 0.08, 0.699)
+    glasses.scale.setScalar(1.037)
   } else if (character === 'simon') {
     glasses.position.set(0, 0.036, 0.616)
     glasses.scale.setScalar(1.014)

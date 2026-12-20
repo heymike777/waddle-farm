@@ -412,7 +412,7 @@ try {
   for (const [previous, id, name] of [
     ['dogwifhat', 'kumeka-team', 'Kumeka Team'],
     ['kumeka-team', 'superteam', 'Superteam'],
-    ['superteam', 'honey-bear', 'Honey Bear'],
+    ['superteam', 'honey-bear', 'Okay Bears'],
     ['honey-bear', 'banana-scout', 'Banana Scout'],
     ['banana-scout', 'meteora', 'Meteora'],
   ]) {

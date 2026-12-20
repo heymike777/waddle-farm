@@ -23,7 +23,7 @@ const heroes = [
   'kumeka-team',
   'superteam',
   'simon',
-  'honey-bear',
+  'honey-bear', // Okay Bears retains the original local save key and wire ID 23.
   'banana-scout',
   'pengu',
   'meteora',

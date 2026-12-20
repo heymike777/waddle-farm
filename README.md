@@ -111,9 +111,9 @@ The free **Superteam** bee wears the [Superteam symbol and colours](https://supe
 
 [![Superteam at rest and on pickup](preview/superteam.png)](preview/superteam.mp4)
 
-**Honey Bear** is an original free character in the Solana collection. The bear wears a teal hoodie with a honeycomb patch and raises a paw to greet a tiny bee when you collect crops or goods.
+**Okay Bears** takes the former Honey Bear slot in the Solana collection and keeps saved outfits. The bear wears a green basketball jersey and makes an OK sign on pickup. Choose **None** under Hats to wear the signature **OKAY** cap.
 
-[![Honey Bear at rest and greeting a bee](preview/honey-bear.png)](preview/honey-bear.mp4)
+[![Okay Bears in the OKAY cap, at rest and on pickup](preview/okay-bears.png)](preview/okay-bears.mp4)
 
 **Banana Scout** is a free original monkey in the Solana collection. The scout wears a mint scarf and tosses a banana once per harvest streak.
 
