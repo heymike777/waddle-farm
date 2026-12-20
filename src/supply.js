@@ -158,6 +158,26 @@ export function needsStock(fields, i, t) {
     )
   )
 }
+// A reserve limits what carts may take. It isn't a standing harvest order.
+// Stage at most one trip per live cart, including incoming goods in the space check.
+export function gardenRequest(fields, i, now) {
+  const d = fields[i].depot
+  const id = bins[i][0]
+  if (!d || d.policy === 2 || d.stock[id] >= limit(d)) return
+  let requested = 0
+  for (const zone of couriers) {
+    if (!imports(zone).includes(id)) continue
+    const dest = fields[zone].depot
+    const carts = [dest, dest.second].filter(Boolean)
+    const incoming = carts.reduce((n, c) => n + (c.id === id ? c.load : 0), 0)
+    const trips = carts.filter((c) => c.until > now).length
+    const space = limit(dest) - dest.stock[id] - incoming
+    requested += Math.min(Math.max(0, space), trips * cartLimits[dest.cart])
+  }
+  if (!requested) return
+  const amount = Math.min(limit(d), reserve(d) + requested) - d.stock[id]
+  if (amount > 0) return { amount, point: sitesAt(i)[0] }
+}
 export function applySupply(p, a, now, sell) {
   const { zone: i, x, z, at } = a
   const second = a.op >= 14 && a.op <= 16

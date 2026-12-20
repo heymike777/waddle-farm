@@ -4,7 +4,7 @@ import { detour } from './depot-workers.js'
 import { logistics, depotSigns } from './depot.js'
 import { entrances } from './warehouse.js'
 import { openRoom, keepInRoom, roomTarget } from './warehouse-room.js'
-import { sitesAt, quote, hireOp, couriers } from './supply.js'
+import { sitesAt, quote, hireOp, couriers, gardenRequest } from './supply.js'
 import { assistant, stepAssistant } from './assistant.js'
 import {
   capacity as bagCapacity,
@@ -17,7 +17,7 @@ import {
 import { onShift, timeLeft, shiftLabel, bagStep, helperSlot } from './economy.js'
 import { resolveWorkers } from './worker-motion.js'
 import { shopper } from './shoppers.js'
-import { farmhand, handAction, stepHand } from './farmhand.js'
+import { farmhand, handAction, stepHand, storedBasket } from './farmhand.js'
 import { penHand, stepPenHand } from './pen-hands.js'
 import { penObstacles, penRoute, resolveFences } from './pen-fences.js'
 import { feeder, basket, eggsDue, eggOrder } from './coop.js'
@@ -755,7 +755,12 @@ async function sendSupply(h, zone, op, id) {
     const state = await account.supply({ zone, op, id, x: h.x, z: h.z, at: account.frameTime(previous) })
     if (!state) return
     const f = state.fields[zone]
-    if (zone < 2 && op === 8) h.cargo = f.hand.cargo
+    if (zone < 2 && op === 8) {
+      const stored = h.cargo - f.hand.cargo
+      storedBasket(h, f.hand.cargo)
+      if (stored > 0 && stage === zone && !room)
+        toast('Farmhand stored ' + stored + (zone ? ' 🥔' : ' 🥕') + ' for transport')
+    }
     if (manual) {
       if (zone < 2) inventory = f.inventory
       toast(
@@ -823,12 +828,6 @@ function updateHands(dt) {
     }
     const h = (hands[i] ??= farmhand(s))
     const here = stage === i
-    if (
-      routesAI &&
-      !h.busy &&
-      detour(h, i, account.state.fields, dt, here && !room ? player : null, sendSupply)
-    )
-      continue
     const due = here ? line.remaining : orderSize(s.sales) - s.received
     const now = account.frameTime(previous)
     const plot = stepHand(
@@ -837,9 +836,14 @@ function updateHands(dt) {
       due,
       (j) => (here ? plots[j].ready <= now : s.ready[j] <= now),
       here && !room ? player : null,
+      routesAI && (h.canSupply || h.storing)
+        ? gardenRequest(account.state.fields, i, Math.floor(now / 1000))
+        : undefined,
     )
     if (plot === undefined) continue
-    if (!here) {
+    if (plot === 'store') {
+      void sendSupply(h, i, 8)
+    } else if (!here) {
       if (
         plot === 20 &&
         (now < s.throwAt ||
@@ -880,6 +884,7 @@ async function tendNeighbour(i, h, plot, complete) {
     queue.front().received = account.state.fields[i].received
   }
   if (complete) {
+    h.canSupply = true
     settlingHand = false
     enableControls(true)
     roster.syncCoins()
@@ -1831,6 +1836,7 @@ async function receive(byHand) {
     return
   }
   helperReward = byHand
+  if (byHand && hands[stage]) hands[stage].canSupply = true
   payout = reward
   if (!account.offline) {
     $('gear').disabled = $('wallet').disabled = true

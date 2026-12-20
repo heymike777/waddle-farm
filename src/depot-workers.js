@@ -44,16 +44,17 @@ export function grainShift(grain, s, dt, player, send) {
       send(h, 8, op)
   }
 }
-// Use already hired workers at their home depot. Deposits are always
-// from that worker's own basket, never from the player's bag.
+// Pen and workshop staff. Garden trips are planned in stepHand so a depot
+// visit can't interrupt a harvest animation or divert a basket meant for sale.
 export function detour(h, i, fields, dt, player, send) {
+  if (i < 2) return false
   const f = fields[i],
     now = Math.floor(Date.now() / 1000),
     d = f.depot
   if (!d) return false
   const id = bins[i][0]
   const stock = f.assistant?.stock
-  const load = i < 2 ? h.cargo : i < 4 ? h.role && f.jobs[2] : stock?.[id]
+  const load = i < 4 ? h.role && f.jobs[2] : stock?.[id]
   const supply = i !== 9 && needsStock(fields, i, now)
   h.bakeForDepot = i === 6 && supply
   const put = load && supply
@@ -64,7 +65,7 @@ export function detour(h, i, fields, dt, player, send) {
         (k) => d.stock[k] && stock[k] < ({ 0: 3, 1: 3, 2: 2, 4: 3, 5: 4, 6: 4, 11: 4 }[k] ?? 1),
       ))
   if (!put && !take) return false
-  const last = i < 2 ? 0 : i < 4 ? f.handTimes[h.role] : f.assistant.at
+  const last = i < 4 ? f.handTimes[h.role] : f.assistant.at
   h.walk = 0
   if (walkWorker(h, dt, 3.2, sitesAt(i)[put ? 0 : 1], player, penObstacles(i, f)) && now >= last + 2)
     send(h, i, put ? 8 : 9)

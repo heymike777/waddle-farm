@@ -15,23 +15,28 @@ export function farmhand(field) {
     walk: 0,
     phase: 0,
     wait: 0.35,
-    selling: false,
+    delivering: false,
+    canSupply: false,
+    storing: false,
     pick: -1,
   }
 }
 
-// Walk up to the nearest ripe plant, then commit to the trip to the stall.
-// The player can take a target or finish the order while the hand is walking.
-export function stepHand(h, dt, due, ripe, player) {
+// A completed sale earns one optional supply trip. Choose the destination
+// at the first plant, never divert a customer's basket on the way to the stall.
+export function stepHand(h, dt, due, ripe, player, request) {
   h.wait = Math.max(0, h.wait - dt)
   h.walk = 0
-  if (h.wait || h.busy) return
+  if (h.wait) return
+  h.pick = -1
+  if (h.busy) return
   const distance = (p) => Math.hypot(p.x - h.x, p.z - h.z)
-  if (!h.cargo) h.selling = false
-  else if (h.cargo >= Math.min(due, largestOrder)) h.selling = true
+  if (h.storing && !request) h.storing = false
+  if (!h.cargo) h.delivering = false
+  else if (h.cargo >= Math.min(h.storing ? request.amount : due, largestOrder)) h.delivering = true
   let plot = -1,
     nearest = Infinity
-  if (!h.selling) {
+  if (!h.delivering) {
     for (let i = 0; i < plants.length; i++) {
       if (
         !ripe(i) ||
@@ -46,20 +51,37 @@ export function stepHand(h, dt, due, ripe, player) {
     }
     if (plot < 0) {
       if (!h.cargo) return
-      h.selling = true
+      h.delivering = true
     }
+  }
+  if (h.delivering && h.storing) {
+    if (walkWorker(h, dt, 3.2, request.point, player)) return 'store'
+    if (h.target) return
+    // The player is blocking the loading point. Sell this basket instead.
+    h.storing = false
   }
   // The lane is a waypoint, not a required contact. Bypass it when occupied.
   const crossing =
-    (h.selling ? h.z < lane.z - 0.1 : h.z > lane.z + 0.1) &&
+    (h.delivering ? h.z < lane.z - 0.1 : h.z > lane.z + 0.1) &&
     (!player || Math.hypot(player.x - lane.x, player.z - lane.z) > h.radius + 0.15)
-  const target = crossing ? lane : h.selling ? stall : plants[plot]
+  const target = crossing ? lane : h.delivering ? stall : plants[plot]
   if (!walkWorker(h, dt, 3.35, target, player) || crossing) return
-  if (h.selling) {
+  if (h.delivering) {
     const turn = Math.atan2(customerSpot.x - h.x, customerSpot.z - h.z) - h.angle
     h.angle += Math.atan2(Math.sin(turn), Math.cos(turn)) * (1 - Math.exp(-dt * 15))
+    return 20
   }
-  return h.selling ? 20 : plot
+  if (!h.cargo) {
+    h.storing = h.canSupply && !!request
+    h.canSupply = false
+  }
+  return plot
+}
+
+export function storedBasket(h, remaining) {
+  h.cargo = remaining
+  h.storing = false
+  h.wait = 0.32
 }
 
 export function handAction(h, plot) {

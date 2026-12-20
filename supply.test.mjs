@@ -2,7 +2,9 @@ import { entrances, hallPads, warehouseState } from './src/warehouse.js'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { localFarm } from './src/local-farm.js'
-import { sitesAt, source, couriers, imports, journey, cargo, limit, bins } from './src/supply.js'
+import { sitesAt, source, couriers, imports, journey, cargo, limit, bins, gardenRequest } from './src/supply.js'
+import { farmhand, handAction, stepHand, storedBasket } from './src/farmhand.js'
+import { orderSize } from './src/market.js'
 import { route, rank, unlocked } from './src/estate.js'
 import { station, plots, buildSites } from './src/work-sites.js'
 import { backpackContents } from './src/backpack.js'
@@ -39,6 +41,7 @@ function game(t) {
     edit,
     reload: () => edit(() => {}),
     go: (i) => send(7, i),
+    tend: (h, plot) => send(1, [{ type: 'hand', zone: 0, at, plot, x: h.x, z: h.z }]),
     visit(
       zone,
       op,
@@ -54,6 +57,104 @@ function game(t) {
     },
   }
 }
+test('garden supply requires a live route, shelf space and room after incoming shipments', (t) => {
+  const g = game(t)
+  const fields = g.s.fields
+  const src = fields[0].depot
+  const dairy = fields[5].depot
+  const request = () => gardenRequest(fields, 0, g.now)?.amount
+  src.policy = 1
+  assert.equal(request(), undefined)
+  dairy.second.until = g.now + 30
+  assert.equal(request(), 15)
+  src.policy = 2
+  assert.equal(request(), undefined)
+  src.policy = 0
+  assert.equal(request(), 5)
+  dairy.until = g.now + 15
+  assert.equal(request(), 10)
+  dairy.stock[1] = limit(dairy) - 4
+  dairy.id = 1
+  dairy.load = 3
+  assert.equal(request(), 1)
+  src.stock[1] = 1
+  assert.equal(request(), undefined)
+  src.stock[1] = 0
+  dairy.load++
+  assert.equal(request(), undefined)
+  dairy.load = 0
+  g.skip(30)
+  assert.equal(request(), undefined)
+  fields[1].depot.policy = 2
+  assert.equal(gardenRequest(fields, 1, g.now), undefined)
+})
+
+test('a carrot hand completes pickups in place and alternates paid sales with supply runs', (t) => {
+  const g = game(t)
+  g.edit(({ fields }) => {
+    fields[0].worker = true
+    fields[0].until = [g.now + 600]
+    fields[5].depot.until = g.now + 600
+  })
+  const h = farmhand(g.s)
+  const trips = []
+  let picks = 0
+  for (let frame = 0; frame < 1800 && trips.length < 3; frame++) {
+    g.skip(0.025)
+    const f = g.s.fields[0]
+    const before = [h.x, h.z]
+    const plot = stepHand(
+      h,
+      0.025,
+      orderSize(f.sales) - f.received,
+      (j) => f.ready[j] <= g.now * 1000,
+      null,
+      gardenRequest(g.s.fields, 0, g.now),
+    )
+    if (h.pick >= 0) assert.deepEqual([h.x, h.z], before)
+    if (h.walk) assert.equal(h.pick, -1)
+    if (plot === undefined) continue
+    if (plot === 'store') {
+      assert.equal(h.pick, -1)
+      assert.equal(h.cargo, 5)
+      const state = g.visit(0, 8, 0, h)
+      storedBasket(h, state.hand.cargo)
+      assert.equal(h.cargo, 0)
+      trips.push('store')
+      g.visit(5, 6, 1)
+      continue
+    }
+    const state = g.tend(h, plot)
+    handAction(h, plot)
+    if (plot !== 20) picks++
+    if (state.sales > f.sales) {
+      h.canSupply = true
+      trips.push('sale')
+    }
+  }
+  assert.deepEqual(trips, ['sale', 'store', 'sale'])
+  assert.equal(picks, 11)
+  const saved = g.reload()
+  assert.equal(saved.coins, 50024)
+  assert.equal(saved.fields[5].depot.load, 5)
+  assert.equal(saved.hand.cargo, 0)
+  assert.equal(saved.inventory, 4)
+})
+
+test('a loaded garden hand sells instead if the transport shift ends or the dock is blocked', () => {
+  for (const blocked of [false, true]) {
+    const request = { amount: 4, point: sitesAt(0)[0] }
+    const h = farmhand({ hand: { x: -2, z: -4, cargo: 4 } })
+    h.storing = true
+    const player = blocked ? request.point : null
+    let action
+    for (let tick = 0; tick < 200 && action === undefined; tick++)
+      action = stepHand(h, 0.05, 4, () => false, player, blocked || tick < 20 ? request : undefined)
+    assert.equal(action, 20)
+    assert.equal(h.cargo, 4)
+  }
+})
+
 test('walk wheat to the mill and bake bread with its flour, keeping other bag contents', (t) => {
   const g = game(t)
   g.go(8)
