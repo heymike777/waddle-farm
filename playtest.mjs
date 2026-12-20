@@ -413,7 +413,7 @@ try {
     ['dogwifhat', 'kumeka-team', 'Kumeka Team'],
     ['kumeka-team', 'superteam', 'Superteam'],
     ['superteam', 'honey-bear', 'Okay Bears'],
-    ['honey-bear', 'banana-scout', 'Banana Scout'],
+    ['honey-bear', 'banana-scout', 'SMB'],
     ['banana-scout', 'meteora', 'Meteora'],
   ]) {
     await gear.tap()

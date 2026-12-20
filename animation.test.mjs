@@ -18,7 +18,7 @@ import { kumekaTeam } from './src/kumeka-team.js'
 import { ecosystemCall } from './src/ecosystem-call.js'
 import { helius } from './src/helius.js'
 import { okayBears } from './src/okay-bears.js'
-import { bananaScout } from './src/banana-scout.js'
+import { smb } from './src/smb.js'
 import { meteora } from './src/meteora.js'
 import { solana } from './src/solana.js'
 import { popcat } from './src/popcat.js'
@@ -73,7 +73,7 @@ for (const [name, make, height] of [
   ['Superteam', superteam, 0.142],
   ['Simon', simon, 0.148],
   ['Okay Bears', okayBears, 0.152],
-  ['Banana Scout', bananaScout, 0.142],
+  ['SMB', smb, 0.142],
   ['POPCAT', popcat, 0.133],
   ['Duckling', duck, 0.103],
   ['BONK Dog', bonk, 0.15],
@@ -108,7 +108,7 @@ for (const [name, make] of [
   ['Superteam', superteam],
   ['Simon', simon],
   ['Okay Bears', okayBears],
-  ['Banana Scout', bananaScout],
+  ['SMB', smb],
   ['Meteora', meteora],
   ['Helius', helius],
   ['Solana', solana],
@@ -270,8 +270,28 @@ test('PENGU balances one snowflake above the flipper per harvest streak', () => 
   }
 })
 
-test('Banana Scout tosses once per row and catches the banana before lowering the hand', () => {
-  const scout = bananaScout(new Group())
+test('SMB restores the visor and hibiscus independently and folds its arms at rest', () => {
+  const hero = makeHero('banana-scout')
+  assert.ok(hero.visor && hero.flower)
+  for (const { id: hats } of catalog.hats) {
+    for (const { id: glasses } of catalog.glasses) {
+      const monkey = smb(new Group(), { hats, glasses, backpacks: 'crate' })
+      assert.equal(!!monkey.visor, glasses === 'none')
+      assert.equal(!!monkey.flower, hats === 'none')
+    }
+  }
+  for (const t of [0, 2]) {
+    hero.animate(t, 0, 0, 0, 0)
+    const [left, right] = hero.arms.map(({ hand }) => hand.getWorldPosition(new Vector3()))
+    assert.ok(left.x > 0.18 && right.x < -0.18)
+    assert.ok(right.y > left.y + 0.15)
+    assert.ok(Math.min(left.z, right.z) > 0.42)
+    hero.collect(t)
+  }
+})
+
+test('SMB tosses once per row and catches the banana before lowering the hand', () => {
+  const scout = smb(new Group())
   const hand = scout.arms[1].hand
   const clearance = () =>
     scout.banana.getWorldPosition(new Vector3()).y - hand.getWorldPosition(new Vector3()).y

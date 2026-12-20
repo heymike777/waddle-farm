@@ -115,9 +115,9 @@ The free **Superteam** bee wears the [Superteam symbol and colours](https://supe
 
 [![Okay Bears in the OKAY cap, at rest and on pickup](preview/okay-bears.png)](preview/okay-bears.mp4)
 
-**Banana Scout** is a free original monkey in the Solana collection. The scout wears a mint scarf and tosses a banana once per harvest streak.
+**SMB** (Solana Monkey Business) wears a black hoodie, a hibiscus and a rainbow visor. Choose **None** under Hats or Glasses to restore each signature accessory. SMB folds its arms at rest and tosses a banana once per harvest streak. Saved Banana Scout outfits carry over.
 
-[![Banana Scout at rest and tossing a banana](preview/banana-scout.png)](preview/banana-scout.mp4)
+[![SMB at rest and tossing a banana](preview/smb.png)](preview/smb.mp4)
 
 **Meteora** is a free axolotl in the Solana collection. It floats above the fields, fans its sunset gills and launches a tiny meteor on pickup.
 

@@ -290,10 +290,12 @@ function visor() {
 export function surface(finish) {
   if (finish === 'visor') return visor()
   if (finish === 'aether') return new T.MeshBasicMaterial()
-  const gloss = finish === 'gloss' || finish === 'produce',
+  const lens = finish === 'smbLens'
+  const gloss = lens || finish === 'gloss' || finish === 'produce',
     plumage = finish === 'down'
   const material = new T.MeshPhongMaterial({
-    vertexColors: finish === 'bonkTail' || finish === 'stripedTail',
+    side: lens ? T.DoubleSide : T.FrontSide,
+    vertexColors: lens || finish === 'bonkTail' || finish === 'stripedTail',
     shininess: gloss ? 52 : 24,
     specular: finish === 'produce' ? 0x51402c : gloss ? 0x826b51 : 0x282018,
   })

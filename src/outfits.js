@@ -24,7 +24,7 @@ const heroes = [
   'superteam',
   'simon',
   'honey-bear', // Okay Bears retains the original local save key and wire ID 23.
-  'banana-scout',
+  'banana-scout', // SMB keeps the original outfit key and wire ID 24.
   'pengu',
   'meteora',
 ]

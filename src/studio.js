@@ -16,7 +16,7 @@ import { kumekaTeam } from './kumeka-team.js'
 import { ecosystemCall } from './ecosystem-call.js'
 import { helius } from './helius.js'
 import { okayBears } from './okay-bears.js'
-import { bananaScout } from './banana-scout.js'
+import { smb } from './smb.js'
 import { meteora } from './meteora.js'
 import { solana } from './solana.js'
 import { popcat } from './popcat.js'
@@ -54,7 +54,7 @@ export function makeHero(id, look) {
       simon,
       superteam,
       'honey-bear': okayBears,
-      'banana-scout': bananaScout,
+      'banana-scout': smb,
       meteora,
     })[id](tree, look),
   )
