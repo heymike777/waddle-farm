@@ -1,3 +1,4 @@
+import { requiredIds } from './skin-store.js'
 import { catalog, slots } from './catalog.js'
 export { catalog, slots }
 export function wardrobe(storage, snapshot) {
@@ -13,7 +14,19 @@ export function wardrobe(storage, snapshot) {
     /* Storage is optional for cosmetic preferences. */
   }
   const owned = new Set(snapshot?.owned || [])
-  const owns = (entry) => !entry.price || owned.has(entry.id)
+  const skin = (entry) => catalog.characters.some((c) => c.id === entry.id && c.id !== 'duck')
+  // Only the standalone, walletless playtest file has unrestricted characters.
+  const owns = (entry) => owned.has(entry.id) || (skin(entry) ? !snapshot : !entry.price)
+  let shop = snapshot?.shop
+  let claimed = new Set(snapshot?.claimed)
+  function offer(id, completed) {
+    const rule = shop?.skins[id]
+    if (!rule) return { blocked: 'Store offline' }
+    const { lamports: price, trucks = 0 } = rule
+    if (trucks && claimed.has(id)) return { blocked: 'Already claimed' }
+    if (trucks > completed) return { blocked: completed + ' / ' + trucks + ' trucks' }
+    return { price, trucks, feeWallet: shop.feeWallet }
+  }
   const looks = {}
   function sanitize(source) {
     for (const { id } of catalog.characters) {
@@ -35,7 +48,8 @@ export function wardrobe(storage, snapshot) {
   const requested = { ...data?.looks, ...snapshot?.wardrobe?.looks }
   sanitize(requested)
   const selected = snapshot?.wardrobe?.character ?? data?.character
-  let character = catalog.characters.find((entry) => entry.id === selected)?.id ?? 'duck'
+  let preferred = catalog.characters.find((entry) => entry.id === selected) ?? catalog.characters[0]
+  let character = owns(preferred) ? preferred.id : 'duck'
 
   let coins = snapshot?.coins ?? (snapshot ? 0 : data?.coins || 0)
   function save() {
@@ -48,20 +62,32 @@ export function wardrobe(storage, snapshot) {
       /* The outfit still works in this session. */
     }
   }
-  function quote(look) {
-    const items = slots
-      .map((slot) => catalog[slot].find((entry) => entry.id === look[slot]))
-      .filter((entry) => !owns(entry))
-    return { items, cost: items.reduce((sum, entry) => sum + entry.price, 0) }
+  function quote(look, id = character, completed = 0) {
+    const items = []
+    let blocked
+    for (const key of requiredIds(id, look)) {
+      const entry =
+        catalog.characters.find((c) => c.id === key) ??
+        slots.flatMap((slot) => catalog[slot]).find((c) => c.id === key)
+      if (owns(entry)) continue
+      const item = key === id ? { ...entry, ...offer(id, completed) } : entry
+      blocked ??= item.blocked
+      items.push(item)
+    }
+    return { items, blocked, cost: items.reduce((sum, item) => sum + item.price, 0) }
   }
   return {
     migrate: !!snapshot?.wallet && !snapshot.wardrobe && !!data?.character && character === selected,
     owns,
+    offer,
     quote,
-    sync(ids) {
+    sync(ids, settings = shop, redeemed = claimed) {
+      shop = settings
+      claimed = new Set(redeemed)
       owned.clear()
       for (const id of ids) owned.add(id)
       sanitize(requested)
+      character = owns(preferred) ? preferred.id : 'duck'
     },
     get coins() {
       return coins
@@ -80,7 +106,8 @@ export function wardrobe(storage, snapshot) {
       if (!snapshot) save()
     },
     apply(id, look) {
-      if (quote(look).cost) return false
+      if (quote(look, id).items.length) return false
+      preferred = catalog.characters.find((c) => c.id === id)
       character = id
       requested[id] = looks[id] = { ...look }
       save()

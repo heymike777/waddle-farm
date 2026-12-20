@@ -1,0 +1,31 @@
+{
+  "feeWallet": "8NZMiChYeGFhrZPSrVMacVXkgvMhK5RvAgQLBcZJUSLp",
+  "skins": {
+    "bonk": {"lamports": 1000000},
+    "jupiter": {"lamports": 1000000},
+    "stitches": {"lamports": 1000000},
+    "oracle": {"lamports": 1000000},
+    "sol": {"lamports": 1000000},
+    "blaze": {"lamports": 1000000},
+    "pudgy-blue": {"lamports": 1000000},
+    "pudgy-pink": {"lamports": 1000000},
+    "phantom": {"lamports": 1000000},
+    "popcat": {"lamports": 1000000},
+    "solana": {"lamports": 1000000},
+    "helius": {"lamports": 1000000},
+    "magicblock": {"lamports": 1000000},
+    "orca": {"lamports": 1000000},
+    "raydium": {"lamports": 1000000},
+    "ecosystem-call": {"lamports": 1000000},
+    "claynosaurz": {"lamports": 1000000},
+    "dogwifhat": {"lamports": 1000000},
+    "kumeka-team": {"lamports": 1000000},
+    "superteam": {"lamports": 1000000},
+    "simon": {"lamports": 1000000},
+    "honey-bear": {"lamports": 1000000},
+    "banana-scout": {"lamports": 1000000},
+    "pengu": {"lamports": 1000000},
+    "meteora": {"lamports": 1000000},
+    "loader": {"lamports": 0, "trucks": 3}
+  }
+}

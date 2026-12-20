@@ -34,6 +34,7 @@ export const catalog = {
     { ...item('honey-bear', 'Okay Bears'), collection: 'Solana' },
     { ...item('banana-scout', 'SMB'), collection: 'Solana' },
     { ...item('meteora', 'Meteora'), collection: 'Solana' },
+    { ...item('loader', 'Loader'), collection: 'Farm Friends' },
   ],
   hats: [
     none,

@@ -7,11 +7,19 @@ await vite.listen()
 const browser = await chromium.launch({ channel: 'chrome', args: ['--enable-unsafe-swiftshader'] })
 try {
   const page = await browser.newPage()
+  // Render the catalogue independently of RPC, accounts and gameplay.
+  await page.route(vite.resolvedUrls.local[0], (route) =>
+    route.fulfill({ contentType: 'text/html', body: '<!doctype html><body></body>' }),
+  )
   await page.goto(vite.resolvedUrls.local[0])
   const root = 'https://pocket-harvest-tau.vercel.app/'
   mkdirSync('public/nft', { recursive: true })
   for (const slot of [...slots, 'characters']) {
-    for (const item of catalog[slot].filter((i) => i.price || i.id === 'duck')) {
+    for (const item of catalog[slot].filter((i) =>
+      process.argv.includes('--skins')
+        ? slot === 'characters' && i.id !== 'duck'
+        : slot === 'characters' || i.price,
+    )) {
       const id = item.id === 'duck' ? 'collection' : item.id
       const name = id === 'collection' ? 'Pocket Harvest' : item.name
       const png = await page.evaluate(

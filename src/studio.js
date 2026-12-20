@@ -1,6 +1,6 @@
 import * as T from 'three'
 import { bake, disposeModel } from './toys.js'
-import { duck } from './duck.js'
+import { duck, loader } from './duck.js'
 import { bonk } from './bonk.js'
 import { jupiter } from './jupiter.js'
 import { penguin } from './penguin.js'
@@ -38,6 +38,7 @@ export function makeHero(id, look) {
   return model((tree) =>
     ({
       duck,
+      loader,
       bonk,
       jupiter,
       phantom,
@@ -113,6 +114,7 @@ export function studio(renderer, canvas, cardSize = 192) {
     const output = document.createElement('canvas')
     if (slot === 'characters') {
       const hero = makeHero(id)
+      const portraitSize = cardSize >= 512 ? 512 : 216
       if (id === 'popcat' || id === 'solana') hero.collect(-0.09)
       hero.animate(0, 0, 0, 0, 0)
       // Center the full silhouettes, including the tails.
@@ -120,12 +122,12 @@ export function studio(renderer, canvas, cardSize = 192) {
       if (id === 'jupiter') hero.base.position.x = 0.192
       if (id === 'bonk') hero.base.position.x = -0.115
       hero.root.rotation.y = id === 'bonk' ? -0.4 : 0.32
-      if (id === 'simon' || id === 'honey-bear') draw(hero, output, 216, 2.85, 1.49, 0.35, 1.25)
-      else if (id === 'banana-scout') draw(hero, output, 216, 2.92, 1.481, 0.37, 1.25)
-      else if (id === 'superteam') draw(hero, output, 216, 2.71, 1.476, 0.37, 1.25)
-      else if (id === 'kumeka-team') draw(hero, output, 216, 2.64, 1.414, 0.37, 1.25)
-      else if (id === 'meteora') draw(hero, output, 216, 2.85, 1.47, 0.37, 1.25)
-      else if (id === 'raydium') draw(hero, output, 216, 2.92, 1.413, 0.36, 1.25)
+      if (id === 'simon' || id === 'honey-bear') draw(hero, output, portraitSize, 2.85, 1.49, 0.35, 1.25)
+      else if (id === 'banana-scout') draw(hero, output, portraitSize, 2.92, 1.481, 0.37, 1.25)
+      else if (id === 'superteam') draw(hero, output, portraitSize, 2.71, 1.476, 0.37, 1.25)
+      else if (id === 'kumeka-team') draw(hero, output, portraitSize, 2.64, 1.414, 0.37, 1.25)
+      else if (id === 'meteora') draw(hero, output, portraitSize, 2.85, 1.47, 0.37, 1.25)
+      else if (id === 'raydium') draw(hero, output, portraitSize, 2.92, 1.413, 0.36, 1.25)
       else if (
         id === 'magicblock' ||
         id === 'orca' ||
@@ -133,11 +135,11 @@ export function studio(renderer, canvas, cardSize = 192) {
         id === 'claynosaurz' ||
         id === 'dogwifhat'
       )
-        draw(hero, output, 216, 2.56, 1.494, 0.39, 1.25)
+        draw(hero, output, portraitSize, 2.56, 1.494, 0.39, 1.25)
       else if (valley[id]) {
         hero.root.rotation.y = id === 'oracle' ? 0.16 : 0.245
-        draw(hero, output, 216, id === 'oracle' ? 2.63 : 2.24, 1.34, 0.4, 1.25)
-      } else draw(hero, output, 216, id === 'jupiter' ? 2.61 : 2.32, 1.275, 0.42, 1.25)
+        draw(hero, output, portraitSize, id === 'oracle' ? 2.63 : 2.24, 1.34, 0.4, 1.25)
+      } else draw(hero, output, portraitSize, id === 'jupiter' ? 2.61 : 2.32, 1.275, 0.42, 1.25)
       disposeModel(hero.graphics)
     } else {
       const item = model((tree) => {

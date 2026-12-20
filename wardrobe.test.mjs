@@ -13,7 +13,7 @@ test('Core ownership grants shared access, never spends coins and follows transf
   const draft = { ...w.outfit(), hats: 'sprout', glasses: 'shades' }
   assert.equal(w.quote(draft).cost, 3000000)
   assert.equal(w.apply('bonk', draft), false)
-  const owned = ['sprout', 'shades']
+  const owned = ['bonk', 'sprout', 'shades']
   w.sync(owned)
   assert.ok(w.apply('bonk', draft))
   assert.equal(w.coins, 24)

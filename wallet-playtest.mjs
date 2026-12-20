@@ -1,3 +1,7 @@
+import { truckDay, truckLoads } from './src/truck.js'
+import proposal from './skins.json' with { type: 'json' }
+import { encodeShop } from './src/skin-store.js'
+import { heroes } from './src/outfits.js'
 import {
   getTransactionDecoder,
   getTransactionEncoder,
@@ -6,7 +10,17 @@ import {
 import { gardenHire } from './src/economy.js'
 import { landCost, neighbour, rank } from './src/estate.js'
 import { penVisit, basketBody, atBasket } from './src/coop.js'
-import { base, rollup, chapterSize, readStage, stageSize, farmFor, storeFor, program } from './src/chain.js'
+import {
+  sessionSigner,
+  base,
+  rollup,
+  chapterSize,
+  readStage,
+  stageSize,
+  farmFor,
+  storeFor,
+  program,
+} from './src/chain.js'
 import { farms, hints, upgrades, openPad } from './src/chapter.js'
 import { catalog } from './src/catalog.js'
 import { useTestWallet } from './src/wallets.js'
@@ -45,7 +59,15 @@ try {
     backups = 0,
     owned = false,
     delegated = false
-  const { collection } = await storeFor(address)
+  const { collection, configAddress, assetAddress } = await storeFor(address)
+  const core = 'CoREENxT6tW1HoK8ypY1SxRMZTcVPm7R94rH4PZNhX7d'
+  const assets = new Map(
+    heroes
+      .slice(1)
+      .filter((id) => !['sol', 'loader'].includes(id))
+      .map((id) => [id, sessionSigner().wallet]),
+  )
+  const reward = await assetAddress('loader')
   const { farm: pda } = await farmFor(address)
   const signature = bs58.encode(new Uint8Array(64).fill(1))
   const account = (owner, data) => ({ owner, data: [data.toString('base64'), 'base64'] })
@@ -58,7 +80,15 @@ try {
       result = { value: { blockhash: bs58.encode(publicKey), lastValidBlockHeight: 4000 } }
     else if (method === 'getSignatureStatuses')
       result = { value: [{ confirmationStatus: 'confirmed', err: null }] }
-    else if (method === 'getAccountInfo') {
+    else if (method === 'getAccountInfo' && params[0] === configAddress) {
+      result = { value: account(program, Buffer.from(encodeShop(proposal))) }
+    } else if (method === 'getMultipleAccounts') {
+      result = {
+        value: params[0].map((id) =>
+          id === reward && assets.has('loader') ? account(core, Buffer.of(1)) : null,
+        ),
+      }
+    } else if (method === 'getAccountInfo') {
       assert.equal(params[0], pda)
       result = {
         value: farm
@@ -66,17 +96,20 @@ try {
           : null,
       }
     } else if (method === 'getProgramAccounts') {
-      const uri = Buffer.from('https://pocket-harvest-tau.vercel.app/nft/sprout.json')
-      const data = Buffer.concat([
-        Buffer.of(1),
-        publicKey,
-        Buffer.of(2),
-        bs58.decode(collection),
-        Buffer.alloc(8),
-        uri,
-      ])
-      data.writeUInt32LE(uri.length, 70)
-      result = owned ? [{ account: account(params[0], data) }] : []
+      result = Array.from(assets, ([id, pubkey]) => {
+        const uri = Buffer.from('https://pocket-harvest-tau.vercel.app/nft/' + id + '.json')
+        const data = Buffer.concat([
+          Buffer.of(1),
+          publicKey,
+          Buffer.of(2),
+          bs58.decode(collection),
+          Buffer.alloc(8),
+          uri,
+          Buffer.of(0),
+        ])
+        data.writeUInt32LE(uri.length, 70)
+        return { pubkey, account: account(core, data) }
+      })
     } else if (method === 'sendTransaction') {
       const tx = getTransactionDecoder().decode(Buffer.from(params[0], 'base64'))
       const msg = getCompiledTransactionMessageDecoder().decode(tx.messageBytes)
@@ -111,10 +144,27 @@ try {
           farm[182]++
           backups++
         }
-      } else if (ix.data[0] === 5) {
+      } else if (ix.data[0] === 18) {
         assert.equal(payer, address)
-        assert.equal(ix.data[1], 0)
-        owned = true
+        assert.ok(!er)
+        const keys = Array.from(ix.accountIndices, (index) => msg.staticAccounts[index])
+        const id = heroes[ix.data[1] - 1]
+        assert.equal(keys[5], proposal.feeWallet)
+        assert.equal(keys[7], configAddress)
+        assert.equal(keys[6], await assetAddress(id, ix.data.slice(2, 10)))
+        assert.equal(Buffer.from(ix.data).readBigUInt64LE(10), BigInt(proposal.skins[id].lamports))
+        if (id === 'loader') {
+          assert.equal(keys[6], reward)
+          assert.equal(keys[8], pda)
+          assert.equal(farm.readUInt16LE(183), proposal.skins.loader.trucks)
+        } else {
+          assert.equal(id, 'sol')
+          const cap = msg.instructions[1]
+          assert.deepEqual([...cap.data.slice(0, 2)], [5, 0])
+          assets.set('sprout', msg.staticAccounts[cap.accountIndices[6]])
+          owned = true
+        }
+        assets.set(id, keys[6])
       } else {
         assert.ok(er)
         assert.equal(payer, bs58.encode(farm.subarray(33, 65)))
@@ -122,6 +172,8 @@ try {
         if (ix.data[0] === 14) {
           assert.equal(ix.data.length, 10)
           const [hero, hat, pack, glasses, effect] = ix.data.slice(5)
+          if (hero > 1) assert.equal(msg.staticAccounts[ix.accountIndices[2]], assets.get(heroes[hero - 1]))
+          if (hat === 3) assert.equal(msg.staticAccounts[ix.accountIndices.at(-1)], assets.get('sprout'))
           presets.set(hero, [hat, pack, glasses, effect])
           const compact = [...presets.keys()].some((id) => id > 18)
           farm.write(compact ? 'WD2' : 'WD1', 424)
@@ -573,6 +625,36 @@ try {
     assert.equal(shipment.fields[0].inventory, 0)
     assert.equal(shipment.fields[1].inventory, 0)
     console.log('Truck accepts mixed loads after device sleep OK')
+    const day = truckDay(Date.now())
+    await page.evaluate(
+      ({ day, limits, goal }) => {
+        const key = 'pocket-harvest.local.v1',
+          profile = JSON.parse(localStorage[key])
+        profile.truck = { ...profile.truck, day, completed: goal - 1, loaded: limits, bonusPaid: false }
+        profile.truck.loaded[0]--
+        profile.fields[0].inventory = 1
+        profile.fields[0].position = { x: 0, z: 0, at: 0 }
+        localStorage[key] = JSON.stringify(profile)
+      },
+      { day, limits: truckLoads[day % truckLoads.length], goal: proposal.skins.loader.trucks },
+    )
+    await page.reload()
+    await page.locator('#truck-button').tap()
+    await tap('#to-truck')
+    await page.locator('#review').waitFor()
+    await wait('back', 'Skip')
+    await page.screenshot({ path: 'test-results/truck-reward.png' })
+    await tap('#back')
+    await page.locator('#settings').waitFor({ state: 'hidden' })
+    await page.reload()
+    await page.locator('#gear').tap()
+    await page.locator('[data-item=loader]').tap()
+    await wait('resume', 'Test mint')
+    await tap('#resume')
+    await page.locator('#confirm').tap()
+    await page.locator('#settings').waitFor({ state: 'hidden' })
+    assert.equal(await page.locator('#gear').getAttribute('data-current'), 'loader')
+    console.log('Full truck, Skip, reload, claim from Wardrobe and equip OK')
     assert.equal(approvals, 0)
     assert.deepEqual(calls, [])
     page.off('request', track)
@@ -806,6 +888,8 @@ try {
   await tap('[data-slot=hats]')
   await tap('[data-item=sprout]')
   await page.locator('#resume').tap()
+  await page.locator('#review').waitFor()
+  assert.match(await page.locator('#shopping-list').textContent(), /Sol.*Sprout Cap/)
   await page.screenshot({ path: 'test-results/nft-confirm.png' })
   await tap('#confirm')
   await page.locator('#settings').waitFor({ state: 'hidden' })
@@ -832,6 +916,35 @@ try {
   await tap('#resume')
   await page.locator('#settings').waitFor({ state: 'hidden' })
   assert.equal(farm.readUInt32LE(73), savedRevision)
+  // The saved WD2 preference cannot authorize a transferred skin.
+  const solAsset = assets.get('sol')
+  assets.delete('sol')
+  await page.reload()
+  await page.locator('#wallet.linked').waitFor()
+  assert.equal(await page.locator('#gear').getAttribute('data-current'), 'duck')
+  assets.set('sol', solAsset)
+  await tap('#gear')
+  await page.locator('[data-item=loader]').tap()
+  await wait('resume', '0 / ' + proposal.skins.loader.trucks + ' trucks')
+  assert.ok(await page.locator('#resume').isDisabled())
+  farm.writeUInt16LE(proposal.skins.loader.trucks, 183)
+  await page.reload()
+  await page.locator('#wallet.linked').waitFor()
+  await tap('#gear')
+  await page.locator('[data-item=loader]').tap()
+  await wait('resume', 'Claim NFT')
+  await page.locator('#resume').tap()
+  await page.locator('#back').tap()
+  await page.locator('#review').waitFor({ state: 'hidden' })
+  await wait('resume', 'Claim NFT')
+  await page.locator('#resume').tap()
+  await page.locator('#confirm').tap()
+  await page.locator('#settings').waitFor({ state: 'hidden' })
+  assert.equal(farm[427], 27)
+  await page.locator('#gear').tap()
+  await page.locator('[data-item=sol]').tap()
+  await page.locator('#resume').tap()
+  await page.locator('#settings').waitFor({ state: 'hidden' })
   // A settled 14-order Valley profile can travel without another wallet approval.
   farm.writeUInt32LE(14, 81)
   farm.writeUInt32LE(672, 77)
@@ -895,7 +1008,7 @@ try {
   assert.equal(farm.readUInt32LE(178), beforeBackup)
   assert.equal(farm.readUInt32LE(73), beforeBackup)
   assert.equal(delegated, true)
-  assert.equal(approvals, 3)
+  assert.equal(approvals, 4)
   console.log('Page hide commits once and preserves the gameplay session OK')
   await wait('hire-price', '500 coins')
   assert.ok(await page.locator('#helper-art canvas').isVisible())
@@ -1007,7 +1120,7 @@ try {
   await tap('#connect')
   await page.locator('#wallet:not(.linked)').waitFor({ state: 'visible' })
   assert.equal(delegated, false)
-  assert.equal(approvals, 3)
+  assert.equal(approvals, 4)
   await wait('sign-title', 'Pocket Harvest')
   // An external wallet browser follows the restore link without granting a tutorial delivery.
   await page.evaluate(() => localStorage.clear())
@@ -1025,7 +1138,7 @@ try {
   assert.ok(await page.locator('#account').isHidden())
   assert.equal(await page.locator('#gear').getAttribute('data-current'), 'sol')
   assert.equal(farm[475], restoredZone)
-  assert.equal(approvals, 4)
+  assert.equal(approvals, 5)
   assert.deepEqual(errors, [])
   console.log('Wallet onboarding, mint, reload and session-signed exit OK')
 } finally {

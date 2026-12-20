@@ -1,3 +1,5 @@
+import proposal from '../skins.json' with { type: 'json' }
+import { requiredIds, decodeShop, encodeShop } from './skin-store.js'
 import { gardenHire, onShift, shiftLabel, timeLeft } from './economy.js'
 import { getWallets } from '@wallet-standard/app'
 import { walletChoices, gameLink, browseLink, useTestWallet } from './wallets.js'
@@ -159,6 +161,8 @@ export async function connectFarm() {
           return update.coins
         })
         .catch((error) => {
+          // An NFT can move between the ownership lookup and the session write.
+          if (op === 14 && /^Transaction (simulation failed|failed)/i.test(error.message)) return state.coins
           // A rejected local load has not written anything. Keep the queue
           // usable, but never retry an unconfirmed network transaction here.
           if (local && op === 15 && error instanceof TruckDeliveryError) {
@@ -447,9 +451,24 @@ export async function connectFarm() {
       $('sign-title').focus()
     }
   }
-  const owned = local
-    ? async () => slots.flatMap((slot) => catalog[slot].map((item) => item.id))
-    : async () => shop.owned()
+  // Local and demo mints never leave this browser or grant anything on Devnet.
+  const testKey = 'pocket-harvest.test-skins.' + wallet
+  const testStorage = local ? (demo ? sessionStorage : localStorage) : null
+  function testSkins() {
+    return JSON.parse(testStorage.getItem(testKey) || '[]')
+  }
+  async function inventory() {
+    if (local)
+      return {
+        ids: [...slots.flatMap((slot) => catalog[slot].map((e) => e.id)), ...testSkins()],
+        shop: decodeShop(encodeShop(proposal)),
+        claimed: [],
+      }
+    if (!wallet) return { ids: [] }
+    const [ids, settings] = await Promise.all([shop.owned(), shop.settings()])
+    return { ids, shop: settings, claimed: await shop.claimed(settings) }
+  }
+  const initial = await inventory().catch(() => null)
   const account = {
     local,
     demo,
@@ -488,18 +507,35 @@ export async function connectFarm() {
     now,
     frameTime,
     record,
-    initialItems: wallet ? await owned().catch(() => null) : [],
+    initial,
+    inventory,
     async equip(character, look) {
       if (!wallet || failed || state.version < 2) return false
+      const proofs = local ? null : await shop.proofs()
+      if (!local && requiredIds(character, look).some((id) => !proofs.get(id))) return false
       const matches = () =>
         state.wardrobe?.character === character &&
         slots.every((slot) => state.wardrobe.looks[character]?.[slot] === look[slot])
-      if (!matches()) await flush(14, { character, look })
+      if (!matches()) await flush(14, { character, look, proofs })
       return !failed && matches()
     },
-    owned,
     async buy(items) {
-      if (local) throw Error('Local test wallets cannot mint')
+      const reward = items.find((item) => item.trucks)
+      if (reward && (state.truck?.completed ?? 0) < reward.trucks) throw Error('More full trucks required')
+      if (local) {
+        testStorage.setItem(
+          testKey,
+          JSON.stringify([...new Set([...testSkins(), ...items.map((item) => item.id)])]),
+        )
+        return inventory()
+      }
+      if (reward) {
+        // Wait for the delegated farm's Solana snapshot before asking the wallet to sign.
+        await flush()
+        await backup.save(true)
+        const completed = await farm.committedTrucks()
+        if (completed < reward.trucks) throw Error('Save to Solana and reconnect, then claim in Wardrobe.')
+      }
       const provider = wallets().find((w) => w.provider?.name === saved.provider)?.provider
       if (!provider) throw Error('Wallet unavailable')
       const owner = await provider.connect()
@@ -507,7 +543,7 @@ export async function connectFarm() {
       const existing = await shop.owned()
       if (items.some((item) => existing.includes(item.id))) throw Error('Refresh ownership')
       await shop.buy(owner, items)
-      return shop.owned()
+      return inventory()
     },
     init(characters, stopMovement, hireGuide) {
       walkToHire = hireGuide

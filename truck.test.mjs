@@ -32,6 +32,7 @@ test('demo starts unranked, partial delivery survives reload without changing co
   const at = Date.now(),
     action = { ...dock, day: truckDay(at), at }
   const state = farm.update(0, 15, action)
+  assert.equal(state.truck.completed, 0)
   assert.equal(state.truck.score, 4)
   assert.equal(state.inventory, 0)
   assert.equal(state.coins, farm.state.coins)
@@ -92,6 +93,8 @@ test('all daily orders have the same maximum, keep excess, grass and worker carg
     )
     assert.equal(fields[3].stock[0], 6)
     assert.equal(fields[0].hand.cargo, 3)
+    assert.equal(profile.truck.completed, 1)
+    assert.equal(shipment(profile.truck, day + 14).completed, 1)
     assert.equal(profile.truck.score, 1180)
     assert.equal(shipment(profile.truck, day).full, true)
     assert.throws(() => unload(profile, visit(day), when(day)), /Nothing to load/)
@@ -194,6 +197,7 @@ test('v3 reads packed truck counts without aliasing legacy timers or checkpoint 
   const state = decodeFarm(bytes, wallet)
   assert.equal(state.checkpointRev, 992)
   assert.deepEqual(state.truck, {
+    completed: 0,
     day: monday,
     score: 600,
     previous: 1400,

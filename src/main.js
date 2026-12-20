@@ -478,6 +478,7 @@ async function deliverTruck(trip) {
     )
     toast((next.full ? 'Truck full! ' : '') + '+' + earned + ' 💎', 3)
     pop($('truck-button'))
+    if (next.completed > trip.completed) void roster.truckReward(trip.completed)
     particles(dock.x, 1.2, dock.z, 18)
     for (const [i, hz] of [659, 830, 988, 1318].entries()) note(hz, i * 0.11)
   } else {

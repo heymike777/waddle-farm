@@ -61,14 +61,19 @@ test('Core ownership requires correct program, owner, collection and URI', async
     bs58.decode(store.collection),
     Buffer.alloc(8),
     path,
+    Buffer.of(0),
   ])
   raw.writeUInt32LE(path.length, 70)
   let owner = 'CoREENxT6tW1HoK8ypY1SxRMZTcVPm7R94rH4PZNhX7d'
   t.mock.method(globalThis, 'fetch', async () =>
-    Response.json({ result: [{ account: { owner, data: [raw.toString('base64'), 'base64'] } }] }),
+    Response.json({
+      result: [
+        { pubkey: sessionSigner().wallet, account: { owner, data: [raw.toString('base64'), 'base64'] } },
+      ],
+    }),
   )
   assert.deepEqual(await store.owned(), ['crown'])
-  for (const offset of [0, 1, 33, 34, 75]) {
+  for (const offset of [0, 1, 33, 34, 75, raw.length - 1]) {
     raw[offset] ^= 1
     assert.deepEqual(await store.owned(), [])
     raw[offset] ^= 1

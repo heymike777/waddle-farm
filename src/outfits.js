@@ -1,6 +1,6 @@
 // Append only. These 1-based wire IDs must survive changes in catalog display order.
 // See Farm::equip. Both formats reserve zero for an unset outfit.
-const heroes = [
+export const heroes = [
   'duck',
   'bonk',
   'jupiter',
@@ -27,6 +27,7 @@ const heroes = [
   'banana-scout', // SMB keeps the original outfit key and wire ID 24.
   'pengu',
   'meteora',
+  'loader',
 ]
 const items = {
   hats: ['none', 'straw', 'sprout', 'beanie', 'wizard', 'crown'],

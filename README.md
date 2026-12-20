@@ -43,6 +43,10 @@ The order changes daily at 00:00 UTC. The **Leaderboard** tab shows this week an
 
 ## Wardrobe
 
+**Duckling** is the starter. On Devnet you can preview every other character, but wearing one requires its Pocket Harvest Core NFT in the connected wallet. A saved outfit alone cannot unlock it. When ownership changes the game rechecks the wallet and falls back to Duckling if needed.
+
+**Loader** is a hard-hat duck. The proposed Devnet rule unlocks **Claim NFT** after three completely filled daily trucks. Partial deliveries count toward the current load. **Skip** keeps the offer available in Wardrobe while you qualify. The wallet pays the network, account rent and Core charges even when the game price is zero. Only the first reward mint is available to each earning wallet, including after transfer.
+
 Tap the shirt below your coins to open **Wardrobe**. Choose a character and try on hats, backpacks, glasses and effects. Drag the model to rotate it. **Save & play** saves the selected character and that character's outfit to MagicBlock when connected. The game imports the current local outfit on first login with an empty wardrobe and a successful ownership check. To bring over other old presets, select and save each one on the original device. Guest and offline outfits stay local. Review any new items and confirm **Mint** in your wallet to buy them with Devnet SOL. Close the wardrobe to discard a preview.
 
 Jupiter Cat comes with a clear helmet and an Orbit Pack. Choose **None** under Hats to restore the helmet. All characters can equip the Orbit Pack.
@@ -55,7 +59,7 @@ The **Danger Valley Ducks** collection includes Stitches, Oracle, Sol and Blaze.
 
 ![Stitches, Oracle, Sol and Blaze](preview/valley-ducks.png)
 
-Choose **Pudgy Blue**, **Pudgy Pink** or **PENGU** under **Pudgy Penguins**. All three are free. Select **None** under Hats to show their three crown feathers.
+Choose **Pudgy Blue**, **Pudgy Pink** or **PENGU** under **Pudgy Penguins**. Select **None** under Hats to show their three crown feathers.
 
 [![Pudgy Blue and Pudgy Pink](preview/pudgy-penguins.png)](preview/pudgy-penguins.mp4)
 
@@ -63,27 +67,27 @@ Choose **Pudgy Blue**, **Pudgy Pink** or **PENGU** under **Pudgy Penguins**. All
 
 [![PENGU at rest and catching a snowflake](preview/pengu.png)](preview/pengu.mp4)
 
-Under **Solana**, choose **Phantom** to float over the fields with a trail of stars, or **POPCAT** to see the tabby open its mouth when you pick crops or collect goods. Both skins are free.
+Under **Solana**, choose **Phantom** to float over the fields with a trail of stars, or **POPCAT** to see the tabby open its mouth when you pick crops or collect goods.
 
 [![Phantom and POPCAT](preview/phantom-popcat.png)](preview/phantom-popcat.mp4)
 
-The free **Solana** arctic fox wears a dark hoodie and has a violet-to-mint tail that curls up at rest. Collect crops or goods to see its ears perk up and the three stripes on its hoodie light up in sequence.
+The **Solana** arctic fox wears a dark hoodie and has a violet-to-mint tail that curls up at rest. Collect crops or goods to see its ears perk up and the three stripes on its hoodie light up in sequence.
 
 [![Solana at rest and on pickup](preview/solana.png)](preview/solana.mp4)
 
-Choose **Helius** in the **Solana** collection for a free lion cub. Its mane fans out and sparks appear when you collect crops or pick up goods.
+Choose **Helius** in the **Solana** collection for a lion cub. Its mane fans out and sparks appear when you collect crops or pick up goods.
 
 [![Helius at rest and on pickup](preview/helius.png)](preview/helius.mp4)
 
-The free **MagicBlock** wizard floats over the fields. Its eyes turn into stars and six cubes rise from its hands on pickup. Choosing a hat replaces its pointed hat.
+The **MagicBlock** wizard floats over the fields. Its eyes turn into stars and six cubes rise from its hands on pickup. Choosing a hat replaces its pointed hat.
 
 [![MagicBlock hovering and casting a spell](preview/magicblock.png)](preview/magicblock.mp4)
 
-The free **Orca** calf swims over the fields in a yellow neckerchief. On pickup it raises its flippers and sends up a splash. Hats replace its dorsal fin.
+The **Orca** calf swims over the fields in a yellow neckerchief. On pickup it raises its flippers and sends up a splash. Hats replace its dorsal fin.
 
 [![Orca swimming and splashing](preview/orca.png)](preview/orca.mp4)
 
-The free **Raydium** manta ray glides above the fields. On pickup its fins spread and six glowing hexagons spiral up from the tips. Equipping a hat hides its two head fins.
+The **Raydium** manta ray glides above the fields. On pickup its fins spread and six glowing hexagons spiral up from the tips. Equipping a hat hides its two head fins.
 
 [![Raydium gliding and spreading its fins](preview/raydium.png)](preview/raydium.mp4)
 
@@ -95,19 +99,19 @@ The free **Raydium** manta ray glides above the fields. On pickup its fins sprea
 
 [![Simon at rest and flexing](preview/simon.png)](preview/simon.mp4)
 
-The free **Claynosaurz** triceratops fans out its spotted frill and gives a little roar with a burst of clay confetti on pickup. Hats replace its brow horns.
+The **Claynosaurz** triceratops fans out its spotted frill and gives a little roar with a burst of clay confetti on pickup. Hats replace its brow horns.
 
 [![Claynosaurz at rest and on pickup](preview/claynosaurz.png)](preview/claynosaurz.mp4)
 
-The free **dogwifhat** Shiba tips its pink knit hat and sticks out its tongue on pickup. Choose **None** under Hats to bring back the pink hat.
+The **dogwifhat** Shiba tips its pink knit hat and sticks out its tongue on pickup. Choose **None** under Hats to bring back the pink hat.
 
 [![dogwifhat at rest and on pickup](preview/dogwifhat.png)](preview/dogwifhat.mp4)
 
-The free **Kumeka Team** mascot wears a three-dot hoodie and striped horns. On pickup it grins and cups its cheeks with both hands. The horns tilt outward to fit hats.
+The **Kumeka Team** mascot wears a three-dot hoodie and striped horns. On pickup it grins and cups its cheeks with both hands. The horns tilt outward to fit hats.
 
 [![Kumeka Team at rest and on pickup](preview/kumeka-team.png)](preview/kumeka-team.mp4)
 
-The free **Superteam** bee wears the [Superteam symbol and colours](https://superteam.fun/branding). It spreads its wings, winks and punches the air on pickup. Its antennae tuck away under hats.
+The **Superteam** bee wears the [Superteam symbol and colours](https://superteam.fun/branding). It spreads its wings, winks and punches the air on pickup. Its antennae tuck away under hats.
 
 [![Superteam at rest and on pickup](preview/superteam.png)](preview/superteam.mp4)
 
@@ -119,7 +123,7 @@ The free **Superteam** bee wears the [Superteam symbol and colours](https://supe
 
 [![SMB at rest and tossing a banana](preview/smb.png)](preview/smb.mp4)
 
-**Meteora** is a free axolotl in the Solana collection. It floats above the fields, fans its sunset gills and launches a tiny meteor on pickup.
+**Meteora** is an axolotl in the Solana collection. It floats above the fields, fans its sunset gills and launches a tiny meteor on pickup.
 
 [![Meteora floating and launching a meteor](preview/meteora.png)](preview/meteora.mp4)
 
@@ -147,13 +151,30 @@ Vercel serves static files. The browser uses [Solana Kit and RPC](src/chain.js) 
 - The [Rust program](program/src/lib.rs) runs on [Devnet](https://explorer.solana.com/address/2s5yq8Yt8ow1G9Wy7wtmH6NeVJoNA1HcJLZDHjTxVnvW?cluster=devnet) and [MagicBlock](https://docs.magicblock.gg/pages/get-started/use-cases/games). A wallet signs to initialize or resume its farm PDA (seeds `farm`, wallet public key). Delegation targets the EU validator. The wallet may replace a lost session key. A four-hour gameplay key stays in sessionStorage in the tab and can harvest, deliver, hire, travel and close the session. It has no authority over the player's assets.
 - The 1,190-byte v3 profile keeps the 486-byte v2 layout for the first two farms, session, revision and global progression. Eight 88-byte [production records](program/src/chapter.rs) store balances, stock, upgrades, queued jobs, timestamps, partial orders, stars, XP and island-specific counters in the same PDA. A wallet-signed delegation on Solana upgrades v1 and v2 accounts in place. If an old account is still delegated, use **Save to Solana & sign out** in **My farm** and reconnect once to enable the new zones.
 - The rollup checks travel against the last purchased zone. The ledger in bytes 174–177 of the first FD1 field stores a format tag, the highest accessible zone and the partial payment toward the next one. Tag 2 marks the updated economy. Eleven Unix deadlines in seconds occupy bytes 185–224 and 384–387. Profiles without this ledger keep their previously unlocked route on the first update. Crop order sizes depend on the local sales count. The two 199-byte field records now use a trailing FD1 tag and 20 relative millisecond timers. Migration pools old coin balances once and preserves all previously purchased backpack levels. Prior mixed orders keep their historical XP. Old Potato Hills inventory and partial orders count toward potato deliveries. The program validates revision, distance, time, harvest and sale rules before updating the state. Movement and effects are predicted locally. Each batch is confirmed on the rollup. Explicit exit requests one final [commit and undelegation](https://docs.magicblock.gg/pages/ephemeral-rollups-ers/introduction/fees-and-commit-economics) and waits for the revision on Solana.
-- Instruction 13 requests an explicit MagicBlock commit from the current session. It can only snapshot the latest farm. It never advances the gameplay revision. FD1 bytes 178–184 store the last requested revision (u32), count (u8) and two reserved bytes. The counter resets on fresh delegation and survives signer rotation. The browser checks the Solana account before showing success and retries failures independently of gameplay. It uses a short-lived cached rollup blockhash and keepalive writes during page dismissal.
+- Instruction 13 requests an explicit MagicBlock commit from the current session. It can only snapshot the latest farm. It never advances the gameplay revision. FD1 bytes 178–184 store the last requested revision (u32), count (u8) and lifetime completed trucks (u16). Only the checkpoint budget resets on fresh delegation and survives signer rotation. The browser checks the Solana account before showing success and retries failures independently of gameplay. It uses a short-lived cached rollup blockhash and keepalive writes during page dismissal.
 - The [MagicBlock fee model](https://docs.magicblock.gg/pages/ephemeral-rollups-ers/introduction/fees-and-commit-economics) permits ten ordinary commits per delegation with the current fee payer. The scheduler reserves the last one for page dismissal. The final save and undelegation remains available. Additional commits can reduce the refundable Devnet deposit. The program does not rely on [the inactive commit frequency parameter](https://github.com/magicblock-labs/delegation-program/issues/239).
 - The guest tutorial is local and can be skipped outside the UI. Each wallet starts with a fixed 16 non-redeemable coins once. The program never imports client balances. Valid input sequences cannot prove human play. Real rewards would require abuse controls, issuance limits, a separate replay-safe claim mechanism, and an independent security review.
-- Paid cosmetics are [Metaplex Core](https://www.metaplex.com/docs/smart-contracts/core/create-asset) assets in the [Devnet collection](https://explorer.solana.com/address/GYMkSfEC34ZMigYyxpFENhHvjgpP12KATNqjBCGTNw7j?cluster=devnet). The wallet signs one atomic checkout. Each instruction charges the program's fixed test price and mints directly to the buyer. Devnet proceeds go to the deployment wallet. Network fees, account rent and minting fees are extra. The UI reads the Core owner, collection and metadata URI on login, opening Wardrobe, refocus and purchase. Ownership travels with the asset. Instruction 14 updates the active character and their four equipped slot IDs using the session key and current revision. Field two stores presets at offsets 388–423, followed by the wardrobe tag and selected character ID at 424–427. Saving any character with ID 19 or higher for the first time converts the 18 two-byte WD1 presets to WD2. WD2 holds up to 27 presets, three per little-endian 32-bit word. Each ten-bit preset stores hat and pack IDs in three bits each, then zero-based glasses and effect indices in two bits each. Zero means no preset. IDs are append-only in [outfits.js](src/outfits.js). The next Solana checkpoint includes these preferences. They confer no ownership or gameplay benefits. The static metadata and artwork are served from this project's Vercel domain.
+- Paid cosmetics are [Metaplex Core](https://www.metaplex.com/docs/smart-contracts/core/create-asset) assets in the [Devnet collection](https://explorer.solana.com/address/GYMkSfEC34ZMigYyxpFENhHvjgpP12KATNqjBCGTNw7j?cluster=devnet). The wallet signs one atomic checkout. The program checks each skin against the on-chain [shop settings](#configuring-skins-on-devnet) and mints directly to the buyer. The 11 accessories still use the fixed Devnet price list and original treasury. Network fees, account rent and minting fees are extra. The UI reads the Core owner, collection and metadata URI on login, opening Wardrobe, refocus and purchase. Ownership travels with the asset. Instruction 14 updates the active character and their four equipped slot IDs using the session key, current revision and read-only Core proof accounts for the hero and paid slots in order. Field two stores presets at offsets 388–423, followed by the wardrobe tag and selected character ID at 424–427. Saving any character with ID 19 or higher for the first time converts the 18 two-byte WD1 presets to WD2. WD2 holds up to 27 presets, three per little-endian 32-bit word. Each ten-bit preset stores hat and pack IDs in three bits each, then zero-based glasses and effect indices in two bits each. Zero means no preset. IDs are append-only in [outfits.js](src/outfits.js). The next Solana checkpoint includes these preferences. They confer no ownership or gameplay benefits. The static metadata and artwork are served from this project's Vercel domain.
 - This is a prototype. Public endpoints can rate-limit requests. Devnet data and mutable metadata are unsuitable for permanent purchases. Wallet support for signing rollup transactions can vary.
 
 ![Minting an accessory](preview/wardrobe.png)
+
+### Configuring skins on Devnet
+
+1. Deploy the updated Pocket Harvest program to Solana Devnet and verify the upgraded code is available on the MagicBlock validator. The existing Core collection is reused. Wardrobe shows **Store offline** for missing skin settings.
+2. Set the public `feeWallet` and per-character rules in [skins.json](skins.json). Use `{"lamports": 1000000}` for 0.001 SOL or `{"lamports": 0, "trucks": 3}` for an earned mint. Every non-starter ID needs exactly one rule. Local and demo modes simulate this file.
+3. Preview changes with `node scripts/skins.mjs`. Run `node scripts/skins.mjs --apply` to sign instruction 17 with the Devnet shop admin (default `~/.config/solana/devnet.json`, override with `SKIN_ADMIN_KEYPAIR`). It checks the genesis hash, writes the settings PDA derived from `skins` and verifies the result. Subsequent price or payment-address edits need only this transaction. Keep keys out of the web build.
+4. The client reads that PDA. Instruction 18 rejects stale prices, thresholds and payment addresses and atomically transfers the skin price and creates the asset via Core. A wallet signature authorizes checkout. No backend signer, pre-mint inventory or Candy Machine is needed.
+5. The truck milestone counts each new daily full-load bonus once, across weeks and sessions. Older scores cannot reconstruct prior completions. A claim waits for the MagicBlock farm to commit to Solana and the program checks that snapshot. If the checkpoint budget is exhausted, save and sign out, then reconnect. The zero-nonce asset PDA is unique per wallet and skin. Eligibility uses the current rule, so keep announced reward thresholds stable to honor skipped claims.
+6. Generate artwork and JSON with `node scripts/metadata.mjs --skins` and deploy [public/nft](public/nft) with the site. Keep existing IDs and metadata URLs stable. WD2 now uses all 27 slots. Adding another character needs a storage format extension and shop schema migration. Use durable metadata hosting and review issuance, authorities and asset rights before any Mainnet release.
+
+To test paid and earned Core mints locally, run the following from the repository root. The test validator clones the Core program from Devnet, uses disposable keys and a fixture shop, and submits transactions only to loopback.
+
+```sh
+mkdir -p test-results/validator-sbf
+(cd program && cargo build-sbf --arch v0 --tools-version v1.57 --sbf-out-dir "$PWD/../test-results/validator-sbf")
+node scripts/test-skin-mints.mjs
+```
 
 ![A rabbit takes a full basket home as the next customer hops up to the stall](preview/queue.png)
 
@@ -168,7 +189,7 @@ npm run dev
 
 Open [the local game](http://127.0.0.1:5183/). Move with WASD, arrow keys, a click or a touch drag.
 
-On `localhost`, `127.0.0.1` and `[::1]`, the game automatically creates a simulated test wallet. It needs no extension, SOL or private key. Adventure progress, hires and outfits persist in this browser for the current origin. Different hostnames and ports have separate saves. All wardrobe items are available to test. No transactions, mints or MagicBlock requests are made. Local progress stays separate from Devnet.
+On `localhost`, `127.0.0.1` and `[::1]`, the game automatically creates a simulated test wallet. It needs no extension, SOL or private key. Adventure progress, hires and outfits persist in this browser for the current origin. Different hostnames and ports have separate saves. Use **Test mint** to try skin purchases or qualifying rewards. Accessories are unlocked locally. No transactions, mints or MagicBlock requests are made. Local progress stays separate from Devnet.
 
 For the regular wallet flow, open [Devnet mode](http://127.0.0.1:5183/?wallet=devnet). Public deployments always use the regular flow.
 

@@ -74,6 +74,7 @@ struct Farm {
 }
 
 mod chapter;
+mod skins;
 mod supply;
 mod truck;
 use chapter::Stage;
@@ -109,7 +110,8 @@ impl Checkpoint {
         if !resume {
             *self = Self {
                 revision,
-                ..Self::default()
+                reserved: self.reserved, // lifetime trucks survive undelegation
+                count: 0,
             };
         }
     }
@@ -436,7 +438,7 @@ impl Farm {
     // Cosmetic preferences only. Never use these IDs as proof of Core ownership.
     // Keep WD1 until a player saves a character outside its 18 slots.
     fn equip(&mut self, payload: &[u8]) -> ProgramResult {
-        let &[hero @ 1..=26, hat @ 1..=6, pack @ 1..=7, glasses @ 1..=4, effect @ 1..=4] = payload
+        let &[hero @ 1..=27, hat @ 1..=6, pack @ 1..=7, glasses @ 1..=4, effect @ 1..=4] = payload
         else {
             return Err(INVALID);
         };
@@ -684,7 +686,10 @@ fn process(program: &Pubkey, accounts: &[AccountInfo], data: &[u8]) -> ProgramRe
     if !user.is_signer {
         return Err(ProgramError::MissingRequiredSignature);
     }
-    if op == 4 || op == 5 {
+    if op == 17 {
+        return skins::configure(accounts, args);
+    }
+    if matches!(op, 4 | 5 | 18) {
         return shop(accounts, op, args);
     }
     let now = Clock::get()?.unix_timestamp * 1000;
@@ -833,6 +838,7 @@ fn process(program: &Pubkey, accounts: &[AccountInfo], data: &[u8]) -> ProgramRe
     check(args.starts_with(&state.rev.to_le_bytes()))?;
     let payload = &args[4..];
     if op == 14 {
+        skins::verify_outfit(&state.owner, payload, rest)?;
         state.equip(payload)?;
         return state.write_profile(farm);
     }
@@ -935,6 +941,9 @@ const ITEMS: [(&str, &str, u64); 11] = [
     ("wings", "Butterflies", 2),
     ("rainbow", "Rainbow", 10),
 ];
+fn metadata_uri(id: &str) -> String {
+    format!("https://pocket-harvest-tau.vercel.app/nft/{id}.json")
+}
 fn shop(accounts: &[AccountInfo], op: u8, args: &[u8]) -> ProgramResult {
     let [payer, collection, authority, core, sys, rest @ ..] = accounts else {
         return Err(INVALID);
@@ -948,7 +957,7 @@ fn shop(accounts: &[AccountInfo], op: u8, args: &[u8]) -> ProgramResult {
             && sys.key == &SYSTEM
             && payer.is_signer,
     )?;
-    let uri = |id: &str| format!("https://pocket-harvest-tau.vercel.app/nft/{id}.json");
+
     if op == 4 {
         check(args.is_empty() && collection.data_is_empty())?;
         return CreateCollectionV2CpiBuilder::new(core)
@@ -957,25 +966,30 @@ fn shop(accounts: &[AccountInfo], op: u8, args: &[u8]) -> ProgramResult {
             .update_authority(Some(authority))
             .system_program(sys)
             .name("Pocket Harvest".into())
-            .uri(uri("collection"))
+            .uri(metadata_uri("collection"))
             .invoke_signed(&[&[b"collection", &[cb]]]);
     }
-    let [treasury, asset] = rest else {
+    let [treasury, asset, extra @ ..] = rest else {
         return Err(INVALID);
     };
-    check(
-        treasury.key == &DEVNET_SHOP
-            && collection.owner == core.key
-            && args.len() == 9
-            && asset.data_is_empty(),
-    )?;
-    let (id, name, price) = *ITEMS.get(args[0] as usize).ok_or(INVALID)?;
-    let (item, bump) = Pubkey::find_program_address(&[b"item", payer.key.as_ref(), args], &ID);
+    check(collection.owner == core.key && asset.data_is_empty() && asset.owner == &SYSTEM)?;
+    let (id, name, price) = if op == 18 {
+        skins::quote(payer.key, treasury.key, extra, args)?
+    } else {
+        check(args.len() == 9 && extra.is_empty() && treasury.key == &DEVNET_SHOP)?;
+        let (id, name, price) = *ITEMS.get(args[0] as usize).ok_or(INVALID)?;
+        (id, name, price * 1_000_000)
+    };
+    let tag: &[u8] = if op == 18 { b"skin" } else { b"item" };
+    let seed = &args[..9];
+    let (item, bump) = Pubkey::find_program_address(&[tag, payer.key.as_ref(), seed], &ID);
     check(asset.key == &item)?;
-    invoke(
-        &system::transfer(payer.key, treasury.key, price * 1_000_000),
-        &[payer.clone(), treasury.clone(), sys.clone()],
-    )?;
+    if price > 0 {
+        invoke(
+            &system::transfer(payer.key, treasury.key, price),
+            &[payer.clone(), treasury.clone(), sys.clone()],
+        )?;
+    }
     CreateV2CpiBuilder::new(core)
         .asset(asset)
         .collection(Some(collection))
@@ -984,10 +998,10 @@ fn shop(accounts: &[AccountInfo], op: u8, args: &[u8]) -> ProgramResult {
         .owner(Some(payer))
         .system_program(sys)
         .name(name.into())
-        .uri(uri(id))
+        .uri(metadata_uri(id))
         .invoke_signed(&[
             &[b"authority", &[ab]],
-            &[b"item", payer.key.as_ref(), args, &[bump]],
+            &[tag, payer.key.as_ref(), seed, &[bump]],
         ])
 }
 

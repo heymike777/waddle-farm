@@ -137,7 +137,55 @@ function overalls(body) {
   }
   return wings
 }
-export function duck(parent, look = { hats: 'straw', backpacks: 'crate' }) {
+// High-visibility dock uniform. The hard hat yields to an equipped hat.
+export function loader(parent, look = { hats: 'none', backpacks: 'crate' }) {
+  return duck(parent, look, true)
+}
+function uniform(body, head, hardHat) {
+  const safety = 0xff6713
+  const stripe = 0xffef92
+  if (hardHat) {
+    const helmet = group(head, 0, 0.299, 0)
+    gloss(
+      lathe(helmet, safety, 0, 0, 0, [
+        [0, -0.047],
+        [0.606, -0.047],
+        [0.63, -0.019],
+        [0.61, 0.065],
+        [0.516, 0.245],
+        [0.37, 0.356],
+        [0.164, 0.413],
+        [0, 0.42],
+      ]),
+    ).scale.z = 0.944
+    gloss(ball(helmet, safety, 0, -0.026, 0.229, 1.336, 0.109, 1.038))
+    box(helmet, 0xff8821, 0, 0.277, -0.024, 0.201, 0.343, 0.772, 0.094)
+    for (const s of sides) box(helmet, 0xe85209, s * 0.203, 0.264, -0.04, 0.062, 0.249, 0.675, 0.03)
+    const badge = group(helmet, 0, 0.137, 0.552)
+    badge.rotation.x = -0.446
+    box(badge, 0x21345a, 0, 0, 0, 0.323, 0.208, 0.069)
+    box(badge, stripe, -0.04, 0.019, 0.036, 0.139, 0.089, 0.02)
+    box(badge, stripe, 0.074, 0.002, 0.036, 0.067, 0.059, 0.02)
+    for (const s of sides) ball(badge, 0xffffff, s * 0.067, -0.045, 0.045, 0.041)
+  }
+  lathe(body, safety, 0, 0, 0, [
+    [0, 0.529],
+    [0.552, 0.55],
+    [0.568, 0.83],
+    [0.546, 1.034],
+    [0.395, 1.211],
+    [0, 1.228],
+  ]).scale.z = 0.95
+  for (const s of sides) {
+    const strip = group(body, s * 0.25, 0.899, 0.458)
+    strip.rotation.y = s * 0.438
+    box(strip, stripe, 0, 0, 0, 0.104, 0.466, 0.047)
+    box(strip, 0xffffff, 0, 0, 0.024, 0.051, 0.452, 0.021)
+  }
+  cyl(body, stripe, 0, 0.677, 0, 0.577, 0.099).scale.z = 0.961
+  box(body, 0x263859, 0, 0.849, 0.542, 0.072, 0.563, 0.037)
+}
+export function duck(parent, look = { hats: 'straw', backpacks: 'crate' }, dock = false) {
   const base = group(parent),
     root = group(base),
     body = group(root)
@@ -191,6 +239,7 @@ export function duck(parent, look = { hats: 'straw', backpacks: 'crate' }) {
       ball(brow, 0x96511b, k * 0.08 * s, k > 0 ? 0.04 : -0.018, k > 0 ? 0.006 : 0.018, 0.038)
   }
   bill(head)
+  if (dock) uniform(body, head, !look.hats || look.hats === 'none')
   const wear = dress(root, head, look, 'duck')
   return {
     base,

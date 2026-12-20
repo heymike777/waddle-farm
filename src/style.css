@@ -685,7 +685,7 @@ button:focus-visible {
   background: #23904e;
   box-shadow: 0 0.09em 0.24em #18462550;
 }
-.choices[data-category='characters'] button {
+.choices[data-category='characters'] button:not(:has(small)) {
   grid-template-rows: minmax(0, 1fr) auto;
 }
 .choices button:focus-visible {

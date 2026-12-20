@@ -103,6 +103,10 @@ impl Farm {
         check(earned > 0)?;
         if full && !paid {
             earned += BONUS;
+            let completed = &mut self.fields[0].checkpoint.reserved;
+            *completed = u16::from_le_bytes(*completed)
+                .saturating_add(1)
+                .to_le_bytes();
         }
         if paid || full {
             high |= BONUS_PAID;
@@ -196,6 +200,10 @@ mod tests {
                     expected += BONUS;
                 }
                 assert_eq!(f.fields[1].land.paid, expected);
+                assert_eq!(
+                    u16::from_le_bytes(f.fields[0].checkpoint.reserved),
+                    u16::from(trip == trips)
+                );
             }
             assert_eq!(f.fields[1].land.paid, 1180);
             assert_eq!(
@@ -209,8 +217,11 @@ mod tests {
             data[..PROFILE_SIZE].copy_from_slice(&borsh::to_vec(&f).unwrap());
             assert_eq!(&data[373..375], &day.to_le_bytes());
             assert_eq!(&data[225..229], &1180u32.to_le_bytes());
-            let saved = Farm::decode(&data).unwrap();
+            let mut saved = Farm::decode(&data).unwrap();
             assert_eq!(saved.fields[0].checkpoint.revision, 123);
+            let checkpoint = &mut saved.fields[0].checkpoint;
+            checkpoint.open(false, 124);
+            assert_eq!(u16::from_le_bytes(checkpoint.reserved), 1);
             assert_eq!(saved.fields[1].until, 123456);
             assert_eq!(saved.fields[1].spare, *b"WD1\x01");
         }

@@ -11,6 +11,7 @@ export function readTruck(view) {
   // the original four-bit counters with three high bits each and two flags.
   const high = view.getUint32(157, true)
   return {
+    completed: view.getUint16(183, true),
     day: view.getUint16(373, true),
     score: view.getUint16(375, true),
     loaded: truckGoods.map((_, i) => {
@@ -37,6 +38,7 @@ export function shipment(stored, day) {
     full: limits.every((n, i) => n === loaded[i]),
     score: age === 0 ? stored.score : 0,
     previous: age === 1 ? stored.score : age === 0 ? stored.previous : 0,
+    completed: stored?.completed ?? 0,
     total: stored?.total ?? 0,
   }
 }
@@ -88,6 +90,7 @@ export function unload(profile, action, now) {
   const { score, previous, total, loaded } = trip
   profile.truck = {
     day,
+    completed: Math.min(65535, trip.completed + Number(full && !trip.bonusPaid)),
     score: score + earned,
     previous,
     total: total + earned,

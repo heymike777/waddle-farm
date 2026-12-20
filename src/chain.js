@@ -18,6 +18,7 @@ import {
 import { ed25519 } from '@noble/curves/ed25519.js'
 import bs58 from 'bs58'
 import { catalog, slots } from './catalog.js'
+import { decodeShop, encodeShop, ruleBytes, skinIds, requiredIds } from './skin-store.js'
 
 export const base = import.meta.env?.FRONTEND_RPC_URL || 'https://api.devnet.solana.com'
 export const rollup = 'https://devnet-eu.magicblock.app'
@@ -334,7 +335,7 @@ export function encodeSupply(action) {
   }
   return payload
 }
-export async function farmFor(wallet, endpoint = base) {
+export async function farmFor(wallet, endpoint = base, gameEndpoint = rollup) {
   const farm = await pda('farm', [key(wallet)])
   let confirmedRev = 0
   const account = async (url) => {
@@ -359,7 +360,7 @@ export async function farmFor(wallet, endpoint = base) {
     if (delegated) {
       const snapshot = bytes(row.data[0])
       if (snapshot.length >= 276) confirmedRev = decodeFarm(snapshot, wallet).rev
-      const state = await waitFor(rollup, () => true)
+      const state = await waitFor(gameEndpoint, () => true)
       if (state.session === session.wallet && state.expires > Date.now() + 5000) return state
     }
     if (!owner) return null
@@ -374,15 +375,22 @@ export async function farmFor(wallet, endpoint = base) {
           writable(await pda('delegation', [key(farm)], delegation)),
           writable(await pda('delegation-metadata', [key(farm)], delegation)),
         ]
-    await send(delegated ? rollup : endpoint, owner, [
+    await send(delegated ? gameEndpoint : endpoint, owner, [
       ix(wallet, [writable(farm), ...extra], [delegated ? 6 : 9, ...key(session.wallet)]),
     ])
-    return waitFor(rollup, (s) => s.session === session.wallet)
+    return waitFor(gameEndpoint, (s) => s.session === session.wallet)
   }
   async function update(session, rev, op, actions = []) {
     const seq = new Uint8Array(4)
     new DataView(seq.buffer).setUint32(0, rev, true)
     const accounts = [writable(farm)]
+    if (op === 14) {
+      for (const id of requiredIds(actions.character, actions.look)) {
+        const asset = actions.proofs?.get(id)
+        if (!asset) throw Error('Missing Core asset')
+        accounts.push(read(asset))
+      }
+    }
     if (op === 3) accounts.push(writable(context), read(magic))
     if (op === 7 && (!Number.isInteger(actions) || actions < 0 || actions > 9))
       throw Error('Invalid destination')
@@ -402,14 +410,16 @@ export async function farmFor(wallet, endpoint = base) {
                     actions.arg,
                   ]
                 : encodeActions(op === 12 ? [actions] : actions)
-    await send(rollup, session, [ix(session.wallet, accounts, [op, ...seq, ...payload])])
-    return waitFor(op === 3 ? endpoint : rollup, (s) => s.rev === rev + 1)
+    await send(gameEndpoint, session, [ix(session.wallet, accounts, [op, ...seq, ...payload])])
+    return waitFor(op === 3 ? endpoint : gameEndpoint, (s) => s.rev === rev + 1)
   }
   async function checkpoint(session, rev) {
     const data = new Uint8Array(5)
     data[0] = 13
     new DataView(data.buffer).setUint32(1, rev, true)
-    await send(rollup, session, [ix(session.wallet, [writable(farm), writable(context), read(magic)], data)])
+    await send(gameEndpoint, session, [
+      ix(session.wallet, [writable(farm), writable(context), read(magic)], data),
+    ])
     // The ER receipt only acknowledges scheduling. Check the actual delegated
     // account on L1. Never replace the live game with that older snapshot.
     for (let n = 0; n < 18; n++) {
@@ -428,6 +438,11 @@ export async function farmFor(wallet, endpoint = base) {
     open,
     update,
     checkpoint,
+    async committedTrucks() {
+      const row = await info(endpoint, farm)
+      if (row?.owner !== delegation && row?.owner !== program) return 0
+      return decodeFarm(bytes(row.data[0]), wallet).truck?.completed ?? 0
+    },
     get confirmedRev() {
       return confirmedRev
     },
@@ -451,36 +466,87 @@ const items = slots.flatMap((slot) => catalog[slot]).filter((item) => item.price
 export async function storeFor(wallet, endpoint = base) {
   const collection = await pda('collection')
   const authority = await pda('authority')
+  const configAddress = await pda('skins')
+  async function settings() {
+    const row = await info(endpoint, configAddress)
+    if (!row) return null
+    if (row.owner !== program) throw Error('Invalid store authority')
+    return decodeShop(bytes(row.data[0]))
+  }
+  async function publish(owner, shop) {
+    if (owner.wallet !== treasury) throw Error('Shop admin required')
+    return send(endpoint, owner, [
+      ix(wallet, [writable(configAddress), read(system)], [17, ...encodeShop(shop)]),
+    ])
+  }
+  const assetAddress = (id, nonce = new Uint8Array(8)) =>
+    pda('skin', [key(wallet), Uint8Array.of(skinIds.indexOf(id) + 2, ...nonce)])
+  async function claimed(shop) {
+    if (!shop) return []
+    const rewards = skinIds.filter((id) => shop.skins[id].trucks)
+    if (!rewards.length) return []
+    const { value } = await rpc(
+      endpoint,
+      'getMultipleAccounts',
+      await Promise.all(rewards.map((id) => assetAddress(id))),
+      { ...config, dataSlice: { offset: 0, length: 1 } },
+    )
+    return rewards.filter((id, i) => value[i]?.owner === core)
+  }
   const common = [writable(collection), read(authority), read(core), read(system)]
   async function bootstrap(signer) {
     if (!(await info(endpoint, collection))) return send(endpoint, signer, [ix(wallet, common, [4])])
   }
-  async function owned() {
+  async function proofs() {
     // Core AssetV1 prefix, wallet owner, Collection update authority and its PDA.
     const prefix = Uint8Array.of(1, ...key(wallet), 2, ...key(collection))
     const rows = await rpc(endpoint, 'getProgramAccounts', core, {
       ...config,
       filters: [{ memcmp: { offset: 0, bytes: bs58.encode(prefix) } }],
     })
-    const ids = new Set()
-    for (const { account } of rows) {
+    const ids = new Map()
+    for (const { account, pubkey } of rows) {
       const data = bytes(account.data[0])
       if (account.owner !== core || data.length < 74 || !prefix.every((v, i) => data[i] === v)) continue
       const view = new DataView(data.buffer)
       const offset = 70 + view.getUint32(66, true)
       if (offset + 4 > data.length) continue
-      const uri = new TextDecoder().decode(data.slice(offset + 4, offset + 4 + view.getUint32(offset, true)))
-      const match = items.find(
+      const end = offset + 4 + view.getUint32(offset, true)
+      // Core serializes an optional u64 sequence after the URI.
+      if (!pubkey || end >= data.length || data[end] > 1 || (data[end] === 1 && end + 9 > data.length))
+        continue
+      const uri = new TextDecoder().decode(data.slice(offset + 4, end))
+      const match = [...items, ...catalog.characters.slice(1)].find(
         (item) => uri === 'https://pocket-harvest-tau.vercel.app/nft/' + item.id + '.json',
       )
-      if (match) ids.add(match.id)
+      if (match) ids.set(match.id, pubkey)
     }
-    return [...ids]
+    return ids
   }
+  const owned = async () => [...(await proofs()).keys()]
   async function buy(signer, entries) {
-    if (signer.wallet !== wallet || !entries.length || entries.length > 4) throw Error('Invalid checkout')
+    if (
+      signer.wallet !== wallet ||
+      !entries.length ||
+      entries.length > 5 ||
+      new Set(entries.map((e) => e.id)).size !== entries.length
+    )
+      throw Error('Invalid checkout')
     const instructions = []
     for (const entry of entries) {
+      if (skinIds.includes(entry.id)) {
+        const rule = ruleBytes({ lamports: entry.price, trucks: entry.trucks })
+        const nonce = entry.trucks ? new Uint8Array(8) : crypto.getRandomValues(new Uint8Array(8))
+        const accounts = [
+          ...common,
+          writable(entry.feeWallet),
+          writable(await assetAddress(entry.id, nonce)),
+          read(configAddress),
+        ]
+        if (entry.trucks) accounts.push(read(await pda('farm', [key(wallet)])))
+        instructions.push(ix(wallet, accounts, [18, skinIds.indexOf(entry.id) + 2, ...nonce, ...rule]))
+        continue
+      }
       const sku = skus.indexOf(entry.id)
       if (sku < 0) throw Error('Unknown item')
       const args = Uint8Array.of(sku, ...crypto.getRandomValues(new Uint8Array(8)))
@@ -489,7 +555,18 @@ export async function storeFor(wallet, endpoint = base) {
     }
     return send(endpoint, signer, instructions)
   }
-  return { collection, bootstrap, owned, buy }
+  return {
+    collection,
+    bootstrap,
+    owned,
+    buy,
+    proofs,
+    settings,
+    publish,
+    claimed,
+    configAddress,
+    assetAddress,
+  }
 }
 
 // Synchronize the countdown with the same sysvar as the on-chain instruction.

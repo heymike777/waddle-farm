@@ -71,13 +71,13 @@ test('old preferences migrate once, rollup overrides local, ownership gates paid
   const store = storage()
   const guest = wardrobe(store, {})
   guest.apply('duck', bare)
-  const profile = { wallet: 'test', owned: [] }
+  const profile = { wallet: 'test', owned: ['bonk'] }
   assert.equal(wardrobe(store, profile).migrate, true)
   const synced = wardrobe(store, { ...profile, wardrobe: { character: 'bonk', looks: { bonk: look } } })
   assert.equal(synced.migrate, false)
   assert.equal(synced.character, 'bonk')
   assert.deepEqual(synced.outfit(), { ...look, hats: 'none' })
-  synced.sync(['sprout'])
+  synced.sync(['bonk','sprout'])
   assert.deepEqual(synced.outfit(), look)
   synced.sync([])
   assert.equal(synced.outfit().hats, 'none')
