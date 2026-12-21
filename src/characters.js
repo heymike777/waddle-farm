@@ -31,7 +31,10 @@ export async function characters(scene, renderer, stopMovement, account, visitWo
     gear = $('gear'),
     choices = $('choices'),
     action = $('resume')
-  if (account.local) dialog.querySelector('.wallet b').textContent = account.demo ? 'Demo' : 'Local'
+  const shopButton = $('shop-wallet')
+  const needsWallet = () => account.local && !account.shopWallet
+  let linkedTrucks = account.initial?.completed ?? 0
+  let linking = false
   const view = studio(renderer, $('portrait'))
   const tabs = dialog.querySelectorAll('[data-slot]')
   const review = $('review')
@@ -47,10 +50,11 @@ export async function characters(scene, renderer, stopMovement, account, visitWo
     saving = false,
     checking = false
   const sol = (price) => (price / 1e9).toFixed(9).replace(/\.?0+$/, '') + ' SOL'
-  const completed = () => account.state?.truck?.completed ?? 0
+  const completed = () => (account.local ? linkedTrucks : (account.state?.truck?.completed ?? 0))
   const quote = () => profile.quote(look, character, completed())
-  const mintLabel = (cost) => (account.local ? 'Test mint' : cost ? 'Mint · ' + sol(cost) : 'Claim NFT')
+  const mintLabel = (cost) => (cost ? 'Mint · ' + sol(cost) : 'Claim NFT')
   function sync(result) {
+    linkedTrucks = result?.completed ?? 0
     const previous = profile.character,
       before = profile.outfit()
     profile.sync(result?.ids ?? [], result?.shop ?? null, result?.claimed ?? [])
@@ -115,7 +119,14 @@ export async function characters(scene, renderer, stopMovement, account, visitWo
     $('rarity').hidden = !visit.hidden
     visit.disabled = checking || ownershipUnavailable
     packButton.disabled = checking || ownershipUnavailable
-    action.disabled = checking || (!ownershipUnavailable && needsMint && (!account.wallet || !!blocked))
+    if (account.local) {
+      shopButton.disabled = checking
+      shopButton.querySelector('b').textContent = needsWallet()
+        ? 'Connect wallet'
+        : 'Devnet · ' + account.shopWallet.slice(0, 4) + '…' + account.shopWallet.slice(-4)
+    }
+    action.disabled =
+      checking || (!ownershipUnavailable && needsMint && !needsWallet() && (!account.wallet || !!blocked))
     action.textContent = checking
       ? 'Checking wallet…'
       : ownershipUnavailable
@@ -126,7 +137,9 @@ export async function characters(scene, renderer, stopMovement, account, visitWo
             ? 'Online only'
             : !account.wallet
               ? 'Wallet required'
-              : blocked || mintLabel(cost)
+              : needsWallet()
+                ? 'Connect wallet'
+                : blocked || mintLabel(cost)
     $('reset').hidden = !needsMint
     if (changed) view.show(character, look)
   }
@@ -165,13 +178,11 @@ export async function characters(scene, renderer, stopMovement, account, visitWo
             ? ''
             : entry.id === 'duck'
               ? 'Starter'
-              : account.demo
-                ? 'Demo'
-                : account.local
-                  ? 'Test'
-                  : account.offline
-                    ? 'Offline'
-                    : 'Owned'
+              : account.offline
+                ? 'Offline'
+                : entry.price || slot === 'characters'
+                  ? 'Owned'
+                  : 'Free'
       } else {
         const offer = slot === 'characters' ? profile.offer(entry.id, completed()) : entry
         status.textContent = !account.wallet
@@ -246,7 +257,7 @@ export async function characters(scene, renderer, stopMovement, account, visitWo
     if (await finish()) void visitWorkshop()
   }
   async function syncItems() {
-    if (!account.wallet || checking || saving || review.open) return
+    if (!account.wallet || linking || checking || saving || review.open) return
     checking = true
     if (dialog.open) refresh(false)
     try {
@@ -268,9 +279,9 @@ export async function characters(scene, renderer, stopMovement, account, visitWo
   document.addEventListener('visibilitychange', () => {
     if (!document.hidden && !review.open) void syncItems()
   })
-  if (account.wallet && !account.local) {
+  if (account.wallet) {
     window.addEventListener('focus', () => {
-      if (!document.hidden) void syncItems()
+      if (!document.hidden && account.shopWallet) void syncItems()
     })
     setInterval(() => {
       if (!document.hidden && !dialog.open && requiredIds(profile.character, profile.outfit()).length)
@@ -279,6 +290,23 @@ export async function characters(scene, renderer, stopMovement, account, visitWo
   }
   const confirm = $('confirm'),
     notice = $('mint-status')
+  async function connectForMint(pack, checkout = true) {
+    if (checking || saving || linking) return
+    linking = true
+    try {
+      await account.linkWardrobe()
+    } finally {
+      linking = false
+    }
+    await syncItems()
+    if (!dialog.open || !checkout || !account.shopWallet || ownershipUnavailable) return
+    if (pack) {
+      const current = profile.packOffer(pack)
+      if (current.blocked) showPacks()
+      else reviewMint(false, current)
+    } else if (quote().items.length) reviewMint()
+  }
+  shopButton.onclick = () => connectForMint(null, false)
   function packCard(pack, selectable) {
     const row = document.createElement('li')
     const card = document.createElement(selectable ? 'button' : 'div')
@@ -304,7 +332,7 @@ export async function characters(scene, renderer, stopMovement, account, visitWo
     }
     const price = document.createElement('span')
     price.className = 'pack-price'
-    price.textContent = pack.blocked || sol(pack.price)
+    price.textContent = pack.blocked || (needsWallet() ? 'Connect · ' : '') + sol(pack.price)
     if (!pack.blocked && pack.total > pack.price) {
       const original = document.createElement('s')
       original.textContent = sol(pack.total)
@@ -312,7 +340,11 @@ export async function characters(scene, renderer, stopMovement, account, visitWo
     }
     if (selectable) {
       card.disabled = !!pack.blocked
-      card.onclick = () => reviewMint(false, pack)
+      card.onclick = () => {
+        if (!needsWallet()) return reviewMint(false, pack)
+        review.close()
+        void connectForMint(pack)
+      }
       if (!pack.blocked) price.append('  ›')
     }
     card.append(heading, group, price)
@@ -323,7 +355,7 @@ export async function characters(scene, renderer, stopMovement, account, visitWo
     review.classList.add('packs')
     $('buy-title').textContent = 'Character packs'
     $('shopping-list').replaceChildren(...packs.map((pack) => packCard(profile.packOffer(pack), true)))
-    notice.textContent = account.local ? 'Test mint only. No SOL will be spent.' : 'One NFT per character.'
+    notice.textContent = 'Devnet · One NFT per character.'
     confirm.hidden = true
     $('back').textContent = 'Back to wardrobe'
     $('back').onclick = () => review.close()
@@ -333,16 +365,14 @@ export async function characters(scene, renderer, stopMovement, account, visitWo
   packButton.onclick = showPacks
   function reviewMint(reward = false, pack) {
     const { cost, items, blocked } = pack ? { ...pack, cost: pack.price } : quote()
-    if (!items.length || blocked || checking || ownershipUnavailable || !account.wallet) return
+    if (!items.length || blocked || checking || ownershipUnavailable || !account.shopWallet) return
     review.classList.toggle('packs', !!pack)
     confirm.hidden = false
     $('buy-title').textContent = reward
       ? 'Truck reward unlocked!'
       : pack
         ? 'Mint ' + items.length + ' characters?'
-        : account.local
-          ? 'Try a test mint?'
-          : 'Mint to your wallet?'
+        : 'Mint to your wallet?'
     $('back').textContent = reward ? 'Skip' : pack ? 'Back to packs' : 'Back to wardrobe'
     $('back').onclick = pack ? showPacks : () => review.close()
     if (pack) $('shopping-list').replaceChildren(packCard(pack, false))
@@ -356,20 +386,22 @@ export async function characters(scene, renderer, stopMovement, account, visitWo
         }),
       )
     const receiver = pack?.feeWallet ?? items.find((i) => i.feeWallet && i.price)?.feeWallet
+    const owner = account.shopWallet
     notice.textContent =
-      (account.local
-        ? 'Simulation only. No SOL or NFT will change hands.'
-        : 'Devnet · Your wallet also pays account rent, Core and network fees.' +
-          (receiver ? ' Skin payment to ' + receiver.slice(0, 5) + '…' + receiver.slice(-5) + '.' : '')) +
+      'Devnet · Mint to ' +
+      owner.slice(0, 5) +
+      '…' +
+      owner.slice(-5) +
+      '. Your wallet also pays account rent, Core and network fees.' +
+      (receiver ? ' Skin payment to ' + receiver.slice(0, 5) + '…' + receiver.slice(-5) + '.' : '') +
       (reward ? ' Claim later in Wardrobe if you skip.' : '')
     confirm.textContent = mintLabel(cost)
     confirm.disabled = false
     confirm.onclick = async () => {
       confirm.disabled = $('back').disabled = true
       review.oncancel = (e) => e.preventDefault()
-      notice.textContent = account.local
-        ? 'Simulating…'
-        : reward || items.some((i) => i.trucks)
+      notice.textContent =
+        reward || items.some((i) => i.trucks)
           ? 'Checking your Solana save…'
           : 'Check the transaction in your wallet.'
       try {
@@ -389,7 +421,9 @@ export async function characters(scene, renderer, stopMovement, account, visitWo
         $('back').onclick = () => review.close()
         notice.textContent = error.message.startsWith('Save to Solana')
           ? error.message
-          : 'Mint not confirmed. Return to Wardrobe to check ownership before retrying.'
+          : ['Wrong wallet', 'Wallet unavailable'].includes(error.message)
+            ? 'Reconnect the same Devnet wallet to mint.'
+            : 'Mint not confirmed. Return to Wardrobe to check ownership before retrying.'
       } finally {
         review.oncancel = null
         $('back').disabled = false
@@ -401,6 +435,7 @@ export async function characters(scene, renderer, stopMovement, account, visitWo
   action.onclick = () => {
     if (ownershipUnavailable) return syncItems()
     if (!quote().items.length) return finish()
+    if (needsWallet()) return connectForMint()
     reviewMint()
   }
   review.onclose = () => {
@@ -456,7 +491,7 @@ export async function characters(scene, renderer, stopMovement, account, visitWo
   }
   return {
     async truckReward(previous) {
-      if (!account.wallet || dialog.open || review.open) return
+      if (account.local || !account.wallet || dialog.open || review.open) return
       await syncItems()
       if (
         dialog.open ||

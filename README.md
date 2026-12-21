@@ -8,7 +8,7 @@ A 3D farming game built with Three.js and Vite. On Devnet, MagicBlock runs the f
 
 ## Game modes
 
-**[Play demo](https://pocket-harvest-tau.vercel.app/?demo=1)** opens a temporary farm without a wallet. Start with 50,000 coins and all ten zones open. Tap the map to visit Wheat Fields, carry wheat to Sunny Coop or hire a transporter to move it from the warehouse. Spend coins on marked platforms to hire helpers and improve equipment. All wardrobe items are available to try. The demo uses the local simulation and never signs transactions, mints items or transfers progress to Solana. Reloading the same tab keeps the farm. Tap the blue gamepad and choose **Exit & reset demo** to clear it. Use `?demo=1` on localhost for the same experience.
+**[Play demo](https://pocket-harvest-tau.vercel.app/?demo=1)** opens a temporary farm without a wallet. Start with 50,000 coins and all ten zones open. Tap the map to visit Wheat Fields, carry wheat to Sunny Coop or hire a transporter to move it from the warehouse. Spend coins on marked platforms to hire helpers and improve equipment. All wardrobe items are available to try. Farm progress stays in this tab. Wardrobe can optionally connect a Devnet wallet to buy NFTs. Purchases stay in that wallet after exiting the demo. Reloading the same tab keeps the farm. Tap the blue gamepad and choose **Exit & reset demo** to clear it. Use `?demo=1` on localhost for the same experience.
 
 **Adventure** is one growing farm with [ten zones and 30 goals](ADVENTURE.md). The nine expansions cost 480 to 15,000 game coins each. See [prices and simulated income](ECONOMY.md). Tap the preview to walk to the rectangular platform at the far left of your newest zone. Stay there to deposit up to 1,000 coins at a time. Step off to pause. The sign shows the remaining price. Paying the balance opens the road without moving you. Walk across, tap the edge arrows or use the map to jump to any unlocked zone. The level, coins and XP follow you. Each zone retains its own orders, helpers, production timers and station stock. Crops keep growing and hens keep laying while you are away.
 
@@ -154,7 +154,7 @@ Wallet icons come from the [Jupiter Mobile website](https://jup.ag/mobile/) and 
 
 Each wallet has **one farm account for all ten zones**, a program-derived address (PDA) based on the wallet's public key. During play, the [Pocket Harvest Rust program](program/src/lib.rs) runs on a MagicBlock Ephemeral Rollup (ER). It validates actions and computes their results. Solana Devnet holds the latest committed copy of the farm and the player's Metaplex Core assets. Vercel serves the static game. The [browser client](src/chain.js) talks directly to [both RPC endpoints](#devnet-rpc-configuration), with no application database or backend signer.
 
-**Try it live** with [Restore my farm or New game](#solana-devnet). The wallet-free demo and the default localhost test wallet simulate the economy entirely in the browser. Numbers in parentheses below identify [program instructions](program/src/lib.rs).
+**Try it live** with [Restore my farm or New game](#solana-devnet). The demo and localhost simulate the farm economy in the browser. Wardrobe purchases use Solana Devnet in every online mode. Numbers in parentheses below identify [program instructions](program/src/lib.rs).
 
 ```mermaid
 sequenceDiagram
@@ -206,7 +206,7 @@ The browser draws movement, camera motion and pickup effects locally. Only inter
 | Farm and expand (1, 7, 10–12, 16) | Session key on the ER | Updates crops, orders, travel, land payments, [production](program/src/chapter.rs), helper shifts, [transport](program/src/supply.rs) and [warehouse stock](program/src/warehouse.rs). |
 | Load the truck (15) | Session key on the ER | The [truck program logic](program/src/truck.rs) uses the network clock, subtracts accepted goods and records crystals and completed loads. |
 | Equip an outfit (14) | Session key on the ER | [Verifies Core proofs](program/src/skins.rs) and saves the selected character and equipment IDs. |
-| Buy or claim (5, 18) | Owner wallet on Solana | Checks the price or reward eligibility and mints [Metaplex Core](https://www.metaplex.com/docs/smart-contracts/core/create-asset) assets directly to the wallet. The session key cannot spend the owner's SOL or transfer their NFTs. |
+| Buy or claim (5, 18, 19) | Owner wallet on Solana | Checks the price or reward eligibility and mints [Metaplex Core](https://www.metaplex.com/docs/smart-contracts/core/create-asset) assets directly to the wallet. The session key cannot spend the owner's SOL or transfer their NFTs. |
 
 The **leaderboard** is a read-only view. [RPC queries](src/chain.js) fetch live ER farms, delegated Solana snapshots and signed-out Solana farms. The client verifies each farm address and [keeps the highest revision per wallet](src/truck.js) before ranking this week or last week. If a source fails, the result is marked partial.
 
@@ -255,7 +255,7 @@ The [live test](scripts/devnet.mjs) compares the farm records, wardrobe and truc
 ### Configuring skins on Devnet
 
 1. Deploy the updated Pocket Harvest program to Solana Devnet and verify the upgraded code is available on the MagicBlock validator. The existing Core collection is reused. Wardrobe shows **Store offline** for missing skin settings.
-2. Set the public `feeWallet` and per-character rules in [skins.json](skins.json). Use `{"lamports": 500000000}` for 0.5 SOL or `{"lamports": 0, "trucks": 3}` for an earned mint. Every non-starter ID needs exactly one rule. Keep retired IDs 17 and 22 in place with `{"retired": true}`. Their zeroed slots reject new mints and preserve existing NFT metadata and outfit numbering. Local and demo modes simulate this file.
+2. Set the public `feeWallet` and per-character rules in [skins.json](skins.json). Use `{"lamports": 500000000}` for 0.5 SOL or `{"lamports": 0, "trucks": 3}` for an earned mint. Every non-starter ID needs exactly one rule. Keep retired IDs 17 and 22 in place with `{"retired": true}`. Their zeroed slots reject new mints and preserve existing NFT metadata and outfit numbering. Local and demo modes use this file for previews before connecting. Checkout reads the current Devnet rules.
 3. Preview changes with `node scripts/skins.mjs`. Run `node scripts/skins.mjs --apply` to sign instruction 17 with the Devnet shop admin (default `~/.config/solana/devnet.json`, override with `SKIN_ADMIN_KEYPAIR`). It checks the genesis hash, writes the settings PDA derived from `skins` and verifies the result. Subsequent price or payment-address edits need only this transaction. Keep keys out of the web build.
 4. The client reads that PDA. Instruction 18 rejects stale prices, thresholds and payment addresses and atomically transfers the skin price and creates the asset via Core. A wallet signature authorizes checkout. No backend signer, pre-mint inventory or Candy Machine is needed.
 5. The truck milestone counts each new daily full-load bonus once, across weeks and sessions. Older scores cannot reconstruct prior completions. A claim waits for the MagicBlock farm to commit to Solana and the program checks that snapshot. If the checkpoint budget is exhausted, save and sign out, then reconnect. The zero-nonce asset PDA is unique per wallet and skin. Eligibility uses the current rule, so keep announced reward thresholds stable to honor skipped claims.
@@ -284,7 +284,7 @@ npm run dev
 
 Open [the local game](http://127.0.0.1:5183/). Move with WASD, arrow keys, a click or a touch drag.
 
-On `localhost`, `127.0.0.1` and `[::1]`, the game automatically creates a simulated test wallet. It needs no extension, SOL or private key. Adventure progress, hires and outfits persist in this browser for the current origin. Different hostnames and ports have separate saves. Use **Test mint** to try skin purchases or qualifying rewards. Accessories are unlocked locally. No transactions, mints or MagicBlock requests are made. Local progress stays separate from Devnet.
+On `localhost`, `127.0.0.1` and `[::1]`, the game automatically creates a simulated test wallet. It needs no extension, SOL or private key. Adventure progress, hires and outfits persist in this browser for the current origin. Different hostnames and ports have separate saves. In **Wardrobe**, preview any item for free. Choose **Connect wallet** to load Devnet inventory and prices, then confirm **Mint** in your wallet to pay with Devnet SOL and receive Core NFTs. This does not open a MagicBlock session or transfer local progress. Only full trucks confirmed on the wallet’s Devnet farm count toward Loader. The shop remembers the public address and provider for the current tab. Tap the address in Wardrobe to disconnect or switch wallets. Old simulated purchases do not count as NFT ownership.
 
 For the regular wallet flow, open [Devnet mode](http://127.0.0.1:5183/?wallet=devnet). Public deployments always use the regular flow.
 

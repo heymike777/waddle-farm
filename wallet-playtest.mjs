@@ -75,7 +75,8 @@ try {
     const { id, method, params } = route.request().postDataJSON()
     const er = route.request().url() === erUrl
     let result
-    if (method === 'getBalance') result = { value: 1e9 }
+    if (method === 'getGenesisHash') result = 'EtWTRABZaYq6iMfeYKouRu166VU2xqa1wcaWoxPkrZBG'
+    else if (method === 'getBalance') result = { value: 1e9 }
     else if (method === 'getLatestBlockhash')
       result = { value: { blockhash: bs58.encode(publicKey), lastValidBlockHeight: 4000 } }
     else if (method === 'getSignatureStatuses')
@@ -169,6 +170,9 @@ try {
           assert.equal(keys[6], reward)
           assert.equal(keys[8], pda)
           assert.equal(farm.readUInt16LE(183), proposal.skins.loader.trucks)
+        } else if (id === 'jupiter') {
+          assert.equal(msg.instructions.length, 1)
+          assert.equal(Buffer.from(ix.data).readBigUInt64LE(10), 500_000_000n)
         } else {
           assert.equal(id, 'sol')
           const cap = msg.instructions[1]
@@ -332,19 +336,14 @@ try {
     await page.locator('#packs').tap()
     await page.screenshot({ path: 'test-results/local-packs.png', animations: 'disabled' })
     await page.locator('button[data-pack="1"]').tap()
-    await wait('buy-title', 'Mint 4 characters?')
-    await tap('#confirm')
-    await page.locator('button[data-pack="1"]:disabled').waitFor()
-    await tap('#back')
-    for (const { id } of packs[0].items) await waitForTestSkin(id)
-    async function waitForTestSkin(id) {
-      await page.waitForFunction(
-        (id) => document.querySelector('[data-item="' + id + '"] small')?.textContent === 'Test',
-        id,
-      )
-    }
+    await wait('sign-title', 'Wardrobe · Devnet')
+    assert.ok(await page.locator('#try-demo').isHidden())
+    await tap('#wallet-back')
+    await page.locator('#account').waitFor({ state: 'hidden' })
     await page.locator('[data-slot=hats]').tap()
     await tap('[data-item=sprout]')
+    await wait('resume', 'Connect wallet')
+    await tap('[data-item=none]')
     await wait('resume', 'Save & play')
     await tap('#resume')
     await page.reload()
@@ -353,7 +352,7 @@ try {
     await wait('mode-progress', '4 / 50')
     await tap('#gear')
     await tap('[data-slot=hats]')
-    assert.equal(await page.locator('[data-item=sprout]').getAttribute('aria-pressed'), 'true')
+    assert.equal(await page.locator('[data-item=none]').getAttribute('aria-pressed'), 'true')
     await tap('#resume')
     // Load just before the main goal, then let the game settle the last order.
     async function finishOrder(sales, inventory) {
@@ -670,25 +669,60 @@ try {
     )
     await page.reload()
     await page.locator('#truck-button').tap()
-    await tap('#to-truck')
-    await page.locator('#review').waitFor()
-    await wait('back', 'Skip')
-    await page.screenshot({ path: 'test-results/truck-reward.png' })
-    await tap('#back')
-    await page.locator('#settings').waitFor({ state: 'hidden' })
-    await page.reload()
-    await tap('#gear')
-    await page.locator('[data-item=loader]').tap()
-    await wait('resume', 'Test mint')
-    await tap('#resume')
-    await page.locator('#confirm').tap()
-    await page.locator('#settings').waitFor({ state: 'hidden' })
-    assert.equal(await page.locator('#gear').getAttribute('data-current'), 'loader')
-    console.log('Full truck, Skip, reload, claim from Wardrobe and equip OK')
+    await wait('to-truck', 'Walk to truck · 1 item')
+    await page.locator('#to-truck').tap()
+    await page.waitForFunction(
+      (goal) => JSON.parse(localStorage['pocket-harvest.local.v1']).truck.completed === goal,
+      proposal.skins.loader.trucks,
+      { timeout: 60000 },
+    )
+    assert.ok(await page.locator('#review').isHidden())
     assert.equal(approvals, 0)
     assert.deepEqual(calls, [])
     page.off('request', track)
-    console.log('Local test wallet, first delivery, wardrobe and restore without RPC OK')
+    console.log('Wallet-free local play and local deliveries without Devnet claims OK')
+    assets.delete('jupiter')
+    await page.evaluate(() => {
+      sessionStorage.setItem('wallet-available', 'yes')
+      const id = JSON.parse(localStorage['pocket-harvest.local.v1']).wallet
+      localStorage.setItem('pocket-harvest.test-skins.' + id, JSON.stringify(['jupiter', 'loader']))
+    })
+    await page.reload()
+    await tap('#gear')
+    await page.locator('[data-item=jupiter]').tap()
+    await wait('resume', 'Connect wallet')
+    await tap('#resume')
+    await page.locator('.wallet-choice.available').tap()
+    await wait('confirm', 'Mint · 0.5 SOL')
+    await page.screenshot({ path: 'test-results/local-devnet-checkout.png', animations: 'disabled' })
+    assert.match(await page.locator('#shopping-list').textContent(), /Jupiter Cat · 0\.5 SOL/)
+    assert.equal(approvals, 0)
+    await tap('#confirm')
+    await page.waitForFunction(() =>
+      document.querySelector('#mint-status').textContent.includes('not confirmed'),
+    )
+    assert.ok(!assets.has('jupiter'))
+    await tap('#back')
+    await page.locator('#review').waitFor({ state: 'hidden' })
+    await wait('resume', 'Mint · 0.5 SOL')
+    await page.locator('#resume').tap()
+    await page.locator('#confirm').tap()
+    await page.locator('#settings').waitFor({ state: 'hidden' })
+    assert.equal(approvals, 2)
+    assert.ok(assets.has('jupiter'))
+    await page.reload()
+    await page.locator('#gear[data-current=jupiter]').waitFor()
+    await tap('#gear')
+    await page.locator('[data-item=loader]').tap()
+    await wait('resume', '0 / 3 trucks')
+    await page.locator('#shop-wallet').tap()
+    await page.getByText(/^Disconnect /).tap()
+    await wait('resume', 'Connect wallet')
+    assert.equal(await page.locator('#gear').getAttribute('data-current'), 'duck')
+    assert.equal(farm, undefined)
+    await page.evaluate(() => sessionStorage.removeItem('wallet-available'))
+    approvals = 0
+    console.log('Local farm with separate Devnet checkout, cancellation, NFT restore and unlink OK')
   }
   await page.goto(url)
   await page.locator('#wallet').waitFor({ state: 'visible' })
@@ -722,6 +756,8 @@ try {
   await tap('#gear')
   await tap('[data-slot=hats]')
   await tap('[data-item=crown]')
+  await wait('resume', 'Connect wallet')
+  await tap('[data-item=none]')
   await wait('resume', 'Save & play')
   await tap('#resume')
   await page.locator('#settings').waitFor({ state: 'hidden' })
@@ -738,7 +774,7 @@ try {
   await tap('#mode-close')
   await tap('#gear')
   await tap('[data-slot=hats]')
-  assert.equal(await page.locator('[data-item=crown]').getAttribute('aria-pressed'), 'true')
+  assert.equal(await page.locator('[data-item=none]').getAttribute('aria-pressed'), 'true')
   await tap('#resume')
   await page.locator('#wallet').tap()
   await wait('sign-title', 'Demo farm')

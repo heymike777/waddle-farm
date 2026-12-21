@@ -6,7 +6,7 @@ import { gardenHire, onShift, shiftLabel, timeLeft } from './economy.js'
 import { getWallets } from '@wallet-standard/app'
 import { walletChoices, gameLink, browseLink, useTestWallet } from './wallets.js'
 import { demoKey, localFarm } from './local-farm.js'
-import { catalog, slots } from './catalog.js'
+import { slots } from './catalog.js'
 import bs58 from 'bs58'
 import { autosave } from './autosave.js'
 import { TruckDeliveryError } from './truck.js'
@@ -23,7 +23,8 @@ const dialog = $('account'),
   back = $('wallet-back')
 const demo = new URLSearchParams(location.search).get('demo') === '1'
 const local = demo || useTestWallet(location)
-const registry = local ? null : getWallets()
+const registry = getWallets()
+const shopLinkKey = demo ? 'pocket-harvest.demo.shop' : 'pocket-harvest.local.shop'
 const storageKey = 'pocket-harvest.devnet.session'
 const tutorial = 'pocket-harvest.delivery'
 const wallets = () => walletChoices(registry.get())
@@ -32,6 +33,7 @@ function switchDemo() {
   url.hash = ''
   if (demo) {
     sessionStorage.removeItem(demoKey)
+    sessionStorage.removeItem(shopLinkKey)
     url.searchParams.delete('demo')
   } else url.searchParams.set('demo', '1')
   location.replace(url)
@@ -89,7 +91,7 @@ export async function connectFarm() {
     if (!restore) sessionStorage.setItem(tutorial, 'done')
   }
   let complete = !local && sessionStorage.getItem(tutorial) === 'done'
-  let saved, wallet, session, farm, state, shop
+  let saved, wallet, session, farm, state, shop, shopLink
   if (local) {
     try {
       farm = demo ? localFarm(sessionStorage, { demo }) : localFarm(localStorage)
@@ -106,6 +108,19 @@ export async function connectFarm() {
       sessionStorage.removeItem(storageKey)
     }
   }
+  if (local) {
+    // The local farm ID is not a Solana address. Remember only a public address
+    // and provider for this tab, never a signer or a list of simulated purchases.
+    try {
+      const link = JSON.parse(sessionStorage.getItem(shopLinkKey))
+      if (link?.provider && bs58.decode(link.wallet).length === 32) {
+        shop = await storeFor(link.wallet)
+        shopLink = link
+      }
+    } catch {
+      sessionStorage.removeItem(shopLinkKey)
+    }
+  }
   if (saved) {
     try {
       session = sessionSigner(bs58.decode(saved.seed))
@@ -114,6 +129,7 @@ export async function connectFarm() {
       if (state) {
         wallet = saved.wallet
         shop = await storeFor(wallet)
+        shopLink = saved
       } else {
         sessionStorage.removeItem(storageKey)
         complete = true
@@ -306,13 +322,52 @@ export async function connectFarm() {
       input.select()
     }
   }
+  function linkWardrobe() {
+    if (!local || busy || failed || dialog.open) return
+    lock('Wardrobe · Devnet', 'Connect to mint NFTs with test SOL. Your farm stays in this browser.')
+    dialog.classList.add('shop-login')
+    back.hidden = false
+    back.textContent = 'Back to wardrobe'
+    choose()
+    return new Promise((resolve) => {
+      dialog.addEventListener(
+        'close',
+        () => {
+          dialog.classList.remove('shop-login')
+          pickWallet = false
+          resolve()
+        },
+        { once: true },
+      )
+    })
+  }
+  async function connectShop(provider) {
+    if (busy) return
+    pending(true)
+    message.textContent = 'Choose a Devnet account in ' + provider.name + '.'
+    try {
+      const owner = await provider.connect()
+      const next = await storeFor(owner.wallet)
+      const link = { wallet: owner.wallet, provider: provider.name }
+      sessionStorage.setItem(shopLinkKey, JSON.stringify(link))
+      shop = next
+      shopLink = link
+      dialog.close()
+    } catch {
+      message.textContent = 'Connection cancelled or unavailable. Choose a Devnet account and try again.'
+    } finally {
+      pending(false)
+    }
+  }
   function choose() {
     if (busy || failed) return
     const list = wallets()
     pickWallet = true
     dialog.classList.add('choosing')
     options.replaceChildren()
-    const url = gameLink(location, complete) + (complete ? '' : '#restore')
+    const url = local
+      ? location.origin + location.pathname + location.search
+      : gameLink(location, complete) + (complete ? '' : '#restore')
     for (const brand of list) {
       const { name, provider, detected, icon } = brand
       const external = !detected && !provider && brand.browse
@@ -321,7 +376,7 @@ export async function connectFarm() {
       const action = document.createElement('span')
       if (provider) {
         choice.classList.add('available')
-        choice.onclick = () => login(provider)
+        choice.onclick = () => (local ? connectShop(provider) : login(provider))
         action.textContent = 'Connect'
       } else if (detected) {
         choice.onclick = () => {
@@ -346,7 +401,19 @@ export async function connectFarm() {
       choice.append(document.createTextNode(name), action)
       options.append(choice)
     }
-    message.textContent = 'Use a Devnet wallet with about 0.009 test SOL for setup. Sessions last 4 hours.'
+    if (local && shopLink) {
+      const unlink = document.createElement('button')
+      unlink.textContent = 'Disconnect ' + shopLink.wallet.slice(0, 5) + '…' + shopLink.wallet.slice(-5)
+      unlink.onclick = () => {
+        sessionStorage.removeItem(shopLinkKey)
+        shop = shopLink = undefined
+        dialog.close()
+      }
+      options.append(unlink)
+    }
+    message.textContent = local
+      ? 'You will review the price before signing.'
+      : 'Use a Devnet wallet with about 0.009 test SOL for setup. Sessions last 4 hours.'
     $('connect-label').textContent = 'Check again'
     button.onclick = choose
   }
@@ -475,22 +542,14 @@ export async function connectFarm() {
       $('sign-title').focus()
     }
   }
-  // Local and demo mints never leave this browser or grant anything on Devnet.
-  const testKey = 'pocket-harvest.test-skins.' + wallet
-  const testStorage = local ? (demo ? sessionStorage : localStorage) : null
-  function testSkins() {
-    return JSON.parse(testStorage.getItem(testKey) || '[]')
-  }
   async function inventory() {
-    if (local)
-      return {
-        ids: [...slots.flatMap((slot) => catalog[slot].map((e) => e.id)), ...testSkins()],
-        shop: decodeShop(encodeShop(proposal)),
-        claimed: [],
-      }
-    if (!wallet) return { ids: [] }
-    const [ids, settings] = await Promise.all([shop.owned(), shop.settings()])
-    return { ids, shop: settings, claimed: await shop.claimed(settings) }
+    if (!shop) return local ? { ids: [], shop: decodeShop(encodeShop(proposal)), claimed: [] } : { ids: [] }
+    const [ids, settings, completed] = await Promise.all([
+      shop.owned(),
+      shop.settings(),
+      local ? farmFor(shopLink.wallet).then((source) => source.committedTrucks()) : undefined,
+    ])
+    return { ids, shop: settings, claimed: await shop.claimed(settings), completed }
   }
   const initial = await inventory().catch(() => null)
   const account = {
@@ -533,10 +592,15 @@ export async function connectFarm() {
     record,
     initial,
     inventory,
+    linkWardrobe,
+    get shopWallet() {
+      return shopLink?.wallet
+    },
     async equip(character, look) {
       if (!wallet || failed || state.version < 2) return false
-      const proofs = local ? null : await shop.proofs()
-      if (!local && requiredIds(character, look).some((id) => !proofs.get(id))) return false
+      const needed = requiredIds(character, look)
+      const proofs = needed.length ? await shop?.proofs() : new Map()
+      if (needed.some((id) => !proofs?.has(id))) return false
       const matches = () =>
         state.wardrobe?.character === character &&
         slots.every((slot) => state.wardrobe.looks[character]?.[slot] === look[slot])
@@ -544,26 +608,25 @@ export async function connectFarm() {
       return !failed && matches()
     },
     async buy(items, pack) {
+      if (!shopLink || !shop || failed) throw Error('Wallet required')
       const reward = items.find((item) => item.trucks)
-      if (reward && (state.truck?.completed ?? 0) < reward.trucks) throw Error('More full trucks required')
-      if (local) {
-        testStorage.setItem(
-          testKey,
-          JSON.stringify([...new Set([...testSkins(), ...items.map((item) => item.id)])]),
-        )
-        return inventory()
-      }
       if (reward) {
-        // Wait for the delegated farm's Solana snapshot before asking the wallet to sign.
-        await flush()
-        await backup.save(true)
-        const completed = await farm.committedTrucks()
-        if (completed < reward.trucks) throw Error('Save to Solana and reconnect, then claim in Wardrobe.')
+        if (!local) {
+          if ((state.truck?.completed ?? 0) < reward.trucks) throw Error('More full trucks required')
+          await flush()
+          await backup.save(true)
+        }
+        // Local/demo deliveries never count towards a Devnet NFT.
+        const source = local ? await farmFor(shopLink.wallet) : farm
+        if ((await source.committedTrucks()) < reward.trucks)
+          throw Error('Save to Solana and reconnect, then claim in Wardrobe.')
       }
-      const provider = wallets().find((w) => w.provider?.name === saved.provider)?.provider
+      const provider = wallets().find((w) => w.provider?.name === shopLink.provider)?.provider
       if (!provider) throw Error('Wallet unavailable')
       const owner = await provider.connect()
-      if (owner.wallet !== wallet) throw Error('Wrong wallet')
+      if (owner.wallet !== shopLink.wallet) throw Error('Wrong wallet')
+      if ((await rpc(base, 'getGenesisHash')) !== 'EtWTRABZaYq6iMfeYKouRu166VU2xqa1wcaWoxPkrZBG')
+        throw Error('Devnet required')
       const existing = await shop.owned()
       if (items.some((item) => existing.includes(item.id))) throw Error('Refresh ownership')
       if (pack) await shop.buyPack(owner, pack)

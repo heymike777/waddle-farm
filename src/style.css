@@ -449,6 +449,18 @@ button:focus-visible {
   border-color: #21182e;
   z-index: 1;
 }
+#shop-wallet:disabled {
+  cursor: default;
+  opacity: 1;
+}
+#shop-wallet:enabled::before {
+  content: '';
+  position: absolute;
+  inset: -1.5em -1em;
+}
+#account.shop-login #try-demo {
+  display: none;
+}
 .wallet svg {
   width: 3em;
 }
