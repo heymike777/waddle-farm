@@ -105,13 +105,21 @@ test('on-chain crop offsets never leak into inventory, independent festival queu
     assert.equal(s.ready[1], 0)
   }
 })
-test('machines have distinct contacts, the oven follows the order and shared batches finish at the correct machine', () => {
+test('machines have distinct contacts and every oven recipe is available for any order', () => {
   for (let i = 4; i < 10; i++) {
     const s = readStage(new Uint8Array(stageSize), 0, i)
     for (let n = 0; n < 4; n++) {
       s.sales = n
       const actions = worldJobs(i, s, 100)
-      if (i === 6) assert.equal(actions.find((j) => j.op === 4).arg, n)
+      if (i === 6) {
+        const oven = actions.find((j) => j.op === 4)
+        assert.equal(oven.requested, 6 + n)
+        assert.deepEqual(
+          oven.choices.map((j) => j.arg),
+          [0, 1, 2, 3],
+        )
+        assert.ok(oven.choices.every((j) => j.disabled && j.missing))
+      }
       if (i === 9) assert.equal(actions.filter((j) => j.op === 7).length, 4)
       for (const j of actions) {
         const p = jobPoint(i, s, j)

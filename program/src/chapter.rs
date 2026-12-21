@@ -1625,6 +1625,31 @@ mod tests {
     }
 
     #[test]
+    fn oven_accepts_each_recipe_independently_of_the_customer() {
+        let oven = (-1980, 3180);
+        for sales in 0..4 {
+            for (k, &[flour, milk, eggs]) in RECIPES.iter().enumerate() {
+                let mut s = Stage {
+                    sales,
+                    ..Stage::default()
+                };
+                s.stock[FLOUR] = flour;
+                s.stock[MILK] = milk;
+                s.stock[EGG] = eggs;
+                let order = s.order(6, 0);
+                assert!(crate::supply::allowed(6, 4, k as u8));
+                pen_visit(&mut s, 6, 4, k as u8, oven, 100).unwrap();
+                assert_eq!([s.stock[FLOUR], s.stock[MILK], s.stock[EGG]], [0; 3]);
+                let ready = 105 + k as i64;
+                assert!(pen_visit(&mut s, 6, 4, 0, oven, ready - 1).is_err());
+                pen_visit(&mut s, 6, 4, 0, oven, ready).unwrap();
+                assert_eq!(s.stock[BREAD + k], 1);
+                assert_eq!(s.order(6, 0), order);
+            }
+        }
+    }
+
+    #[test]
     fn baker_needs_paid_shift_and_own_wheat_and_cannot_replay_or_overrun() {
         let mut s = Stage::default();
         s.coins = 2000;

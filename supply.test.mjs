@@ -127,6 +127,39 @@ test('two upgraded carts per destination supply every production line from empty
   }
 })
 
+test('baking for stock spends only the chosen ingredients and leaves the customer order intact', (t) => {
+  const g = game(t)
+  g.go(6)
+  g.edit((p) => {
+    const s = p.fields[6]
+    s.stock[4] = 8
+    s.stock[5] = 4
+    s.stock[2] = 3
+    s.upgrades[0] = 1
+  })
+  const oven = () => worldJobs(6, g.s, g.now).find((j) => j.op === 4)
+  for (const recipe of [3, 1, 2, 0]) {
+    const { choices, requested } = oven()
+    assert.equal(requested, 6)
+    const choice = choices[recipe]
+    assert.ok(!choice.disabled)
+    const expected = [...g.s.stock]
+    for (const [id, n] of choice.inputs) expected[id] -= n
+    g.work(4, station(6, 4), choice.arg)
+    assert.deepEqual(g.reload().stock, expected)
+    assert.equal(oven().choices, undefined)
+    assert.equal(oven().product, 6 + recipe)
+    assert.equal(oven().wait, 4 + recipe)
+    g.skip(oven().wait)
+    g.work(4)
+    expected[6 + recipe]++
+    assert.deepEqual(g.s.stock, expected)
+    assert.equal(g.s.sales, 0)
+  }
+  assert.ok(oven().choices.every((j) => j.disabled))
+  assert.equal(g.s.flags & 15, 15)
+})
+
 test('starter equipment can supply all ten markets, every pastry and every truck product from crops', (t) => {
   const g = game(t)
   // Use only contacts the player can trigger. No stock, timers or orders are injected.
@@ -139,8 +172,9 @@ test('starter equipment can supply all ten markets, every pastry and every truck
       return g.work(job.op, p, job.arg)
     }
     if (plots.includes(p)) return g.work(0, p)
-    const job = worldJobs(zone, g.s, g.now).find((j) => !j.disabled && atJob(zone, g.s, j, p))
-    assert.ok(job, 'No available job in zone ' + zone + ' at ' + JSON.stringify(p))
+    const contactJob = worldJobs(zone, g.s, g.now).find((j) => !j.disabled && atJob(zone, g.s, j, p))
+    const job = contactJob?.choices?.find((j) => j.product === product) ?? contactJob
+    assert.ok(job && !job.disabled, 'No available job in zone ' + zone + ' at ' + JSON.stringify(p))
     if (product !== undefined) assert.equal(job.product, product)
     return g.work(job.op, p, job.arg)
   }

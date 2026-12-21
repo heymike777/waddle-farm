@@ -23,7 +23,7 @@ export const hints = [
   'Fill the trough with grass. Collect wool at the shelves and sell it at the teal stall. Expand the shelves, then buy a big basket.',
   'Bring grain from Wheat Fields to the mill. Every 3 wheat makes 1 sack of flour. Pick up the sacks and sell them at the purple stall.',
   'Feed cows 2 wheat from Wheat Fields and 1 carrot from Carrot Valley. Collect milk and bring it to the blue stall.',
-  'Bring flour from Windmill Fields to the oven. Other recipes need milk from Milk Creek and eggs from Sunny Coop.',
+  'Walk to the oven and choose any recipe. Bring flour from Windmill Fields, milk from Milk Creek and eggs from Sunny Coop.',
   'Bring apples to the hive. Stand on a pad to add a hive. Blossom sites speed up production. Tap a built hive to move it.',
   'Walk over wheat. Store it in the shared warehouse or hire a harvester. Hire a transporter at the coop, mill or dairy to collect wheat from here.',
   '+' + roundBonus + ' coins for each round of four stalls. Every tenth order at each stall pays double.',
@@ -279,12 +279,17 @@ export function atJob(i, s, job, p) {
   )
 }
 
-// A shared oven completes its pending batch before taking the current order.
+export const bakeTime = (s, recipe) => 5 + recipe - s.upgrades[0]
 
 export function worldJobs(i, s, t) {
-  const list = jobsFor(i, s, t).list.filter(
-    (j) => j.op !== 0 && j.op !== 6 && (j.op !== 4 || i !== 6 || s.jobs[3] || j.arg === s.sales % 4),
-  )
+  const { list: jobs, order } = jobsFor(i, s, t)
+  // One contact at the empty oven, never automatically spend ingredients.
+  // While occupied, jobsFor already returns just the actual batch for pickup.
+  if (i === 6 && !s.jobs[3]) {
+    const choices = jobs.filter((j) => j.op === 4)
+    return [{ op: 4, inputs: [], choices, requested: order[0][0] }, jobs.at(-1)]
+  }
+  const list = jobs.filter((j) => j.op !== 0 && j.op !== 6)
   if (i === 9) for (let k = 1; k < 4; k++) list.push(jobsFor(i, s, t, k).list.at(-1))
   return list
 }

@@ -29,6 +29,7 @@ import {
   woolCapacity,
 } from './coop.js'
 import { improvement } from './improvements.js'
+import { chooseRecipe } from './oven-menu.js'
 import { sale } from './rules.js'
 import {
   buildSites,
@@ -45,7 +46,16 @@ import {
 const $ = (id) => document.getElementById(id)
 const seconds = () => Math.floor(Date.now() / 1000)
 
-export function production({ account, player, walk, destination, changed, upgradeNotice, counterReady }) {
+export function production({
+  account,
+  player,
+  walk,
+  destination,
+  changed,
+  upgradeNotice,
+  counterReady,
+  stopAtOven,
+}) {
   const i = account.state.active
   const pen = i === 2 || i === 3,
     sheep = i === 3
@@ -59,6 +69,35 @@ export function production({ account, player, walk, destination, changed, upgrad
     latched = padAt(),
     intent = -1
   const path = []
+  const ovenPoint = station(6, 4)
+  const nearOven = (p = player) => nearSite(p, ovenPoint, 760)
+  let ovenLatched = i === 6 && nearOven()
+  function walkToOven() {
+    ovenLatched = false
+    walk(ovenPoint.x, ovenPoint.z)
+  }
+  function openOven(waiting, crossing) {
+    if (!nearOven()) ovenLatched = false
+    else if (s.jobs[3]) ovenLatched = true
+    else if (!ovenLatched && !busy && !waiting && !crossing && (!destination() || nearOven(destination()))) {
+      ovenLatched = true
+      path.length = 0
+      stopAtOven()
+      chooseRecipe(
+        s,
+        available.find((j) => j.choices),
+        (recipe) => {
+          // Recheck the contact and inventory when the player confirms.
+          const current = account.state
+          if (busy || !nearOven() || current.active !== 6) return
+          const job = worldJobs(6, current, seconds()).find((j) => j.choices)?.choices[recipe]
+          if (job && !job.disabled) void submit(job)
+        },
+      )
+      return true
+    }
+    return false
+  }
   const canSell = (at, stall) => at >= saleAt && (stall !== 0 || counterReady())
   let available = []
   const tags = $('site-tags')
@@ -221,6 +260,12 @@ export function production({ account, player, walk, destination, changed, upgrad
       }
       const el = badges.get(id)
       el.hidden = false
+      if (job.choices) {
+        el.classList.remove('running', 'done')
+        el.textContent = '🔥 Oven\nChoose a recipe ›'
+        el.setAttribute('aria-label', 'Oven · Choose a recipe')
+        continue
+      }
       if (job.mill) {
         const { ready, pickup, batch, queue, load, wait } = job.mill
         const [wheat, , , , flour] = s.stock
@@ -282,14 +327,11 @@ export function production({ account, player, walk, destination, changed, upgrad
     }
     if (i === 6) {
       const oven = available.find((j) => j.op === 4)
-      $('work-stock').textContent = oven?.missing
-        ? 'Bring ' +
-          labels[oven.missing[0]].toLowerCase() +
-          ' from ' +
-          { 4: 'Windmill Fields', 5: 'Milk Creek', 2: 'Sunny Coop' }[oven.missing[0]]
-        : s.jobs[3]
-          ? 'Collect at the oven'
-          : 'Bring ingredients to the oven'
+      $('work-stock').textContent = oven.choices
+        ? 'Choose a recipe at the oven'
+        : oven.wait
+          ? 'Baking ' + labels[oven.product].toLowerCase() + ' · ' + oven.wait + 's'
+          : 'Collect at the oven'
     }
   }
   async function submit(job, point = player, at = Date.now()) {
@@ -351,6 +393,7 @@ export function production({ account, player, walk, destination, changed, upgrad
   // Replay positions crossed while a confirmation was in flight. Never replay a
   // purchase. The player must still be standing on its pad when the hold ends.
   function checkGround(waiting, crossing) {
+    if (i === 6 && openOven(waiting, crossing)) return
     const at = Date.now(),
       tail = path.at(-1)
     if (!tail || Math.hypot(tail.x - player.x, tail.z - player.z) > 0.18)
@@ -365,6 +408,7 @@ export function production({ account, player, walk, destination, changed, upgrad
         : (gather(i, s, p) ??
           (t === last ? available : worldJobs(i, s, t)).find(
             (j) =>
+              !j.choices &&
               !j.disabled &&
               atJob(i, s, j, p) &&
               // A tap on another station must not spend ingredients on the way there.
@@ -415,6 +459,9 @@ export function production({ account, player, walk, destination, changed, upgrad
     penTap,
     labelHit,
     canTend(action) {
+      // Let the player reach the shared oven and collect their own batch.
+      if (i === 6 && action.op === 24 && (nearOven() || (destination() && nearOven(destination()))))
+        return false
       return !busy && (![17, 27].includes(action.op) || canSell(action.at, action.arg))
     },
     tend(action) {
@@ -487,6 +534,10 @@ export function production({ account, player, walk, destination, changed, upgrad
     },
     tap(x, z, market, e) {
       const selected = labelHit(e)
+      if (i === 6 && selected?.point === ovenPoint) {
+        walkToOven()
+        return true
+      }
       const j = selected
         ? prices.indexOf(selected.el)
         : buildSites[i].findIndex((q, j) => {
@@ -535,7 +586,8 @@ export function production({ account, player, walk, destination, changed, upgrad
           const p = station(i, op)
           const art = op === 2 ? { x: 1.26, z: -6.35 } : { x: p.x - 0.75, z: p.z - 1.6 }
           if (Math.hypot(x - art.x, z - art.z) < 1.17) {
-            walk(p.x, p.z)
+            if (i === 6 && op === 4) walkToOven()
+            else walk(p.x, p.z)
             return true
           }
         }
@@ -583,7 +635,8 @@ export function production({ account, player, walk, destination, changed, upgrad
       })
       if (job) {
         const q = jobPoint(i, s, job)
-        if (job.op === 3) walkToCow()
+        if (job.op === 4 && i === 6) walkToOven()
+        else if (job.op === 3) walkToCow()
         else walk(q.x, q.z)
         return true
       }

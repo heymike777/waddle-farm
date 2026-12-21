@@ -318,6 +318,7 @@ button:focus-visible {
   margin: auto;
 }
 #settings::backdrop,
+#oven-menu::backdrop,
 #freight::backdrop,
 #farm-map::backdrop {
   background: #10291060;
@@ -362,6 +363,7 @@ button:focus-visible {
 }
 @media (prefers-reduced-motion: no-preference) {
   #settings[open] section,
+  #oven-menu[open],
   #farm-map[open],
   #freight[open] {
     animation: open-settings 0.21s ease-out;

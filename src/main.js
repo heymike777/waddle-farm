@@ -89,6 +89,7 @@ const paused = () =>
   roster.paused ||
   $('account').open ||
   $('options').open ||
+  $('oven-menu').open ||
   $('connection').open ||
   $('freight').open ||
   $('farm-map').open ||
@@ -2174,6 +2175,10 @@ function mountWork() {
   work = production({
     account,
     player,
+    stopAtOven() {
+      stopMovement()
+      velocity.set(0, 0)
+    },
     counterReady: () =>
       (stage !== 5 && stage !== 9) ||
       (clock - line.completedAt >= queueDelay && !delivery.some((f) => f.age < 1)),

@@ -1,0 +1,104 @@
+#oven-menu {
+  --glint: inset 0 2px 1px #ffffff90;
+  width: min(94vw, 26em);
+  max-width: none;
+  max-height: 94dvh;
+  font-size: clamp(14px, min(4vw, 2.8dvh), 20px);
+  color: #ffffec;
+  pointer-events: auto;
+  padding: 1em;
+  overscroll-behavior: contain;
+}
+#oven-menu,
+#oven-menu * {
+  touch-action: pan-y;
+}
+#oven-menu h2 {
+  margin: 0 0 0.55em;
+  text-shadow: 0 0.11em #366418;
+  font-size: 1.48em;
+}
+#oven-bag {
+  border-radius: 2em;
+  padding: 0.55em 0;
+  white-space: pre-wrap;
+  font-size: 0.92em;
+  background: #21572edd;
+  box-shadow: inset 0 0.14em 0.24em #10381975;
+}
+#oven-recipes {
+  display: grid;
+  gap: 0.62em;
+  margin: 0.8em 0;
+}
+#oven-recipes button {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  gap: 0.65em;
+  align-items: center;
+  text-align: left;
+  border: 2px solid ivory;
+  border-radius: 1.25em;
+  padding: 0.58em;
+  color: #69310d;
+  background: linear-gradient(#fffef4, #ffedb9);
+  box-shadow:
+    inset 0 -0.22em #ffdd8f,
+    0 0.22em #80461e96;
+  font-size: 1.08em;
+}
+#oven-recipes .pastry {
+  font-size: 2.25em;
+  filter: drop-shadow(0 0.06em 0.03em #773e1755);
+}
+#oven-recipes small {
+  color: #95602e;
+}
+#oven-recipes .ingredients {
+  display: flex;
+  gap: 0.48em;
+  margin-top: 0.22em;
+  font-size: 0.84em;
+}
+#oven-recipes .short {
+  color: #b92216;
+  border-radius: 0.45em;
+  background: #ffd2bc;
+  padding-inline: 0.15em;
+}
+#oven-recipes .bake {
+  font-size: 0.92em;
+  padding: 0.55em 0.88em;
+  border-radius: 2em;
+  color: white;
+  text-shadow: 0 0.09em #33730d;
+  background: linear-gradient(#95e333, #58b31a);
+  border: 2px solid #428313;
+  box-shadow:
+    inset 0 0.15em #ddffa8,
+    0 0.14em #366e17;
+}
+#oven-recipes button:disabled {
+  cursor: default;
+  background: #f7edd1;
+  box-shadow: inset 0 -0.22em #e7d5ac;
+}
+#oven-recipes :disabled .bake {
+  font-size: 0.77em;
+  background: #ecd7ad;
+  color: #84461f;
+  border: none;
+  box-shadow: none;
+  text-shadow: none;
+}
+#oven-order {
+  text-shadow: 0 0.1em #17512d;
+}
+@media (max-height: 520px) and (min-width: 620px) {
+  #oven-menu {
+    width: min(94vw, 48em);
+  }
+  #oven-recipes {
+    grid-template-columns: 1fr 1fr;
+  }
+}

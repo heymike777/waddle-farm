@@ -36,7 +36,17 @@ import {
 // to Solana. Reuse the game's order and production previews for local play.
 import { penVisit, resumePen } from './coop.js'
 import { readStage, stageSize } from './chain.js'
-import { farms, jobsFor, atJob, orderFor, stageProgress, upgradeOffer, openPad, prime } from './chapter.js'
+import {
+  farms,
+  jobsFor,
+  atJob,
+  orderFor,
+  stageProgress,
+  upgradeOffer,
+  openPad,
+  prime,
+  bakeTime,
+} from './chapter.js'
 import { adventure } from './progression.js'
 import { largestOrder, price, potatoPrice, orderSize, queueDelay } from './market.js'
 import { plotAt, sale, saleRadius, gardenDelayMs, harvestDelay, throwDelay } from './rules.js'
@@ -178,7 +188,7 @@ function deliver(s, i, stall) {
 function duration(i, s, { op, arg }) {
   const u = s.upgrades
   if (op === 3) return dairy(s, i).seconds
-  if (op === 4) return 5 + arg - (i === 6 ? u[0] : 0)
+  if (op === 4) return i === 6 ? bakeTime(s, arg) : 5 + arg
   if (op === 5) return i === 7 ? 9 - 2 * prime.filter((k) => u[k]).length : 7
   return 5
 }
