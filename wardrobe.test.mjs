@@ -1,9 +1,12 @@
+import { loadValley } from './src/valley.js'
 import { test } from 'node:test'
 import { Vector3 } from 'three'
 import assert from 'node:assert/strict'
 import { wardrobe, catalog, slots } from './src/wardrobe.js'
 import { makeHero } from './src/studio.js'
 import { disposeModel } from './src/toys.js'
+
+await loadValley()
 
 test('Core ownership grants shared access, never spends coins and follows transfers', () => {
   const values = new Map([['pocket-harvest.character', 'bonk']])

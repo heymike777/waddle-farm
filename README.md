@@ -45,6 +45,14 @@ The order changes daily at 00:00 UTC. The **Leaderboard** tab shows this week an
 
 ![Woolly Meadows](preview/meadow.png)
 
+## Controls and settings
+
+Tap the rabbit’s order to bring over the starter carrots. A gold ring marks a ripe carrot when the next order needs more. Walk over the plant to collect it. The speaker below Wardrobe controls music, action sounds, hints and usage reporting. These preferences stay in this browser. Sound starts after a gesture and pauses when the tab is hidden.
+
+Select a destination on the map, then choose **Go to**. Locked areas stay visible. Pay for land on the marked platform. **Warehouse** picks the closest unlocked entrance and guides the character through the door. Moving manually cancels the route.
+
+If a connected session loses the network, the game pauses and checks MagicBlock again when connectivity returns. A successful read triggers a reload from confirmed state. An expired or replaced session requires signing in again. Unconfirmed actions may be missing. The client never automatically resubmits those transactions.
+
 ## Wardrobe
 
 **Duckling** is the starter. On Devnet you can preview every other character, but wearing one requires its Pocket Harvest Core NFT in the connected wallet. A saved outfit alone cannot unlock it. When ownership changes the game rechecks the wallet and falls back to Duckling if needed.
@@ -293,6 +301,14 @@ Copy [.env.example](.env.example) to `.env.local` if needed. Restart Vite after 
 
 Each endpoint independently defaults to the public Solana Devnet RPC. Gameplay on the MagicBlock rollup uses its own endpoint.
 
+## Usage and errors
+
+HTTPS builds send aggregate counters to the same-origin `/api/events` endpoint every 30 seconds and when leaving the page. Local HTTP and offline HTML skip reporting. To disable it, turn off **Share usage & errors**. Do Not Track and Global Privacy Control disable it automatically.
+
+Filter Vercel runtime logs for `pocket-harvest` under `/api/events`. Each row is an array of event name, internal zone ID and count. See [allowed events](src/events.js) and [zone order](src/economy.json). For example, `["sale",2,3]` counts three Sunny Coop orders, including worker sales. Demo activity is included. Only error categories are reported. The client omits wallet addresses, account IDs, error messages, stacks and referrers. Hosting infrastructure can process ordinary connection metadata.
+
+These counters are untrusted and best effort. They support aggregate diagnostics within the hosting log retention period. They cannot establish unique players, reconstruct individual sessions, determine balances or award prizes.
+
 ## Production deployment
 
 The `danger-valley/pocket-harvest` project on Vercel tracks `heymike777/pocket-harvest` on GitHub. Pushing to `main` triggers the web build in [vercel.json](vercel.json). Check the [production deployments](https://vercel.com/danger-valley/pocket-harvest/deployments) for a **Ready** Git deployment with the same commit as `git rev-parse origin/main` after fetching. Then open [Pocket Harvest](https://pocket-harvest-tau.vercel.app/).
@@ -300,6 +316,8 @@ The `danger-valley/pocket-harvest` project on Vercel tracks `heymike777/pocket-h
 If a push produces no deployment, check **Settings → Git → Connected Git Repository** in the Vercel project. The local `.vercel/project.json` only identifies the CLI project. To restore a missing Git connection from this checkout, run `npx vercel git connect --project pocket-harvest --scope danger-valley` and verify the next push.
 
 ## Build and test
+
+- After building, `node scripts/release-playtest.mjs` checks mobile onboarding, sound controls, the map, unlocking land, all four warehouse entrances and anonymous counters using a mocked HTTPS origin. See [live shift checks](ECONOMY.md#live-browser-check) for the economy test.
 
 - `npm run build` creates the web build and a self-contained `dist/Pocket-Harvest.html` for isolated offline playtests. File mode has no wallet or server rewards.
 - `node --test *.test.mjs` checks all characters' gaits, backpack motion, queue, payments and outfits.

@@ -1,7 +1,15 @@
+import { build } from 'vite'
 import { readFileSync, writeFileSync } from 'node:fs'
 
 // One offline file for quick playtests, including the bundled local fonts.
 const read = (path) => readFileSync('dist' + path, 'utf8')
+// The online build fetches the sculpt data on demand. Inline all modules
+// for file://, where relative module imports are blocked by the browser.
+const { output } = await build({
+  logLevel: 'error',
+  build: { write: false, rolldownOptions: { output: { codeSplitting: false } } },
+})
+const script = output.find((asset) => asset.type === 'chunk' && asset.isEntry).code
 let html = read('/index.html')
 html = html.replace(/<link rel="stylesheet" crossorigin href="([^"]+)">/, (_, path) => {
   const css = read(path).replace(/url\(["']?(\/assets\/[^'")]+)["']?\)/g, (_, font) => {
@@ -12,7 +20,7 @@ html = html.replace(/<link rel="stylesheet" crossorigin href="([^"]+)">/, (_, pa
 })
 html = html.replace(
   /<script type="module" crossorigin src="([^"]+)"><\/script>/,
-  (_, path) => '<script type="module">' + read(path).replace(/<\/script/gi, '<\\/script') + '</script>',
+  () => '<script type="module">' + script.replace(/<\/script/gi, '<\\/script') + '</script>',
 )
 if (/(href|src)="\/assets\//.test(html)) throw new Error('Unbundled content')
 const licenses = ['three', '@fontsource/nunito']

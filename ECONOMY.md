@@ -74,3 +74,27 @@ Festival unit prices are 24 for carrots, 32 for milk, 150 for bread and 24 for h
 ## Existing farms
 
 Saves with Sunny Coop already open also receive Wheat Fields. Existing land IDs keep their original meaning except for Golden Acres, which becomes Wheat Fields. Refund any partial deposit on Golden Acres once. Preserve current orders where possible and return partial deliveries on retired orders to inventory. Use the highest purchased level of each retired coop or dairy improvement at the remaining site. A previously purchased double wheat upgrade applies to Wheat Fields.
+
+### Live browser check
+
+One unattended 600-second Chrome run in the actual game on a 390 × 844 touch viewport, using a local test save. All ten areas were unlocked, with base buildings, empty stores, ripe fields, all local roles and one transporter per receiving zone. The player stayed in Carrot Valley. The figures below are stall receipts in coins. Each column counts wages once, including transport at the destination.
+
+| Zone | Orders | Stall receipts | Payroll |
+|---|---:|---:|---:|
+| Carrot Valley | 56 | 836 | 500 |
+| Potato Hills | 64 | 1,434 | 675 |
+| Wheat Fields | 13 | 256 | 670 |
+| Sunny Coop | 55 | 1,968 | 610 |
+| Woolly Meadows | 55 | 1,971 | 880 |
+| Windmill Fields | 0 | 0 | 250 |
+| Milk Creek | 6 | 432 | 480 |
+| Honeybread Village | 5 | 930 | 300 |
+| Blossom Orchard | 8 | 1,500 | 1,000 |
+| Harvest Festival | 28 | 3,400 | 290 |
+| **Shared farm** | **290** | **12,727** | **5,655** |
+
+The shared farm kept **7,072 coins** after payroll (44.4% of receipts went to staff). The comparable simulation predicts 47.1%. No price changes were made. A single run does not establish a guaranteed income rate.
+
+The mill recorded zero local sales while the bakery completed five orders requiring flour. Wheat, flour, milk and other inputs earn their value downstream. In a separate two-minute check with only the wheat crew and the mill chain, the mill received 20 wheat and earned 120 coins from two flour orders. Judge upstream workers by both shipments and local receipts.
+
+To repeat, build the game and run `node scripts/shift-playtest.mjs` for the whole farm or `node scripts/shift-playtest.mjs --mill` for the short check. The harness provisions the starting crews in an isolated browser, accounts for their cost at the end and tracks actual game saves. It does not speed up the game, submit wallet transactions or model RPC latency.

@@ -122,6 +122,34 @@
       <b id="need">4</b>
     </div>
     <div id="stick"><div id="knob"></div></div>
+    <button id="options-button" aria-label="Sound and settings" aria-haspopup="dialog">
+      <svg viewBox="0 0 32 32" width="64%" fill="white" aria-hidden="true">
+        <path d="M3 11h6l7-6q2-1 2 1v20q0 2-2 1l-7-6H3z"/>
+        <g fill="none" stroke="white" stroke-width="3" stroke-linecap="round">
+          <path class="waves" d="M22 11q5 5 0 10M26 6q9 10 0 20"/>
+          <path class="silent" d="m22 13 6 6m-6 0 6-6"/>
+        </g>
+      </svg>
+    </button>
+    <dialog id="connection" aria-labelledby="connection-title">
+      <h2 id="connection-title">Farm paused</h2>
+      <p role="status"></p>
+      <button>Retry now</button>
+    </dialog>
+    <dialog id="options" aria-labelledby="options-title">
+      <h2 id="options-title">Settings</h2>
+      <label>Music <output for="music"></output><input type="range" id="music" /></label>
+      <label>Sound effects <output for="effects"></output><input type="range" id="effects" /></label>
+      <label>Mute all <input type="checkbox" id="muted" /></label>
+      <label>Gameplay hints <input type="checkbox" id="hints" /></label>
+      <label>Share usage &amp; errors <input type="checkbox" id="tracking" /></label>
+      <small id="privacy">Only action counts, area numbers and error categories. No wallet address.</small>
+      <form method="dialog"><button>Done</button></form>
+    </dialog>
+    <button id="asset-error" hidden>Wardrobe unavailable. Check your connection and reload.</button>
+    <div id="crop-cue" hidden aria-hidden="true"></div>
+    <div id="coach" hidden role="status"><strong></strong><span></span></div>
+    <div id="opening" hidden role="status"><span>★ New area unlocked ★</span><strong></strong><span></span></div>
     <div id="toast" role="status"></div>
     <button id="gear" type="button" aria-label="Wardrobe" aria-haspopup="dialog">
       <svg viewBox="0 0 32 32" aria-hidden="true">
@@ -373,6 +401,10 @@
         <button id="map-out" aria-label="Zoom out">−</button>
         <button id="map-fit" aria-label="Show entire map"></button>
         <button id="map-in" aria-label="Zoom in">+</button>
+      </div>
+      <div id="map-routes">
+        <button id="map-go"></button>
+        <button id="map-store">📦 Warehouse</button>
       </div>
       <div id="map-key" role="group" aria-label="Locate a place"></div>
     </dialog>

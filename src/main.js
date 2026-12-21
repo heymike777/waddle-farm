@@ -1,3 +1,6 @@
+import { preferences, installSettings, guide, celebrate } from './preferences.js'
+import { note, sound, unlock } from './sound.js'
+import { track, setArea } from './telemetry.js'
 import './depot.css'
 import { rowDepth, bridgeX, south, column, across, adjacent, offset, bridgeBounds } from './roads.js'
 import { detour } from './depot-workers.js'
@@ -14,7 +17,7 @@ import {
   potatoes,
   grass,
 } from './backpack.js'
-import { onShift, timeLeft, shiftLabel, bagStep, helperSlot } from './economy.js'
+import { isHire, onShift, timeLeft, shiftLabel, bagStep, helperSlot } from './economy.js'
 import { resolveWorkers } from './worker-motion.js'
 import { shopper } from './shoppers.js'
 import { farmhand, handAction, stepHand, storedBasket } from './farmhand.js'
@@ -31,7 +34,7 @@ import { dock, cargoDue, canUnloadAt } from './truck.js'
 import { catalog } from './catalog.js'
 import { landMarker, landPlatform } from './land.js'
 import { rank, neighbour, pads, padPrice, unlocked, landPad, onLandPad, landCost } from './estate.js'
-import { farms, icons, orderFor, deliveredCarrots } from './chapter.js'
+import { farms, hints, icons, orderFor, deliveredCarrots } from './chapter.js'
 import { cargoModels, showBag } from './bag-display.js'
 import { improvement } from './improvements.js'
 import { production } from './production.js'
@@ -70,10 +73,13 @@ import {
 
 const $ = (id) => document.getElementById(id)
 const account = await connectFarm()
-if (!account) throw new Error('Farm unavailable')
+if (!account) await new Promise(() => {}) // Recovery dialog owns the page until reload.
 let saved = account.state
 let hills = saved?.active === 1
 let stage = saved?.active ?? 0
+setArea(stage)
+if (account.demo) track('demo')
+else if (!account.local && account.wallet) track('resume')
 let movingZone = false,
   purchasing = false
 let work, room
@@ -82,15 +88,18 @@ const paused = () =>
   movingZone ||
   roster.paused ||
   $('account').open ||
+  $('options').open ||
+  $('connection').open ||
   $('freight').open ||
   $('farm-map').open ||
   gameModes.paused
 const canvas = $('game'),
   scene = new T.Scene()
 canvas.setAttribute('aria-label', copy.controls)
+const mobile = navigator.maxTouchPoints > 0 || matchMedia('(pointer:coarse)').matches
 const renderer = new T.WebGLRenderer({
   canvas,
-  antialias: true,
+  antialias: !mobile,
   alpha: false,
   powerPreference: 'high-performance',
 })
@@ -99,7 +108,7 @@ renderer.shadowMap.type = T.PCFShadowMap
 const sun = new T.DirectionalLight(0xfff3e5, 2.74)
 sun.position.set(-7.37, 11, 3.78)
 sun.castShadow = true
-sun.shadow.mapSize.set(2048, 2048)
+sun.shadow.mapSize.setScalar(mobile ? 1024 : 2048)
 Object.assign(sun.shadow.camera, { left: -14, right: 14, top: 14, bottom: -14, near: 0.5, far: 36 })
 sun.shadow.bias = -0.0002
 sun.shadow.normalBias = 0.018
@@ -123,7 +132,7 @@ function resize() {
   camera.rotation.x = -pitch
   viewH = Math.max(8.4 / aspect, 11.85 + 3.95 * portrait)
   viewW = viewH * aspect
-  renderer.setPixelRatio(Math.min(2, devicePixelRatio, Math.sqrt(3300000 / (width * height))))
+  renderer.setPixelRatio(Math.min(mobile ? 1.5 : 2, devicePixelRatio, Math.sqrt(3300000 / (width * height))))
   renderer.setSize(width, height, false)
   Object.assign(camera, { left: -viewW / 2, right: viewW / 2, top: viewH / 2, bottom: -viewH / 2 })
   camera.updateProjectionMatrix()
@@ -152,12 +161,28 @@ else {
   line = market(customers.length)
   shoppers = line.customers.map(({ id }) => shopper(actors, id))
 }
-const roster = characters(scene, renderer, stopMovement, account, visitWorkshop)
+const roster = await characters(scene, renderer, stopMovement, account, visitWorkshop)
 const drawWorkshop = saved && workshop(scene)
 const player = new T.Vector3(saved?.position.x ?? 0, 0, saved?.position.z ?? 0.81)
 const truck =
   saved?.version === 3 && freightPanel(account, roster, stopMovement, visitTruck, () => carried(inventory))
-if (truck) farmMap(account, roster, stopMovement, player)
+installSettings(stopMovement)
+if (truck) farmMap(account, roster, stopMovement, player, navigate)
+async function navigate(id, warehouse) {
+  if (room || paused() || gameModes.active || !canSupply()) return toast('Finish your current action first')
+  if (id === 'shop') return visitWorkshop()
+  if (id === 'dock') return visitTruck()
+  if (!unlocked(account.state, id)) return
+  if (stage !== id) await travelTo(id)
+  if (stage !== id) return
+  if (warehouse) {
+    const door = entrances.get(id)
+    depotHold = 0
+    if (atWorkshop()) return leaveWorkshop(door)
+    aim(door.x, door.z)
+  } else if (atWorkshop()) leaveWorkshop()
+  else aim(0, 0.81)
+}
 let road,
   dockHold = 0,
   lastTrip =
@@ -365,6 +390,9 @@ async function travelTo(next, crossing = false) {
   const shift = offset(next, stage)
   saved = state
   stage = next
+  setArea(stage)
+  track('travel')
+  $('opening').hidden = true
   hills = stage === 1
   const zone = ensureZone(stage)
   zone.line = districtMarket(stage, saved)
@@ -409,6 +437,7 @@ async function travelTo(next, crossing = false) {
   enableControls(true)
   movingZone = false
   toast(farms[stage])
+  guideUntil = clock + 8
 }
 const riverBridge = group(actors, bridgeX, -60, 0)
 for (let n = -7; n <= 7; n++) {
@@ -476,6 +505,7 @@ async function deliverTruck(trip) {
       clock,
       next.loaded.flatMap((n, i) => (n > trip.loaded[i] ? [i] : [])),
     )
+    track('truck')
     toast((next.full ? 'Truck full! ' : '') + '+' + earned + ' 💎', 3)
     pop($('truck-button'))
     if (next.completed > trip.completed) void roster.truckReward(trip.completed)
@@ -685,8 +715,8 @@ async function purchase(j) {
   const bonus = gameModes.sold(line.sales)
   toast(bonus || (j ? 'Farmhand hired · ' + shiftLabel : 'Backpack upgraded! ' + capacity + ' of each item'))
   particles(pads[j].x, 1, pads[j].z, 18)
-  note(784, 0)
-  note(1046, 0.11)
+  sound('build')
+  track(j ? 'hire' : 'upgrade')
   enableControls(true)
   purchasing = false
 }
@@ -768,10 +798,12 @@ async function sendSupply(h, zone, op, id) {
         op === 4 ? 'Transporter 1 · 10 min' : op === 14 ? 'Transporter 2 · 10 min' : 'Both carts upgraded',
       )
       particles(player.x, 0.65, player.z, 10)
-      note(720)
+      sound('build')
+      track(op === 4 || op === 14 ? 'hire' : 'upgrade', zone)
     }
     if (op === 13 && f.sales > before.fields[zone].sales) {
       zones.get(zone)?.line.advance(clock)
+      track('sale', zone)
       toast('Wheat +' + (state.coins - before.coins) + ' coins')
       updateLevel()
     }
@@ -892,6 +924,7 @@ async function tendNeighbour(i, h, plot, complete) {
     work?.syncBalance()
     updateLevel()
     pop($('cash'))
+    track('sale', i)
     toast('Farmhand +' + (coins - before) + ' coins')
   }
 }
@@ -961,6 +994,7 @@ async function tendPen(h, action, old) {
         if (earned && !(zone === 9 && action.arg)) queue.advance(clock)
       }
       if (earned) {
+        track('sale', zone)
         roster.syncCoins()
         work?.syncBalance()
         updateLevel()
@@ -1016,14 +1050,12 @@ async function deposit() {
     work?.syncBalance()
     const open = unlocked(state, next)
     particles(landPad.x, 1, landPad.z, open ? 36 : 8)
-    note(open ? 784 : 620, 0)
+    if (!open) note(620)
     if (open) {
-      note(1046, 0.12)
-      note(1318, 0.24)
-      toast(
-        farms[next] +
-          ' is open! ' +
-          (next === across(stage) ? 'Cross the bridge' : south(stage) ? 'Walk right' : 'Walk left'),
+      track('unlock', next)
+      celebrate(
+        farms[next],
+        next === across(stage) ? 'Cross the bridge' : south(stage) ? 'Walk right →' : '← Walk left',
       )
     } else if (!state.coins) {
       landLatched = true
@@ -1106,7 +1138,11 @@ function updateEstate(dt) {
   riverBridge.position.set(bridgeX, cross ? 0 : -60, south(stage) ? -rowDepth / 2 : rowDepth / 2)
   if (!practiceMode)
     for (const i of [adjacent(stage, 0), adjacent(stage, 1), across(stage)])
-      if (unlocked(state, i)) ensureZone(i)
+      if (unlocked(state, i) && !zones.has(i)) {
+        const delta = offset(stage, i)
+        if (Math.abs(delta.z - focus.z) < 20 && Math.abs(delta.x - focus.x) < viewW / 2 + span / 2 + 3.5)
+          ensureZone(i)
+      }
   for (const [i, z] of zones) {
     if (i !== stage && ![adjacent(stage, 0), adjacent(stage, 1), across(stage)].includes(i)) {
       disposeModel(z.scene)
@@ -1150,28 +1186,6 @@ function updateEstate(dt) {
 bake(world, scene)
 const sync = bake(actors, scene, true)
 const syncBag = bake(luggage, personal, true)
-let audio
-function unlock() {
-  if (!window.AudioContext) return
-  if (!audio) audio = new AudioContext()
-  if (audio.state === 'suspended') audio.resume().catch(() => {})
-}
-function note(freq, delay = 0, duration = 0.16) {
-  if (!audio || audio.state !== 'running') return
-  const start = audio.currentTime + delay,
-    osc = audio.createOscillator(),
-    gain = audio.createGain()
-  osc.type = 'sine'
-  osc.frequency.setValueAtTime(freq * 0.95, start)
-  osc.frequency.exponentialRampToValueAtTime(freq, start + 0.043)
-  gain.gain.setValueAtTime(0.0001, start)
-  gain.gain.exponentialRampToValueAtTime(0.075, start + 0.013)
-  gain.gain.exponentialRampToValueAtTime(0.0001, start + duration)
-  osc.connect(gain)
-  gain.connect(audio.destination)
-  osc.start(start)
-  osc.stop(start + duration)
-}
 // A tap chooses a world position. Dragging anywhere becomes a floating thumbstick.
 const stick = $('stick'),
   knob = $('knob'),
@@ -1629,7 +1643,8 @@ function harvest() {
     flights.set(rootIndex(inventory + 1), { at: clock, from: p.model.position.clone() })
     inventory++
     roster.current.collect?.(clock)
-    note(370 * 2 ** (Math.min(inventory, 10) / 12))
+    sound('pick', inventory)
+    if (!gameModes.active) track('harvest')
     particles(p.x, 0.8, p.z, 4)
   }
 }
@@ -1861,8 +1876,8 @@ async function receive(byHand) {
     }
   }
   for (let i = 0; i < payout; i++) coinFx[i].age = -0.08 - i * 0.024
-  note(987, 0.11)
-  note(1318, 0.2, 0.31)
+  sound('sale')
+  track('sale')
   particles(customerSpot.x, 1.18, customerSpot.z, 11)
 }
 function effects(dt) {
@@ -1930,6 +1945,10 @@ function effects(dt) {
                 ? copy.harvest(line.remaining)
                 : copy.coins(payout),
           )
+        if (stage === 0 && line.sales === 2) {
+          firstVisits.delete(0)
+          guideUntil = clock + 9
+        }
         if (milestone) toast(milestone)
         payout = 0
       }
@@ -1958,6 +1977,8 @@ function adjustQuality(dt) {
   }
 }
 function enterWarehouse() {
+  track('warehouse')
+  guide()
   stopMovement()
   velocity.set(0, 0)
   flights.clear()
@@ -2002,7 +2023,10 @@ async function warehouseVisit(p) {
       if (stage < 2) inventory = next.inventory
       roster.syncCoins()
       work?.syncBalance()
-      note(p.op === 19 ? 990 : 720)
+      if (p.op === 19) {
+        sound('build')
+        track('upgrade')
+      } else note(720)
     }
     return next
   } finally {
@@ -2030,6 +2054,67 @@ function indoorFrame(dt) {
   syncBag()
   room.project(account.state, dt)
   renderRoom(room.scene)
+}
+let guideUntil = 8
+const firstVisits = new Set()
+const cropCue = $('crop-cue')
+function coach() {
+  const available =
+    preferences.hints &&
+    !gameModes.active &&
+    !atWorkshop() &&
+    !payout &&
+    !purchasing &&
+    clock >= toastEnd &&
+    !target &&
+    !press &&
+    $('opening').hidden
+  const beginner = available && stage === 0 && line.sales < 2 && !delivery.some((f) => f.age < 1)
+  let nearest
+  if (beginner && inventory < line.remaining) {
+    const now = cropTime()
+    let best = Infinity
+    for (const plot of plots) {
+      if (plot.ready > now) continue
+      // Prefer a ripe carrot the player can actually tap, away from the HUD.
+      const screen = pos.set(plot.x, 0.96, plot.z).project(camera)
+      const x = ((screen.x + 1) * width) / 2
+      const y = ((1 - screen.y) * height) / 2
+      if (x < 26 || x > width - 26 || y < 30 || y > height - 28) continue
+      const clear = x > Math.min(96, width * 0.22) && y > Math.min(176, height * 0.2)
+      const d = distance(plot) + (clear ? 0 : 30)
+      if (d < best) {
+        nearest = plot
+        best = d
+      }
+    }
+  }
+  if (nearest) {
+    const p = pos.set(nearest.x, 0.96, nearest.z).project(camera)
+    cropCue.style.left = ((1 + p.x) * width) / 2 + 'px'
+    cropCue.style.top = ((1 - p.y) * height) / 2 + 'px'
+  }
+  if (cropCue.hidden !== !nearest) cropCue.hidden = !nearest
+  if (!available) return guide()
+  if (beginner) {
+    const missing = line.remaining - inventory
+    if (missing > 0)
+      return guide(
+        'Collect ' + missing + ' more carrot' + (missing === 1 ? '' : 's'),
+        'Tap a ripe crop or drag to walk over it',
+      )
+    if (line.remaining > 0)
+      return guide('Deliver your carrots', 'Tap the rabbit’s order to walk to the stall', true)
+  }
+  if (!saved || clock > guideUntil || firstVisits.has(stage)) return guide()
+  if (stage !== 0 || line.sales >= 2) {
+    guide(
+      farms[stage],
+      stage === 0
+        ? 'Stand on a priced pad to pay. Step off to cancel.'
+        : hints[stage].split('. ')[0].replace(/\.$/, '') + '.',
+    )
+  } else guide()
 }
 function frame(now) {
   const dt = Math.max(0.001, Math.min((now - previous) / 1000, 0.066))
@@ -2074,6 +2159,8 @@ function frame(now) {
   roster.current.sync()
   sync()
   updateCamera(dt)
+  coach()
+  if (clock > guideUntil && !firstVisits.has(stage)) firstVisits.add(stage)
   render(scene)
   requestAnimationFrame(frame)
 }
@@ -2120,14 +2207,22 @@ function mountWork() {
       $('total').textContent = state.coins
       if (job.zone === undefined || reward > 0) {
         particles(job.x ?? player.x, 1, job.z ?? player.z, 12)
-        note(reward > 0 ? 987 : 650)
+        if (reward > 0) {
+          sound('sale')
+          track('sale')
+        } else if (job.op !== 8) {
+          if (state.stock.some((n, i) => n > old.stock[i])) {
+            sound('pick')
+            track('harvest')
+          } else note(650)
+        }
       }
       const milestone = gameModes.updated()
       if (job.op === 8) {
         const [title, detail] = improvement(stage, job.arg, old)
         upgradeNotice(title + (milestone ? '  ★ +250 XP' : ''), detail)
-        note(988, 0.12)
-        note(1318, 0.23)
+        sound('build')
+        track(isHire(stage, job.arg) ? 'hire' : 'upgrade')
         pop($('cash'))
       } else if (milestone) toast(milestone)
       else if (reward > 0)
@@ -2152,4 +2247,3 @@ account.init?.(roster, stopMovement, () => {
   if (atWorkshop()) return leaveWorkshop(pads[1])
   aim(pads[1].x, pads[1].z)
 })
-if (account.demo && saved.rev === 0) toast('Tap the carrot order to deliver', 3.5)

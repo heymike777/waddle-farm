@@ -3,9 +3,10 @@ import * as T from 'three'
 // Orthographic horizon sampling in opposing pairs. A smooth slope cancels itself
 // out, while creases under the hat, rails and crops gather soft warm shade.
 export function softLight(renderer, camera) {
+  const mobile = navigator.maxTouchPoints > 0 || matchMedia('(pointer:coarse)').matches
   const target = new T.WebGLRenderTarget(1, 1, {
     depthTexture: new T.DepthTexture(1, 1),
-    samples: 4,
+    samples: mobile ? 2 : 4,
     colorSpace: T.SRGBColorSpace,
   })
   const post = new T.Scene(),
@@ -38,13 +39,13 @@ export function softLight(renderer, camera) {
       float angle=6.283*fract(52.982*fract(dot(gl_FragCoord.xy,vec2(.06711,.00584))));
       vec2 dir=vec2(cos(angle),sin(angle));
       float ao=0.;
-      for(int i=0;i<10;i++){
-        float r=.029+.0031*float(i*i);
+      for(int i=0;i<${mobile ? 6 : 10};i++){
+        float r=.029+${mobile ? '.010' : '.0031'}*float(i*i);
         vec2 d=dir*r/viewport;
         ao+=max(0.,horizon(z,v+d,r)+horizon(z,v-d,r)-.076);
         dir=mat2(-.737,.676,-.676,-.737)*dir;
       }
-      color*=exp(-vec3(.089,.128,.16)*ao);
+      color*=exp(-vec3(.089,.128,.16)*ao*${mobile ? '1.667' : '1.0'});
       color*=1.08-.32*dot(v-.5,v-.5);
       gl_FragColor=vec4(color,1.);
       #include <colorspace_fragment>

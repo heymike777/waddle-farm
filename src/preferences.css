@@ -1,0 +1,197 @@
+#options-button {
+  top: var(--truck-top);
+  right: max(env(safe-area-inset-right), 2.5em);
+  width: var(--side-size);
+  aspect-ratio: 1;
+  pointer-events: auto;
+  display: grid;
+  place-items: center;
+  border: 0.23em solid #4d277f;
+  border-radius: 50%;
+  background: linear-gradient(#cda5ff, #8750df);
+  box-shadow:
+    inset 0 0.26em #ffffff66,
+    inset 0 -0.3em #5e37b6,
+    0 0.32em #482577,
+    0 0.5em 0.25em #47280444;
+}
+#options-button.muted .waves,
+#options-button:not(.muted) .silent {
+  display: none;
+}
+#connection,
+#options {
+  pointer-events: auto;
+  font-size: clamp(16px, 2.4vmin, 21px);
+  color: #683010;
+  width: min(21em, 92vw);
+  max-height: 90dvh;
+  overflow: auto;
+  touch-action: pan-y;
+  background: linear-gradient(#fffdf1, #ffecae);
+  border: 0.25em solid #7e3d11;
+  border-radius: 1.55em;
+  padding: 1em 1.3em 1.2em;
+  box-shadow:
+    inset 0 4px white,
+    inset 0 -7px #ffc967,
+    0 6px #603010;
+}
+#connection::backdrop,
+#options::backdrop {
+  background: #28132480;
+  backdrop-filter: blur(5px);
+}
+#options h2 {
+  margin: 0 0 0.3em;
+  text-align: center;
+}
+#options label {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  padding: 0.5em 0;
+  touch-action: pan-y;
+  gap: 0.22em;
+  border-top: 1px dashed #bf864d77;
+}
+#options input {
+  accent-color: #338225;
+  width: 1.55em;
+  height: 1.55em;
+  margin: 0;
+  cursor: pointer;
+}
+#options input[type='range'] {
+  width: 100%;
+  height: 2em;
+}
+#options small {
+  display: block;
+  color: #894720;
+  line-height: 1.25;
+  touch-action: pan-y;
+}
+#connection button,
+#options button,
+#map-routes button {
+  background: linear-gradient(#aff34b, #67b31a);
+  border: 3px solid #347416;
+  box-shadow:
+    inset 0 2px #ffffff94,
+    0 3px #275712;
+  border-radius: 3em;
+  color: white;
+  text-shadow: 0 2px #295818;
+  font: inherit;
+  padding: 0.45em 0.6em;
+}
+#connection button,
+#options button {
+  width: 100%;
+  margin: 0.9em 0 0.25em;
+  font-size: 1.18em;
+}
+#asset-error,
+#coach,
+#opening {
+  position: fixed;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 5;
+  top: calc(max(env(safe-area-inset-top), 2.6 * var(--u)) + 6.7 * var(--u));
+  text-align: center;
+  background: #47250dee;
+  color: #fff4bc;
+  padding: 0.55em 0.78em;
+  width: max-content;
+  max-width: calc(100vw - 2 * (var(--side-left) + var(--side-size) + 6px));
+  border: 2px solid #fff4bc;
+  border-radius: 1.3em;
+  font-size: clamp(12px, 1.9 * var(--u), 18px);
+  line-height: 1.18;
+  box-shadow: 0 3px #52260965;
+}
+#coach strong,
+#opening strong {
+  display: block;
+  color: white;
+  font-size: 1.12em;
+}
+#opening {
+  background: linear-gradient(#267d65, #114643);
+  color: #ffdc54;
+  border: 3px solid #ffdc54;
+  padding: 0.65em 1em;
+  top: 17dvh;
+}
+#opening strong {
+  font-size: 1.6em;
+  margin: 0.1em 0;
+}
+#opening span:last-child {
+  color: #dcffb6;
+}
+.confetti {
+  top: 23vh;
+  left: 50%;
+  width: 0.7em;
+  height: 1.2em;
+  z-index: 4;
+  border-radius: 0.15em;
+}
+@media (prefers-reduced-motion: no-preference) {
+  #order.cue {
+    animation: invite 1.7s ease-out infinite;
+  }
+  #opening:not([hidden]) {
+    animation: pop 0.4s ease-out;
+  }
+}
+@keyframes invite {
+  from {
+    outline: 4px solid #fff783;
+  }
+  to {
+    outline: 5px solid transparent;
+    outline-offset: 12px;
+  }
+}
+#gear[aria-busy] {
+  opacity: 0.64;
+  cursor: progress;
+}
+#asset-error {
+  pointer-events: auto;
+}
+#crop-cue {
+  transform: translate(-50%, -50%);
+  border: 3px solid #fff9a4;
+  border-radius: 50%;
+  width: clamp(34px, 5.6 * var(--u), 74px);
+  aspect-ratio: 1;
+  box-shadow:
+    0 0 0 2px #aa580d,
+    0 0 10px 4px #fff476;
+}
+#crop-cue::after {
+  content: '◀';
+  position: absolute;
+  top: 50%;
+  left: 112%;
+  transform: translateY(-50%);
+  font-size: clamp(22px, 3.8 * var(--u), 42px);
+  -webkit-text-stroke: 2px #8f4614;
+  color: #fff573;
+}
+@media (prefers-reduced-motion: no-preference) {
+  #crop-cue:not([hidden])::after {
+    animation: point-crop 0.75s ease-in-out infinite alternate;
+  }
+}
+@keyframes point-crop {
+  to {
+    transform: translate(28%, -50%);
+  }
+}

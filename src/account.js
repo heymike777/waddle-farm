@@ -1,3 +1,5 @@
+import { reconnect, temporary } from './reconnect.js'
+import { track } from './telemetry.js'
 import proposal from '../skins.json' with { type: 'json' }
 import { requiredIds, decodeShop, encodeShop } from './skin-store.js'
 import { gardenHire, onShift, shiftLabel, timeLeft } from './economy.js'
@@ -117,8 +119,9 @@ export async function connectFarm() {
         complete = true
         sessionStorage.setItem(tutorial, 'done')
       }
-    } catch {
-      recover()
+    } catch (error) {
+      if (farm && temporary(error)) reconnect(() => farm.open(session), recover)
+      else recover(error)
       return null
     }
   }
@@ -170,8 +173,12 @@ export async function connectFarm() {
             return state.coins
           }
           if (local) console.warn('Local farm update rejected', op, error.message)
-          failed = true
-          recover(error)
+          track('save_error')
+          if (!local && temporary(error)) lost()
+          else {
+            failed = true
+            recover(error)
+          }
         })
     }
     return saving
@@ -183,6 +190,18 @@ export async function connectFarm() {
     clearTimeout(timer)
     if (local || actions.length >= 10) void flush()
     else timer = setTimeout(flush, 200)
+  }
+  function lost() {
+    if (failed) return
+    failed = true
+    stop?.()
+    clearTimeout(timer)
+    clearInterval(heartbeat)
+    backup?.stop()
+    reconnect(async () => {
+      await saving
+      return farm.open(session)
+    }, recover)
   }
   let backup, heartbeat
   if (wallet && !local) {
@@ -204,8 +223,12 @@ export async function connectFarm() {
       if (backup.dirty()) void warmRollup().catch(() => {})
       void backup.save()
     }
+    window.addEventListener('offline', () => {
+      if (!busy) lost()
+    })
     tick()
     heartbeat = setInterval(tick, 10000)
+    if (!navigator.onLine) lost()
     document.addEventListener('visibilitychange', () => {
       if (document.hidden) leave()
       else tick()
@@ -232,6 +255,7 @@ export async function connectFarm() {
     message.textContent = 'Choose your Devnet account in ' + provider.name + '.'
     try {
       const owner = await provider.connect()
+      if (!complete) track('restore')
       const instance = await farmFor(owner.wallet)
       const seed = crypto.getRandomValues(new Uint8Array(32))
       const balance = await rpc(base, 'getBalance', owner.wallet, { commitment: 'confirmed' })
@@ -561,6 +585,7 @@ export async function connectFarm() {
       }
       $('restore-farm').onclick = open
       $('new-game').onclick = () => {
+        track('trial')
         tutorialStarted = true
         dialog.close()
       }

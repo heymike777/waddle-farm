@@ -1,10 +1,12 @@
+import { valley, loadValley } from './valley.js'
+import { track } from './telemetry.js'
 import { requiredIds } from './skin-store.js'
 import { catalog, wardrobe } from './wardrobe.js'
 import { makeHero, studio } from './studio.js'
 import { disposeModel } from './toys.js'
 
 const $ = (id) => document.getElementById(id)
-export function characters(scene, renderer, stopMovement, account, visitWorkshop) {
+export async function characters(scene, renderer, stopMovement, account, visitWorkshop) {
   let storage
   try {
     // Demo outfits live only in the temporary farm, never in guest or wallet preferences.
@@ -68,6 +70,20 @@ export function characters(scene, renderer, stopMovement, account, visitWorkshop
     gear.dataset.current = profile.character
     scene.add(current.graphics)
     updateCoins()
+  }
+  if (valley[profile.character]) {
+    try {
+      await loadValley()
+    } catch {
+      // Do not change the equipped outfit if its asset was temporarily unavailable.
+      track('asset_error')
+      const msg = $('asset-error')
+      msg.textContent = 'Could not load your character. Tap to reload.'
+      msg.hidden = false
+      msg.onclick = () => location.reload()
+      window.addEventListener('online', () => location.reload(), { once: true })
+      return new Promise(() => {})
+    }
   }
   equip()
   if (profile.migrate && account.initial && account.state.version >= 2)
@@ -333,7 +349,23 @@ export function characters(scene, renderer, stopMovement, account, visitWorkshop
   for (const tab of tabs) tab.onclick = () => category(tab.dataset.slot)
   for (const button of dialog.querySelectorAll('[data-rotate]'))
     button.onclick = () => view.rotate(Number(button.dataset.rotate))
-  function open(id = profile.character) {
+  async function open(id = profile.character) {
+    if (!valley.sol.data) {
+      gear.setAttribute('aria-busy', 'true')
+      try {
+        await loadValley()
+      } catch {
+        track('asset_error')
+        const msg = $('asset-error')
+        msg.onclick = () => location.reload()
+        msg.hidden = false
+        setTimeout(() => (msg.hidden = true), 4000)
+        return false
+      } finally {
+        gear.removeAttribute('aria-busy')
+      }
+    }
+    if (document.querySelector('dialog[open]')) return false
     stopMovement()
     character = id
     look = profile.outfit(id)
@@ -341,10 +373,10 @@ export function characters(scene, renderer, stopMovement, account, visitWorkshop
     dialog.showModal()
     choices.scrollTop = 0
     showSelected().focus({ preventScroll: true })
+    return true
   }
-  gear.onclick = () => {
-    open()
-    void syncItems()
+  gear.onclick = async () => {
+    if (await open()) void syncItems()
   }
   dialog.onclick = (e) => {
     if (!dialog.oncancel && (e.target === dialog || e.target.closest('[data-dismiss]'))) dialog.close()
@@ -369,8 +401,7 @@ export function characters(scene, renderer, stopMovement, account, visitWorkshop
         return !profile.owns(entry) && offer.trucks > previous
       })
       if (!reward) return
-      open(reward.id)
-      reviewMint(true)
+      if (await open(reward.id)) reviewMint(true)
     },
     landscape: view.landscape,
     get coins() {

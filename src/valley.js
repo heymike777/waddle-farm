@@ -2,18 +2,19 @@ import { valleyNames } from './catalog.js'
 import * as T from 'three'
 import { box, geometry, group, line, shade } from './toys.js'
 import { accessory, dress } from './accessories.js'
-import stitches from './ducks/stitches.js'
-import oracle from './ducks/oracle.js'
-import sol from './ducks/sol.js'
-import blaze from './ducks/blaze.js'
-
 const sides = [-1, 1]
 const headPivot = new T.Vector3(0, 2.106, 0.054)
 export const valley = {
-  stitches: { name: valleyNames.stitches, data: stitches, plumage: 0x739980 },
-  oracle: { name: valleyNames.oracle, data: oracle, plumage: 0x345998 },
-  sol: { name: valleyNames.sol, data: sol, plumage: 0xe7dcd5 },
-  blaze: { name: valleyNames.blaze, data: blaze, plumage: 0x302a31 },
+  stitches: { name: valleyNames.stitches, plumage: 0x739980 },
+  oracle: { name: valleyNames.oracle, plumage: 0x345998 },
+  sol: { name: valleyNames.sol, plumage: 0xe7dcd5 },
+  blaze: { name: valleyNames.blaze, plumage: 0x302a31 },
+}
+
+export async function loadValley() {
+  if (valley.sol.data) return
+  const models = await import('./duck-models.js')
+  for (const [id, duck] of Object.entries(valley)) duck.data = models[id]
 }
 
 // The sculpts include baked shadows. Lift the midtones before scene lighting,

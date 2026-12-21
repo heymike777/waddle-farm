@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { Box3, Group, Matrix4, Sphere, Triangle, Vector3 } from 'three'
-import { valley, valleyDuck } from './src/valley.js'
+import { loadValley, valley, valleyDuck } from './src/valley.js'
 import { jupiter } from './src/jupiter.js'
 import { duck } from './src/duck.js'
 import { bonk } from './src/bonk.js'
@@ -26,6 +26,7 @@ import { catalog } from './src/wardrobe.js'
 import { carrotStack } from './src/cargo.js'
 import { harvestDelay } from './src/rules.js'
 import { makeHero } from './src/studio.js'
+await loadValley()
 
 for (const { id, name } of catalog.characters) {
   test(name + ' keeps both arms continuous during a harvest streak', () => {

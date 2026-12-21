@@ -15,12 +15,25 @@ function place(el, x, z) {
   el.style.top = 100 * fractionY(z) + '%'
 }
 
-export function farmMap(account, roster, stop, player) {
+export function farmMap(account, roster, stop, player, navigate) {
   const panel = $('farm-map')
   const view = $('map-window')
   const world = $('map-world')
   const key = $('map-key')
   const launch = $('map-button')
+  const go = $('map-go')
+  go.onclick = () => {
+    panel.close()
+    void navigate(selectedId)
+  }
+  $('map-store').onclick = () => {
+    const distance = (p) => Math.hypot(p.x - here.x, p.z - here.z)
+    const nearest = places
+      .filter((p) => entrances.has(p.id) && unlocked(account.state, p.id))
+      .sort((a, b) => distance(a) - distance(b))[0]
+    panel.close()
+    void navigate(nearest.id, true)
+  }
   const steps = [1, 1.5, 2, 3, 4]
   let zoom, here, atlas, frontier, selectedId
   const entries = places.map((point) => {
@@ -61,6 +74,8 @@ export function farmMap(account, roster, stop, player) {
   }
   function focus(point, level) {
     selectedId = point.id
+    go.disabled = typeof selectedId === 'number' && !unlocked(account.state, selectedId)
+    go.textContent = (go.disabled ? '🔒 ' : 'Go to ') + nameOf(selectedId)
     zoom = level
     const factor = steps[zoom]
     world.style.width = factor * 100 + '%'

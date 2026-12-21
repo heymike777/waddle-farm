@@ -25,6 +25,7 @@ try {
       const png = await page.evaluate(
         async ([slot, id]) => {
           const { studio } = await import('/src/studio.js')
+          await (await import('/src/valley.js')).loadValley()
           const { WebGLRenderer } = await import('/node_modules/three/build/three.module.js')
           window.art ??= studio(new WebGLRenderer({ alpha: true }), document.createElement('canvas'), 512)
           const card = window.art.thumbnail(slot, id)

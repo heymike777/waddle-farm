@@ -294,7 +294,11 @@ try {
       ([id, value]) => document.getElementById(id).textContent === String(value),
       [id, value],
     )
-  const tap = (selector) => page.locator(selector).tap({ force: true })
+  const tap = async (selector) => {
+    await page.locator(selector).tap({ force: selector !== '#gear' })
+    // The first Wardrobe visit loads the sculpt chunk on demand.
+    if (selector === '#gear') await page.locator('#settings[open]').waitFor()
+  }
   if (loopback) {
     const calls = []
     const track = (req) => {
@@ -312,7 +316,7 @@ try {
     assert.ok(await page.locator('#connect').isHidden())
     await page.locator('#wallet-back').tap()
     await page.locator('#account').waitFor({ state: 'hidden' })
-    await page.locator('#gear').tap()
+    await tap('#gear')
     await page.locator('[data-slot=hats]').tap()
     await tap('[data-item=sprout]')
     await wait('resume', 'Save & play')
@@ -647,7 +651,7 @@ try {
     await tap('#back')
     await page.locator('#settings').waitFor({ state: 'hidden' })
     await page.reload()
-    await page.locator('#gear').tap()
+    await tap('#gear')
     await page.locator('[data-item=loader]').tap()
     await wait('resume', 'Test mint')
     await tap('#resume')
@@ -689,7 +693,7 @@ try {
   await tap('#order')
   await wait('total', 50016)
   assert.ok(await page.locator('#account').isHidden())
-  await page.locator('#gear').tap()
+  await tap('#gear')
   await tap('[data-slot=hats]')
   await tap('[data-item=crown]')
   await wait('resume', 'Save & play')
@@ -706,7 +710,7 @@ try {
   await page.locator('#mode-button').tap()
   await wait('mode-title', 'Honeybread Village')
   await tap('#mode-close')
-  await page.locator('#gear').tap()
+  await tap('#gear')
   await tap('[data-slot=hats]')
   assert.equal(await page.locator('[data-item=crown]').getAttribute('aria-pressed'), 'true')
   await tap('#resume')
@@ -849,7 +853,7 @@ try {
     ['ecosystem-call', 17],
     ['claynosaurz', 18],
   ]) {
-    await page.locator('#gear').tap()
+    await tap('#gear')
     await page.locator('[data-item=' + id + ']').tap()
     await wait('rarity', `Character ${characterNumber(id)} of ${catalog.characters.length}`)
     await page.locator('#resume').tap()
@@ -916,6 +920,15 @@ try {
   await tap('#resume')
   await page.locator('#settings').waitFor({ state: 'hidden' })
   assert.equal(farm.readUInt32LE(73), savedRevision)
+  const beforeReconnect = approvals
+  await page.context().setOffline(true)
+  await page.locator('#connection[open]').waitFor()
+  await Promise.all([page.waitForEvent('load'), page.context().setOffline(false)])
+  await page.locator('#wallet.linked').waitFor()
+  assert.equal(approvals, beforeReconnect)
+  assert.equal(farm.readUInt32LE(73), savedRevision)
+  assert.equal(await page.locator('#gear').getAttribute('data-current'), 'sol')
+  console.log('Offline recovery without another signature or duplicated action OK')
   // The saved WD2 preference cannot authorize a transferred skin.
   const solAsset = assets.get('sol')
   assets.delete('sol')
@@ -941,7 +954,7 @@ try {
   await page.locator('#confirm').tap()
   await page.locator('#settings').waitFor({ state: 'hidden' })
   assert.equal(farm[427], 27)
-  await page.locator('#gear').tap()
+  await tap('#gear')
   await page.locator('[data-item=sol]').tap()
   await page.locator('#resume').tap()
   await page.locator('#settings').waitFor({ state: 'hidden' })
