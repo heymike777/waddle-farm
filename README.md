@@ -2,7 +2,9 @@
 
 A 3D farming game built with Three.js and Vite. On Devnet, MagicBlock runs the farm economy and commits progress to Solana. Fill your backpack at the carrot patch and bring carrots to the rabbits at the stall. Upgrade capacity at the Gear Workshop. Buyers pay once their entire order has arrived.
 
-[Play on Devnet](https://pocket-harvest-tau.vercel.app/) · [Try the wallet-free demo](https://pocket-harvest-tau.vercel.app/?demo=1) · [MagicBlock architecture](#magicblock-architecture) · [Verify a save](#verify-a-save)
+[Play on Devnet](https://pocket-harvest-tau.vercel.app/) · [Try the wallet-free demo](https://pocket-harvest-tau.vercel.app/?demo=1) · [MagicBlock architecture](#magicblock-architecture) · [Verify a save](#verify-a-save) · [Screenshots and cover art](preview/press/README.md)
+
+[![Pocket Harvest — Duckling delivers a carrot to its first customer](preview/press/cover.jpg)](https://pocket-harvest-tau.vercel.app/?demo=1)
 
 ## Game modes
 
