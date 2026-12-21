@@ -1,4 +1,4 @@
-import { requiredIds } from './skin-store.js'
+import { activeSkinIds, requiredIds } from './skin-store.js'
 import { catalog, slots } from './catalog.js'
 export { catalog, slots }
 export function wardrobe(storage, snapshot) {
@@ -21,6 +21,7 @@ export function wardrobe(storage, snapshot) {
   let claimed = new Set(snapshot?.claimed)
   function offer(id, completed) {
     const rule = shop?.skins[id]
+    if (!activeSkinIds.includes(id) || rule?.retired) return { blocked: 'Unavailable' }
     if (!rule) return { blocked: 'Store offline' }
     const { lamports: price, trucks = 0 } = rule
     if (trucks && claimed.has(id)) return { blocked: 'Already claimed' }

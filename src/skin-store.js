@@ -2,7 +2,16 @@ import bs58 from 'bs58'
 import { heroes } from './outfits.js'
 import { catalog, slots } from './catalog.js'
 
+// SK01 retains every wire slot, including retired characters. Never renumber assets.
 export const skinIds = heroes.slice(1)
+export const activeSkinIds = catalog.characters.slice(1).map(({ id }) => id)
+
+function listingBytes(rule) {
+  // A retired listing has no price or reward. Checkout still requires a valid rule.
+  if (rule?.retired === true && Object.keys(rule).length === 1) return new Uint8Array(10)
+  return ruleBytes(rule)
+}
+
 export function ruleBytes({ lamports, trucks = 0 }) {
   if (
     !Number.isSafeInteger(lamports) ||
@@ -26,7 +35,7 @@ export function encodeShop({ feeWallet, skins }) {
   return Uint8Array.of(
     ...new TextEncoder().encode('SK01'),
     ...wallet,
-    ...skinIds.flatMap((id) => [...ruleBytes(skins[id])]),
+    ...skinIds.flatMap((id) => [...listingBytes(skins[id])]),
   )
 }
 export function decodeShop(data) {
@@ -37,7 +46,7 @@ export function decodeShop(data) {
     skinIds.map((id, i) => {
       const lamports = Number(view.getBigUint64(36 + i * 10, true)),
         trucks = view.getUint16(44 + i * 10, true)
-      return [id, { lamports, trucks }]
+      return [id, lamports || trucks ? { lamports, trucks } : { retired: true }]
     }),
   )
   const shop = { feeWallet: bs58.encode(data.subarray(4, 36)), skins }
@@ -45,7 +54,7 @@ export function decodeShop(data) {
   return shop
 }
 export function requiredIds(character, look) {
-  if (!heroes.includes(character)) throw Error('Invalid character')
+  if (character !== 'duck' && !activeSkinIds.includes(character)) throw Error('Invalid character')
   const ids = character === 'duck' ? [] : [character]
   for (const slot of slots) {
     const item = catalog[slot].find((e) => e.id === look[slot])

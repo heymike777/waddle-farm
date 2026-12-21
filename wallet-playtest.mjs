@@ -850,7 +850,6 @@ try {
     ['magicblock', 14],
     ['orca', 15],
     ['raydium', 16],
-    ['ecosystem-call', 17],
     ['claynosaurz', 18],
   ]) {
     await tap('#gear')
@@ -861,10 +860,9 @@ try {
     assert.equal(farm[427], hero)
     assert.equal(await page.locator('#gear').getAttribute('data-current'), id)
   }
-  assert.deepEqual([...farm.subarray(406, 424)], Array(9).fill([0x21, 0x11]).flat())
+  assert.deepEqual([...farm.subarray(406, 424)], [...Array(7).fill([0x21, 0x11]).flat(), 0, 0, 0x21, 0x11])
   const outfits = [0, 0, 0]
   for (const [hero, id] of [
-    [22, 'simon'],
     [23, 'honey-bear'],
     [24, 'banana-scout'],
     [25, 'pengu'],
@@ -893,7 +891,8 @@ try {
   await page.locator('[data-item=sprout]').tap()
   await page.locator('#resume').tap()
   await page.locator('#review').waitFor()
-  assert.match(await page.locator('#shopping-list').textContent(), /Sol.*Sprout Cap/)
+  assert.match(await page.locator('#shopping-list').textContent(), /Sol · 0\.5 SOL.*Sprout Cap · 0\.001 SOL/)
+  assert.equal(await page.locator('#confirm').textContent(), 'Mint · 0.501 SOL')
   await page.screenshot({ path: 'test-results/nft-confirm.png' })
   await tap('#confirm')
   await page.locator('#settings').waitFor({ state: 'hidden' })

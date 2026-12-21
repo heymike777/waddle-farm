@@ -49,7 +49,6 @@ const config = {
   feeWallet: fees,
   skins: {
     ...proposal.skins,
-    bonk: { lamports: 1000000 },
     loader: { lamports: 0, trucks: 3 },
     phantom: { lamports: 0, trucks: 7 },
   },
@@ -99,17 +98,17 @@ try {
     shop.buy(buyer, [{ id, price, trucks, feeWallet }])
   const reject = async (...args) =>
     assert.rejects(mint(...args), /custom program error|invalid instruction data/i)
-  await reject('bonk', 1)
-  await reject('bonk', 1000000, 0, wallet)
+  await reject('bonk', 1000000)
+  await reject('bonk', 500_000_000, 0, wallet)
   await reject('phantom', 0, 7)
   const start = await balance(wallet),
     before = await balance(fees)
-  await mint('bonk', 1000000)
+  await mint('bonk', 500_000_000)
   const paid = await balance(wallet)
-  assert.equal((await balance(fees)) - before, 1000000)
+  assert.equal((await balance(fees)) - before, 500_000_000)
   await mint('loader', 0, 3)
   const free = await balance(wallet)
-  assert.equal(await balance(fees), before + 1000000)
+  assert.equal(await balance(fees), before + 500_000_000)
   assert.deepEqual((await shop.owned()).sort(), ['bonk', 'loader'])
   assert.deepEqual(await shop.claimed(await shop.settings()), ['loader'])
   await reject('loader', 0, 3)

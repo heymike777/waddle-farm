@@ -10,10 +10,8 @@ import { orca } from './orca.js'
 import { raydium } from './raydium.js'
 import { claynosaurz } from './claynosaurz.js'
 import { dogwifhat } from './dogwifhat.js'
-import { simon } from './simon.js'
 import { superteam } from './superteam.js'
 import { kumekaTeam } from './kumeka-team.js'
-import { ecosystemCall } from './ecosystem-call.js'
 import { helius } from './helius.js'
 import { okayBears } from './okay-bears.js'
 import { smb } from './smb.js'
@@ -48,11 +46,9 @@ export function makeHero(id, look) {
       magicblock,
       orca,
       raydium,
-      'ecosystem-call': ecosystemCall,
       claynosaurz,
       dogwifhat,
       'kumeka-team': kumekaTeam,
-      simon,
       superteam,
       'honey-bear': okayBears,
       'banana-scout': smb,
@@ -122,7 +118,7 @@ export function studio(renderer, canvas, cardSize = 192) {
       if (id === 'jupiter') hero.base.position.x = 0.192
       if (id === 'bonk') hero.base.position.x = -0.115
       hero.root.rotation.y = id === 'bonk' ? -0.4 : 0.32
-      if (id === 'simon' || id === 'honey-bear') draw(hero, output, portraitSize, 2.85, 1.49, 0.35, 1.25)
+      if (id === 'honey-bear') draw(hero, output, portraitSize, 2.85, 1.49, 0.35, 1.25)
       else if (id === 'banana-scout') draw(hero, output, portraitSize, 2.92, 1.481, 0.37, 1.25)
       else if (id === 'superteam') draw(hero, output, portraitSize, 2.71, 1.476, 0.37, 1.25)
       else if (id === 'kumeka-team') draw(hero, output, portraitSize, 2.64, 1.414, 0.37, 1.25)
@@ -131,7 +127,6 @@ export function studio(renderer, canvas, cardSize = 192) {
       else if (
         id === 'magicblock' ||
         id === 'orca' ||
-        id === 'ecosystem-call' ||
         id === 'claynosaurz' ||
         id === 'dogwifhat'
       )
@@ -199,12 +194,10 @@ export function studio(renderer, canvas, cardSize = 192) {
       id === 'magicblock' ||
       id === 'orca' ||
       id === 'raydium' ||
-      id === 'ecosystem-call' ||
       id === 'claynosaurz' ||
       id === 'dogwifhat' ||
       id === 'kumeka-team' ||
       id === 'superteam' ||
-      id === 'simon' ||
       id === 'honey-bear' ||
       id === 'banana-scout' ||
       id === 'meteora' ||

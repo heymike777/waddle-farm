@@ -18,7 +18,7 @@ import {
 import { ed25519 } from '@noble/curves/ed25519.js'
 import bs58 from 'bs58'
 import { catalog, slots } from './catalog.js'
-import { decodeShop, encodeShop, ruleBytes, skinIds, requiredIds } from './skin-store.js'
+import { decodeShop, encodeShop, ruleBytes, skinIds, activeSkinIds, requiredIds } from './skin-store.js'
 
 export const base = import.meta.env?.FRONTEND_RPC_URL || 'https://api.devnet.solana.com'
 export const rollup = 'https://devnet-eu.magicblock.app'
@@ -483,7 +483,7 @@ export async function storeFor(wallet, endpoint = base) {
     pda('skin', [key(wallet), Uint8Array.of(skinIds.indexOf(id) + 2, ...nonce)])
   async function claimed(shop) {
     if (!shop) return []
-    const rewards = skinIds.filter((id) => shop.skins[id].trucks)
+    const rewards = activeSkinIds.filter((id) => shop.skins[id].trucks)
     if (!rewards.length) return []
     const { value } = await rpc(
       endpoint,
@@ -534,7 +534,7 @@ export async function storeFor(wallet, endpoint = base) {
       throw Error('Invalid checkout')
     const instructions = []
     for (const entry of entries) {
-      if (skinIds.includes(entry.id)) {
+      if (activeSkinIds.includes(entry.id)) {
         const rule = ruleBytes({ lamports: entry.price, trucks: entry.trucks })
         const nonce = entry.trucks ? new Uint8Array(8) : crypto.getRandomValues(new Uint8Array(8))
         const accounts = [

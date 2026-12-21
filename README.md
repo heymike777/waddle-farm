@@ -55,9 +55,9 @@ If a connected session loses the network, the game pauses and checks MagicBlock 
 
 ## Wardrobe
 
-**Duckling** is the starter. On Devnet you can preview every other character, but wearing one requires its Pocket Harvest Core NFT in the connected wallet. A saved outfit alone cannot unlock it. When ownership changes the game rechecks the wallet and falls back to Duckling if needed.
+**Duckling** is free. The 23 paid characters cost **0.5 SOL each** on Devnet. On Devnet you can preview every other character, but wearing one requires its Pocket Harvest Core NFT in the connected wallet. A saved outfit alone cannot unlock it. When ownership changes the game rechecks the wallet and falls back to Duckling if needed.
 
-**Loader** is a hard-hat duck. The proposed Devnet rule unlocks **Claim NFT** after three completely filled daily trucks. Partial deliveries count toward the current load. **Skip** keeps the offer available in Wardrobe while you qualify. The wallet pays the network, account rent and Core charges even when the game price is zero. Only the first reward mint is available to each earning wallet, including after transfer.
+**Loader** is a hard-hat duck. The Devnet rule unlocks **Claim NFT** after three completely filled daily trucks. Partial deliveries count toward the current load. **Skip** keeps the offer available in Wardrobe while you qualify. The wallet pays the network, account rent and Core charges even when the game price is zero. Only the first reward mint is available to each earning wallet, including after transfer.
 
 Tap the shirt below your coins to open **Wardrobe**. Choose a character and try on hats, backpacks, glasses and effects. Drag the model to rotate it. **Save & play** saves the selected character and that character's outfit to MagicBlock when connected. The game imports the current local outfit on first login with an empty wardrobe and a successful ownership check. To bring over other old presets, select and save each one on the original device. Guest and offline outfits stay local. Review any new items and confirm **Mint** in your wallet to buy them with Devnet SOL. Close the wardrobe to discard a preview.
 
@@ -102,14 +102,6 @@ The **Orca** calf swims over the fields in a yellow neckerchief. On pickup it ra
 The **Raydium** manta ray glides above the fields. On pickup its fins spread and six glowing hexagons spiral up from the tips. Equipping a hat hides its two head fins.
 
 [![Raydium gliding and spreading its fins](preview/raydium.png)](preview/raydium.mp4)
-
-**Eno** takes the original **Solana Ecosystem Call** slot, keeping saved outfits. He wears a burgundy tee and wire frames, raises his microphone and waves on pickup. Equipping glasses replaces his own frames.
-
-[![Eno at rest and on air](preview/ecosystem-call.png)](preview/ecosystem-call.mp4)
-
-**Simon** joins Eno in the Solana collection. He wears a black number 23 jersey and a silver Solana pendant. On pickup he grins and flexes both arms. His outfit is saved separately from Eno's.
-
-[![Simon at rest and flexing](preview/simon.png)](preview/simon.mp4)
 
 The **Claynosaurz** triceratops fans out its spotted frill and gives a little roar with a burst of clay confetti on pickup. Hats replace its brow horns.
 
@@ -261,7 +253,7 @@ The [live test](scripts/devnet.mjs) compares the farm records, wardrobe and truc
 ### Configuring skins on Devnet
 
 1. Deploy the updated Pocket Harvest program to Solana Devnet and verify the upgraded code is available on the MagicBlock validator. The existing Core collection is reused. Wardrobe shows **Store offline** for missing skin settings.
-2. Set the public `feeWallet` and per-character rules in [skins.json](skins.json). Use `{"lamports": 1000000}` for 0.001 SOL or `{"lamports": 0, "trucks": 3}` for an earned mint. Every non-starter ID needs exactly one rule. Local and demo modes simulate this file.
+2. Set the public `feeWallet` and per-character rules in [skins.json](skins.json). Use `{"lamports": 500000000}` for 0.5 SOL or `{"lamports": 0, "trucks": 3}` for an earned mint. Every non-starter ID needs exactly one rule. Keep retired IDs 17 and 22 in place with `{"retired": true}`. Their zeroed slots reject new mints and preserve existing NFT metadata and outfit numbering. Local and demo modes simulate this file.
 3. Preview changes with `node scripts/skins.mjs`. Run `node scripts/skins.mjs --apply` to sign instruction 17 with the Devnet shop admin (default `~/.config/solana/devnet.json`, override with `SKIN_ADMIN_KEYPAIR`). It checks the genesis hash, writes the settings PDA derived from `skins` and verifies the result. Subsequent price or payment-address edits need only this transaction. Keep keys out of the web build.
 4. The client reads that PDA. Instruction 18 rejects stale prices, thresholds and payment addresses and atomically transfers the skin price and creates the asset via Core. A wallet signature authorizes checkout. No backend signer, pre-mint inventory or Candy Machine is needed.
 5. The truck milestone counts each new daily full-load bonus once, across weeks and sessions. Older scores cannot reconstruct prior completions. A claim waits for the MagicBlock farm to commit to Solana and the program checks that snapshot. If the checkpoint budget is exhausted, save and sign out, then reconnect. The zero-nonce asset PDA is unique per wallet and skin. Eligibility uses the current rule, so keep announced reward thresholds stable to honor skipped claims.

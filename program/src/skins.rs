@@ -56,7 +56,11 @@ pub(super) fn configure(accounts: &[AccountInfo], args: &[u8]) -> ProgramResult 
             && args[4..36] != [0; 32],
     )?;
     for bytes in args[36..].chunks_exact(10) {
-        rule(bytes)?;
+        // An empty slot retires a listing without changing existing asset IDs.
+        // quote() still requires a positive price or milestone, even for an exact match.
+        if bytes != [0; 10] {
+            rule(bytes)?;
+        }
     }
     if config.data_is_empty() {
         check(config.owner == &SYSTEM)?;
@@ -199,7 +203,21 @@ mod tests {
         proposal[SIZE - 2] = 3;
         assert!(configure(&accounts, &proposal).is_err());
         proposal[SIZE - 10..SIZE - 2].fill(0);
+        let retired = 36 + (17 - 2) * 10;
+        proposal[retired..retired + 10].fill(0);
         configure(&accounts, &proposal).unwrap();
+        let mut args = [0; 19];
+        args[0] = 17;
+        args[1] = 1;
+        let wallet = Pubkey::try_from(&proposal[4..36]).unwrap();
+        assert!(quote(&SYSTEM, &wallet, &accounts[1..2], &args).is_err());
+        args[9..17].copy_from_slice(&1_000_000u64.to_le_bytes());
+        assert!(quote(&SYSTEM, &wallet, &accounts[1..2], &args).is_err());
+        args[0] = 16;
+        assert_eq!(
+            quote(&SYSTEM, &wallet, &accounts[1..2], &args).unwrap().2,
+            1_000_000
+        );
         assert_eq!(&accounts[1].try_borrow_data().unwrap()[..], &proposal);
     }
 

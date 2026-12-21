@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { catalog, wardrobe } from './src/wardrobe.js'
-import { decodeShop, encodeShop, ruleBytes, skinIds, requiredIds } from './src/skin-store.js'
+import { decodeShop, encodeShop, ruleBytes, skinIds, activeSkinIds, requiredIds } from './src/skin-store.js'
 import proposal from './skins.json' with { type: 'json' }
 
 test('wire IDs, program, catalogue and Core metadata agree for every non-starter skin', () => {
@@ -12,11 +12,11 @@ test('wire IDs, program, catalogue and Core metadata agree for every non-starter
     rows.map(([id]) => id),
     skinIds,
   )
-  assert.deepEqual(new Set(skinIds), new Set(catalog.characters.slice(1).map((c) => c.id)))
+  assert.deepEqual(new Set(activeSkinIds), new Set(skinIds.filter((id) => !proposal.skins[id].retired)))
   for (const [id, name] of rows) {
     const metadata = JSON.parse(readFileSync('public/nft/' + id + '.json'))
     assert.equal(metadata.name, name)
-    assert.equal(catalog.characters.find((c) => c.id === id).name, name)
+    if (activeSkinIds.includes(id)) assert.equal(catalog.characters.find((c) => c.id === id).name, name)
     assert.equal(metadata.image, 'https://pocket-harvest-tau.vercel.app/nft/' + id + '.png')
     const png = readFileSync('public/nft/' + id + '.png')
     assert.equal(png.readUInt32BE(16), 512)
@@ -29,7 +29,10 @@ test('on-chain price proposal round trips and rejects invalid or ambiguous rules
   assert.deepEqual(encodeShop(shop), bytes)
   assert.equal(shop.feeWallet, proposal.feeWallet)
   for (const id of skinIds) {
-    assert.deepEqual(shop.skins[id], { trucks: 0, ...proposal.skins[id] })
+    assert.deepEqual(
+      shop.skins[id],
+      proposal.skins[id].retired ? { retired: true } : { trucks: 0, ...proposal.skins[id] },
+    )
   }
   for (const r of [
     { lamports: 0 },
@@ -45,8 +48,32 @@ test('on-chain price proposal round trips and rejects invalid or ambiguous rules
   assert.throws(() => encodeShop({ ...proposal, feeWallet: '11111111111111111111111111111111' }))
   assert.throws(() => encodeShop({ ...proposal, skins: {} }))
 })
+test('23 paid figures cost half a SOL each, with a free starter and a truck reward', () => {
+  const shop = decodeShop(encodeShop(proposal))
+  const w = wardrobe(null, { wallet: 'test', shop })
+  assert.equal(catalog.characters.length, 25)
+  assert.deepEqual(w.quote(w.outfit('duck')).items, [])
+  assert.deepEqual(shop.skins.loader, { lamports: 0, trucks: 3 })
+  for (const id of activeSkinIds.filter((id) => id !== 'loader')) {
+    assert.equal(w.quote(w.outfit(id), id).cost, 500_000_000, id)
+  }
+})
+test('retired characters keep their slots and old saves safely fall back to Duckling', () => {
+  for (const [id, hero] of [
+    ['ecosystem-call', 17],
+    ['simon', 22],
+  ]) {
+    assert.equal(skinIds[hero - 2], id)
+    assert.deepEqual(proposal.skins[id], { retired: true })
+    const shop = { ...proposal, skins: { ...proposal.skins, [id]: { lamports: 1000000 } } }
+    const w = wardrobe(null, { wallet: 'test', owned: [id], wardrobe: { character: id }, shop })
+    assert.equal(w.character, 'duck')
+    assert.equal(w.offer(id, 65535).blocked, 'Unavailable')
+    assert.throws(() => w.quote(w.outfit(), id), /Invalid character/)
+  }
+})
 test('only Duckling can be worn without a skin asset even with forged saved preferences', () => {
-  for (const id of skinIds) {
+  for (const id of activeSkinIds) {
     const w = wardrobe(null, { wallet: 'test', wardrobe: { character: id }, shop: proposal })
     assert.equal(w.character, 'duck')
     assert.equal(w.apply(id, w.outfit(id)), false)
