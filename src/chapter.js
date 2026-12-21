@@ -24,7 +24,7 @@ export const hints = [
   'Fill the trough with grass. Collect wool at the shelves and sell it at the teal stall. Expand the shelves, then buy a big basket.',
   'Bring grain from Wheat Fields to the mill. Every 3 wheat makes 1 sack of flour. Pick up the sacks and sell them at the purple stall.',
   'Feed cows 2 wheat from Wheat Fields and 1 carrot from Carrot Valley. Collect milk and bring it to the blue stall.',
-  'Walk to the oven and choose any recipe. Bring flour from Windmill Fields, milk from Milk Creek and eggs from Sunny Coop.',
+  'Walk to the oven and queue up to four batches. Bring flour from Windmill Fields, milk from Milk Creek and eggs from Sunny Coop.',
   'Bring apples to the hive. Stand on a pad to add a hive. Blossom sites speed up production. Tap a built hive to move it.',
   'Walk over wheat. Store it in the shared warehouse or hire a harvester. Hire a transporter at the coop, mill or dairy to collect wheat from here.',
   '+' + roundBonus + ' coins for each round of four stalls. Every tenth order at each stall pays double.',
@@ -258,7 +258,7 @@ export function jobsFor(i, s, now, stall = 0) {
         icon: icons[product],
         verb: 'Collect ' + labels[product].toLowerCase(),
         wait: ready ? 0 : next,
-        full: stock[product] >= capacity(s),
+        full: ready > 0 && !pickup,
         disabled: !pickup,
       })
     } else {
@@ -298,6 +298,14 @@ export function atJob(i, s, job, p) {
     (q && nearSite(p, q, job.op >= 8 ? 620 : job.op === 7 ? 930 : 760)) ||
     (i === 4 && job.op === 2 && !!s.upgrades[0] && nearSite(p, buildSites[4][0], 760))
   )
+}
+
+// The recipe picker needs ingredient checks even while a batch is running.
+// Resolve it against an empty oven without changing the real pickup action.
+export function ovenMenu(s, t) {
+  const empty = { ...s, jobs: [0, 0, 0, 0], ready: [0, 0, 0, 0, 0] }
+  const { list, order } = jobsFor(6, empty, t)
+  return { choices: list.filter((j) => j.op === 4), requested: order[0][0] }
 }
 
 export function worldJobs(i, s, t) {

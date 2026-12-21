@@ -1,21 +1,51 @@
-import { icons, labels } from './chapter.js'
-import { bakeTime, bakeLimit } from './baking.js'
+import { icons, labels, ovenMenu } from './chapter.js'
+import { bakeTime, bakeLimit, ovenBatch, ovenSlots } from './baking.js'
 import './oven-menu.css'
 
-export function chooseRecipe(s, oven, bake) {
+export function chooseRecipe(s, bake) {
   const menu = document.getElementById('oven-menu')
   const form = menu.querySelector('#oven-batch')
   const list = menu.querySelector('#oven-recipes')
   const title = menu.querySelector('#oven-title')
+  const queue = menu.querySelector('#oven-queue')
+  const done = queue.querySelector('[data-done]')
+  const now = () => Math.floor(Date.now() / 1000)
+  function showQueue() {
+    const batch = ovenBatch(s, now())
+    queue.hidden = !batch
+    if (!batch) return
+    const { entries, left } = batch
+    queue.querySelector('strong').textContent = 'Queue · ' + entries.length + '/' + ovenSlots
+    queue.querySelector('span').textContent = left ? 'Done in ' + left + 's' : 'Ready to collect'
+    const items = entries.map(({ quantity, ready, product }) => {
+      const row = document.createElement('li')
+      row.textContent = icons[product] + ' ' + ready + '/' + quantity + (ready === quantity ? ' ✓' : '')
+      row.setAttribute('aria-label', labels[product] + ' · ' + ready + ' of ' + quantity + ' ready')
+      return row
+    })
+    queue.querySelector('ol').replaceChildren(...items)
+  }
   function showRecipes() {
-    title.textContent = 'Choose a recipe'
+    const oven = ovenMenu(s, now())
+    const size = ovenBatch(s, now())?.entries.length ?? 0
+    const full = size >= ovenSlots
+    title.textContent = full ? 'Queue full' : size ? 'Add a recipe' : 'Choose a recipe'
     form.hidden = true
-    list.hidden = false
+    list.hidden = full
+    done.hidden = false
+    showQueue()
     menu.scrollTop = 0
+    const bag = [4, 5, 2].map((id) => icons[id] + ' ' + labels[id] + ' ' + s.stock[id])
+    menu.querySelector('#oven-bag').textContent = bag.join('   ')
+    menu.querySelector('#oven-order').textContent = full
+      ? 'Collect finished batches to make room.'
+      : 'Customer wants ' + icons[oven.requested] + ' ' + labels[oven.requested].toLowerCase()
+    list.replaceChildren(...(full ? [] : oven.choices.map(recipeRow)))
   }
   function chooseAmount(job) {
     const max = bakeLimit(s, job)
     title.textContent = job.icon + ' ' + labels[job.product]
+    done.hidden = true
     list.hidden = true
     form.hidden = false
     const minus = form.querySelector('[data-less]')
@@ -31,26 +61,26 @@ export function chooseRecipe(s, oven, bake) {
       const time = count * bakeTime(s, job.arg)
       const costs = job.inputs.map(([id, amount]) => icons[id] + ' ' + amount * count)
       form.querySelector('.batch-cost').textContent = costs.join('  ·  ') + '   ⏱ ' + time + 's'
-      confirm.textContent = 'Bake × ' + count
+      confirm.textContent = (s.jobs[3] ? 'Add to queue × ' : 'Bake × ') + count
     }
     minus.onclick = () => show(count - 1)
     plus.onclick = () => show(count + 1)
     all.onclick = () => show(max)
     form.querySelector('[data-back]').onclick = showRecipes
-    confirm.onclick = () => {
-      menu.close()
-      bake(job.arg, count)
+    confirm.onclick = async () => {
+      for (const button of form.querySelectorAll('button')) button.disabled = true
+      confirm.textContent = 'Adding…'
+      const updated = await bake(job.arg, count)
+      if (!menu.open) return
+      if (!updated) return menu.close()
+      s = updated
+      showRecipes()
     }
+    confirm.disabled = form.querySelector('[data-back]').disabled = false
     show(1)
     menu.scrollTop = 0
   }
-  showRecipes()
-  const bag = [4, 5, 2].map((id) => icons[id] + ' ' + labels[id] + ' ' + s.stock[id])
-  menu.querySelector('.glass-close').onclick = () => menu.close()
-  menu.querySelector('#oven-bag').textContent = bag.join('   ')
-  menu.querySelector('#oven-order').textContent =
-    'Customer wants ' + icons[oven.requested] + ' ' + labels[oven.requested].toLowerCase()
-  const rows = oven.choices.map((job) => {
+  function recipeRow(job) {
     const row = document.createElement('button')
     row.type = 'button'
     row.disabled = job.disabled
@@ -73,9 +103,12 @@ export function chooseRecipe(s, oven, bake) {
     row.setAttribute('aria-label', action + ' · ' + name + ' · ' + time + ' · ' + needs)
     row.onclick = () => chooseAmount(job)
     return row
-  })
-  list.replaceChildren(...rows)
+  }
+  showRecipes()
+  done.onclick = menu.querySelector('.glass-close').onclick = () => menu.close()
+  const timer = setInterval(showQueue, 1000)
   menu.onclose = () => {
+    clearInterval(timer)
     list.replaceChildren()
     for (const button of form.querySelectorAll('button')) button.onclick = null
   }

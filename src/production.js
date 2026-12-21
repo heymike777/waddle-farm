@@ -3,6 +3,7 @@ import { dairy } from './mixed-pen.js'
 import { isHire, onShift, timeLeft, shiftLabel } from './economy.js'
 import {
   worldJobs,
+  ovenMenu,
   jobPoint,
   atJob,
   prime,
@@ -30,7 +31,7 @@ import {
 } from './coop.js'
 import { improvement } from './improvements.js'
 import { chooseRecipe } from './oven-menu.js'
-import { bakeArg, bakeLimit } from './baking.js'
+import { bakeArg, bakeLimit, ovenBatch, ovenSlots } from './baking.js'
 import { sale } from './rules.js'
 import {
   buildSites,
@@ -79,23 +80,22 @@ export function production({
   }
   function openOven(waiting, crossing) {
     if (!nearOven()) ovenLatched = false
-    else if (s.jobs[3]) ovenLatched = true
+    else if (s.jobs[3] && (!s.jobs[0] || ovenBatch(s, seconds())?.pickup)) ovenLatched = true
     else if (!ovenLatched && !busy && !waiting && !crossing && (!destination() || nearOven(destination()))) {
       ovenLatched = true
       path.length = 0
       stopAtOven()
-      chooseRecipe(
-        s,
-        available.find((j) => j.choices),
-        (recipe, quantity) => {
-          // Recheck the contact and inventory when the player confirms.
-          const current = account.state
-          if (busy || !nearOven() || current.active !== 6) return
-          const job = worldJobs(6, current, seconds()).find((j) => j.choices)?.choices[recipe]
-          if (!job || job.disabled || quantity > bakeLimit(current, job)) return
-          void submit({ ...job, arg: bakeArg(recipe, quantity) })
-        },
-      )
+      chooseRecipe(s, async (recipe, quantity) => {
+        // Recheck the contact and inventory when the player confirms.
+        const current = account.state
+        if (busy || !nearOven() || current.active !== 6) return
+        const batch = ovenBatch(current, seconds())
+        if (current.jobs[3] && (!batch || batch.entries.length >= ovenSlots)) return
+        const job = ovenMenu(current, seconds()).choices[recipe]
+        if (!job || job.disabled || quantity > bakeLimit(current, job)) return
+        await submit({ ...job, arg: bakeArg(recipe, quantity) })
+        if (!busy) return s
+      })
       return true
     }
     return false
@@ -269,9 +269,16 @@ export function production({
         continue
       }
       if (job.batch) {
-        const { ready, remaining, next } = job.batch
+        const { ready, remaining, next, entries } = job.batch
         const status = job.full ? 'Bag full' : next ? 'Next in ' + next + 's' : 'Collect × ' + amount
-        el.textContent = labels[product] + ' · ' + ready + '/' + remaining + ' ready\n' + status
+        const queue =
+          entries.length > 1 ? entries.map((e) => icons[e.product] + e.quantity).join(' → ') : labels[product]
+        el.textContent =
+          queue +
+          '\n' +
+          (ready ? ready + '/' + remaining + ' ready · ' : '') +
+          status +
+          (entries.length < ovenSlots && !amount ? ' · Add ›' : '')
         el.classList.toggle('done', !!amount)
         el.classList.toggle('running', !amount && !!next)
         el.setAttribute('aria-label', el.textContent)
@@ -341,7 +348,7 @@ export function production({
       $('work-stock').textContent = oven.choices
         ? 'Choose a recipe at the oven'
         : oven.batch?.left
-          ? labels[oven.product] + ' · Batch done in ' + oven.batch.left + 's'
+          ? labels[oven.product] + ' · Queue done in ' + oven.batch.left + 's'
           : oven.wait
             ? 'Baking ' + labels[oven.product].toLowerCase() + ' · ' + oven.wait + 's'
             : 'Collect at the oven'

@@ -28,7 +28,7 @@ In **Windmill Fields**, tap the mill sign or walk up to the mill. Each set of th
 
 **Milk Creek** takes two wheat from Wheat Fields and one carrot from Carrot Valley per batch. Upgrade the barn and milking speed or stand on **Add a cow** to spend 950 coins on a second cow. Both cows share a feeding point.
 
-For bread, take six wheat to Windmill Fields. Bring the two sacks of flour to the brick oven in **Honeybread Village**. Choose a recipe and quantity, then tap **Bake**. With 20 flour, **Max** queues ten loaves. The base oven finishes one every five seconds, even while you are away. Return to collect as many as fit in your bag. The rest stay at the oven for you. Other recipes use eggs from Sunny Coop and milk from Milk Creek.
+For bread, take six wheat to Windmill Fields. Bring the two sacks of flour to the brick oven in **Honeybread Village**. Choose a recipe and quantity, then tap **Bake**. With 20 flour, **Max** queues ten loaves. The base oven finishes one every five seconds. Choose another recipe and tap **Add to queue** to schedule up to four batches. For example, ten loaves followed by five cakes take 35 flour, 10 milk and 10 eggs. Tap **Done** and leave. The oven finishes both batches in 90 seconds without waiting for you to collect the bread. Return to collect as many as fit in your bag. The rest stay at the oven for you. Other recipes use eggs from Sunny Coop and milk from Milk Creek.
 
 Walk through the apple grove at **Blossom Orchard** and deliver apples to the hive. Tap a built hive to move it to the first free site.
 

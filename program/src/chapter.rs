@@ -39,6 +39,8 @@ pub(super) const RECIPES: [[u8; 3]; 4] = [[2, 0, 0], [2, 1, 0], [1, 1, 1], [3, 2
 use super::economy::{COWS, HELPERS, HENS, SITES};
 #[path = "facilities.rs"]
 mod facilities;
+#[path = "oven.rs"]
+mod oven;
 fn build_site(zone: u8, k: usize) -> Option<(i16, i16)> {
     SITES.get(zone as usize)?.get(k).map(|p| (p[0], p[1]))
 }
@@ -284,6 +286,9 @@ impl Stage {
             4 | 5 => 4,
             _ => return Err(INVALID),
         };
+        if i == 6 && op == 4 && (k >= 4 || self.jobs[0] != 0) {
+            return self.oven_queue(k as u8, t);
+        }
         if self.jobs[slot - 1] != 0 {
             if i == 6 && op == 4 {
                 check(k == 0)?;
@@ -293,34 +298,10 @@ impl Stage {
             check((op == 5) == (usize::from(job >> 4) == HONEY))?;
             let product = usize::from(job >> 4);
             check(product < 12)?;
-            // Honeybread's retired hen and mill bytes store the uncollected
-            // quantity and seconds per item. ready[4] is the first unclaimed
-            // finish time, so travel and partial pickups never reset the clock.
-            let queued = i == 6 && op == 4 && self.jobs[0] > 0;
-            let available = if queued {
-                check(self.jobs[1] > 0)?;
-                let elapsed = (t - self.ready[4]) / u32::from(self.jobs[1]);
-                u32::from(self.jobs[0]).min(elapsed.saturating_add(1)) as u8
-            } else {
-                job & 15
-            };
-            let n = available.min(self.room(product));
+            let n = (job & 15).min(self.room(product));
             check(n > 0)?;
             self.add(product, n)?;
-            if queued {
-                self.jobs[0] -= n;
-                if self.jobs[0] == 0 {
-                    self.jobs[1] = 0;
-                    self.jobs[3] = 0;
-                    self.ready[4] = 0;
-                } else {
-                    self.ready[4] = self.ready[4]
-                        .checked_add(u32::from(n) * u32::from(self.jobs[1]))
-                        .ok_or(INVALID)?;
-                }
-            } else {
-                self.jobs[slot - 1] = if n == job & 15 { 0 } else { job - n };
-            }
+            self.jobs[slot - 1] = if n == job & 15 { 0 } else { job - n };
             if i == 6 && op == 4 {
                 let recipe = (job >> 4) as usize - BREAD;
                 self.flags |= 1 << recipe;
@@ -349,21 +330,13 @@ impl Stage {
                 )
             }
             4 if i == 6 || ((i == 8 || i == 9) && k == 0) => {
-                // Low two bits select the pastry. Zero quantity preserves the
-                // original single-item instructions used by older clients and helpers.
-                let recipe = k & 3;
-                let quantity = (k >> 2) as u8;
-                let n = quantity.max(1);
-                let [f, m, e] = RECIPES[recipe];
-                self.take(FLOUR, f * n)?;
-                self.take(MILK, m * n)?;
-                self.take(EGG, e * n)?;
-                let seconds = 5 + recipe as u32 - if i == 6 { u32::from(u[0]) } else { 0 };
-                if quantity > 0 {
-                    self.jobs[0] = quantity;
-                    self.jobs[1] = seconds as u8;
-                }
-                (BREAD + recipe, 1, seconds)
+                // Legacy single bakes and the hired baker use a plain recipe id.
+                let [f, m, e] = RECIPES[k];
+                self.take(FLOUR, f)?;
+                self.take(MILK, m)?;
+                self.take(EGG, e)?;
+                let seconds = 5 + k as u32 - if i == 6 { u32::from(u[0]) } else { 0 };
+                (BREAD + k, 1, seconds)
             }
             5 if i == 7 => {
                 self.take(APPLE, 1)?;

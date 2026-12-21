@@ -223,8 +223,12 @@ export function decodeFarm(data, wallet) {
         [9, 468],
       ]) {
         const f = fields[zone]
-        f.feed = data[offset]
-        f.stored = view.getUint16(offset + 1, true)
+        if (zone === 6 && linked) {
+          f.ovenQueue = Array.from(data.subarray(offset, offset + 3)).filter(Boolean)
+        } else {
+          f.feed = data[offset]
+          f.stored = view.getUint16(offset + 1, true)
+        }
         f.upgrades[6] = data[offset + 3] & 15
         f.upgrades[7] = data[offset + 3] >> 4
       }

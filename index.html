@@ -393,6 +393,11 @@
       </button>
       <h2 id="oven-title">Choose a recipe</h2>
       <div id="oven-bag"></div>
+      <section id="oven-queue" hidden aria-label="Oven queue">
+        <div><strong></strong><span></span></div>
+        <ol></ol>
+        <button type="button" data-done>Done</button>
+      </section>
       <div id="oven-recipes"></div>
       <div id="oven-batch" hidden>
         <div class="batch-stepper">
@@ -402,7 +407,7 @@
           <button data-max>Max</button>
         </div>
         <div class="batch-cost"></div>
-        <p>One at a time. Come back anytime to collect.</p>
+        <p>Ingredients are used now. Collect when ready.</p>
         <button data-bake></button>
         <button data-back>Other recipes</button>
       </div>

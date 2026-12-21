@@ -838,3 +838,78 @@ test('legacy upgrades, deliveries and reserves survive global expansion and rule
   assert.equal(w().delivered[0], 6)
   assert.equal(backpackContents(g.s.fields, 0)[0], 10)
 })
+
+test('bread then cake keeps baking across farms and reloads even if the bread compartment fills up', (t) => {
+  const g = game(t)
+  g.go(6)
+  g.edit((p) => {
+    p.fields[0].bag = 5
+    const s = p.fields[6]
+    s.stock[4] = 35
+    s.stock[2] = s.stock[5] = 10
+    s.stock[6] = 34
+  })
+  const bake = (id, count) => g.work(4, station(6, 4), bakeArg(id, count))
+  bake(0, 10)
+  g.skip(3)
+  assert.throws(() => bake(3, 6))
+  bake(3, 5)
+  assert.equal(ovenBatch(g.s, g.now).left, 87)
+  assert.deepEqual([g.s.stock[4], g.s.stock[2], g.s.stock[5]], [0, 0, 0])
+  g.go(1)
+  g.skip(54)
+  g.reload()
+  g.go(6)
+  const queue = () => ovenBatch(g.s, g.now)
+  assert.deepEqual(
+    queue().entries.map((e) => e.ready),
+    [10, 0],
+  )
+  assert.equal(queue().next, 1)
+  g.skip(1)
+  g.work(4)
+  assert.deepEqual([g.s.stock[6], g.s.stock[9], g.s.extra], [35, 1, 1])
+  assert.equal(queue().left, 32)
+  assert.throws(() => g.work(4))
+  g.skip(32)
+  g.work(4)
+  assert.equal(g.s.extra, 5)
+  assert.equal(queue().ready, 9)
+  g.edit((p) => (p.fields[6].stock[6] = 0))
+  g.work(4)
+  assert.equal(g.s.stock[6], 9)
+  assert.equal(queue(), undefined)
+})
+
+test('four oven slots retain individual speeds, charge once and never use idle time for new batches', (t) => {
+  const g = game(t)
+  g.go(6)
+  g.edit((p) => {
+    p.fields[0].bag = 3
+    const s = p.fields[6]
+    s.stock[4] = 25
+    s.stock[5] = s.stock[2] = 5
+  })
+  const bake = (id, count) => g.work(4, station(6, 4), bakeArg(id, count))
+  bake(1, 1)
+  g.skip(60)
+  g.edit((p) => (p.fields[6].upgrades[0] = 1))
+  bake(2, 1)
+  g.edit((p) => (p.fields[6].upgrades[0] = 2))
+  bake(0, 2)
+  bake(0, 3)
+  assert.throws(() => bake(0, 1))
+  assert.equal(g.reload().stock[4], 12)
+  assert.equal(ovenBatch(g.s, g.now).left, 21)
+  g.work(4)
+  assert.deepEqual(g.s.stock.slice(6, 10), [0, 1, 0, 0])
+  assert.deepEqual(
+    ovenBatch(g.reload(), g.now).entries.map((e) => e.interval),
+    [6, 3, 3],
+  )
+  g.skip(21)
+  g.work(4)
+  assert.deepEqual(g.s.stock.slice(6, 10), [5, 1, 1, 0])
+  assert.equal(g.s.flags & 15, 7)
+  assert.equal(ovenBatch(g.s, g.now), undefined)
+})

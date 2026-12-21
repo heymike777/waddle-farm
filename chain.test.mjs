@@ -286,3 +286,21 @@ test('warehouse actions append indoor millimeters without changing delivery payl
     [5120, -4670, -2480, -31500],
   )
 })
+
+test('Honeybread reads the three pending batches without overwriting retired barn upgrades', () => {
+  const { wallet } = sessionSigner()
+  const row = Buffer.alloc(1190)
+  row[0] = 3
+  row.set(bs58.decode(wallet), 1)
+  row.write('FD1', 273)
+  row.write('FD1', 472)
+  row[174] = 3
+  row[175] = 9
+  row[475] = 6
+  row.set([23, 9, 6, 0x12], 460)
+  row.set([10, 5, 9, 0x61], 486 + 4 * 88 + 58)
+  const state = decodeFarm(row, wallet)
+  assert.deepEqual(state.ovenQueue, [23, 9, 6])
+  assert.deepEqual(state.jobs, [10, 5, 9, 0x61])
+  assert.deepEqual(state.upgrades.slice(6, 8), [2, 1])
+})
