@@ -79,11 +79,35 @@ pub(super) fn configure(accounts: &[AccountInfo], args: &[u8]) -> ProgramResult 
     Ok(())
 }
 
-fn skin(hero: u8) -> Result<(&'static str, &'static str), ProgramError> {
+pub(super) fn skin(hero: u8) -> Result<(&'static str, &'static str), ProgramError> {
     SKINS
         .get(usize::from(hero.checked_sub(2).ok_or(INVALID)?))
         .copied()
         .ok_or(INVALID)
+}
+
+// Pack ID | random nonce | exact total in lamports. The client cannot choose
+// the members or substitute a reward, retired skin or different recipient.
+pub(super) fn pack(
+    treasury: &Pubkey,
+    config: &AccountInfo,
+    args: &[u8],
+) -> Result<(&'static [u8], u64), ProgramError> {
+    check(args.len() == 17 && args[1..9] != [0; 8])?;
+    let &(_, members, price) = economy::PACKS
+        .iter()
+        .find(|p| p.0 == args[0])
+        .ok_or(INVALID)?;
+    check(price > 0 && args[9..] == price.to_le_bytes())?;
+    check(config.owner == &ID && config.key == &Pubkey::find_program_address(&[b"skins"], &ID).0)?;
+    let data = config.try_borrow_data()?;
+    check(data.len() == SIZE && data.starts_with(b"SK01") && &data[4..36] == treasury.as_ref())?;
+    for &hero in members {
+        skin(hero)?;
+        let offset = 36 + 10 * usize::from(hero - 2);
+        check(rule(&data[offset..offset + 10])?.0 > 0)?;
+    }
+    Ok((members, price))
 }
 
 pub(super) fn quote(

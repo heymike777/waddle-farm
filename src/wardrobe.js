@@ -81,6 +81,17 @@ export function wardrobe(storage, snapshot) {
     migrate: !!snapshot?.wallet && !snapshot.wardrobe && !!data?.character && character === selected,
     owns,
     offer,
+    packOffer(pack) {
+      const ownedCount = pack.items.filter(owns).length
+      const prices = pack.items.map(({ id }) => shop?.skins[id]?.lamports)
+      const total = prices.reduce((sum, price) => sum + (price || 0), 0)
+      let blocked
+      if (!snapshot?.wallet) blocked = 'Wallet required'
+      else if (ownedCount === pack.items.length) blocked = 'Owned'
+      else if (ownedCount) blocked = 'Buy remaining characters individually'
+      else if (!prices.every(Boolean) || total <= pack.price) blocked = 'Unavailable'
+      return { ...pack, blocked, feeWallet: shop?.feeWallet, total }
+    },
     quote,
     sync(ids, settings = shop, redeemed = claimed) {
       shop = settings

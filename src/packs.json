@@ -1,0 +1,4 @@
+[
+  {"id": 1, "name": "Danger Valley", "heroes": [4, 5, 6, 7], "price": 1250000000},
+  {"id": 2, "name": "Penguins", "heroes": [8, 9, 25], "price": 950000000}
+]

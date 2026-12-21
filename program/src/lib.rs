@@ -689,7 +689,7 @@ fn process(program: &Pubkey, accounts: &[AccountInfo], data: &[u8]) -> ProgramRe
     if op == 17 {
         return skins::configure(accounts, args);
     }
-    if matches!(op, 4 | 5 | 18) {
+    if matches!(op, 4 | 5 | 18 | 19) {
         return shop(accounts, op, args);
     }
     let now = Clock::get()?.unix_timestamp * 1000;
@@ -944,7 +944,7 @@ const ITEMS: [(&str, &str, u64); 11] = [
 fn metadata_uri(id: &str) -> String {
     format!("https://pocket-harvest-tau.vercel.app/nft/{id}.json")
 }
-fn shop(accounts: &[AccountInfo], op: u8, args: &[u8]) -> ProgramResult {
+fn shop<'a>(accounts: &[AccountInfo<'a>], op: u8, args: &[u8]) -> ProgramResult {
     let [payer, collection, authority, core, sys, rest @ ..] = accounts else {
         return Err(INVALID);
     };
@@ -969,10 +969,56 @@ fn shop(accounts: &[AccountInfo], op: u8, args: &[u8]) -> ProgramResult {
             .uri(metadata_uri("collection"))
             .invoke_signed(&[&[b"collection", &[cb]]]);
     }
-    let [treasury, asset, extra @ ..] = rest else {
+    let [treasury, rest @ ..] = rest else {
         return Err(INVALID);
     };
-    check(collection.owner == core.key && asset.data_is_empty() && asset.owner == &SYSTEM)?;
+    check(collection.owner == core.key)?;
+    let charge = |price| -> ProgramResult {
+        if price > 0 {
+            invoke(
+                &system::transfer(payer.key, treasury.key, price),
+                &[payer.clone(), treasury.clone(), sys.clone()],
+            )?;
+        }
+        Ok(())
+    };
+    let tag: &[u8] = if op == 5 { b"item" } else { b"skin" };
+    let mint = |asset: &AccountInfo<'a>, seed: &[u8], id: &str, name: &str| -> ProgramResult {
+        let (item, bump) = Pubkey::find_program_address(&[tag, payer.key.as_ref(), seed], &ID);
+        check(asset.key == &item && asset.data_is_empty() && asset.owner == &SYSTEM)?;
+        CreateV2CpiBuilder::new(core)
+            .asset(asset)
+            .collection(Some(collection))
+            .authority(Some(authority))
+            .payer(payer)
+            .owner(Some(payer))
+            .system_program(sys)
+            .name(name.into())
+            .uri(metadata_uri(id))
+            .invoke_signed(&[
+                &[b"authority", &[ab]],
+                &[tag, payer.key.as_ref(), seed, &[bump]],
+            ])
+    };
+    if op == 19 {
+        let [config, assets @ ..] = rest else {
+            return Err(INVALID);
+        };
+        let (members, price) = skins::pack(treasury.key, config, args)?;
+        check(assets.len() == members.len())?;
+        charge(price)?;
+        let mut seed = [0; 9];
+        seed[1..].copy_from_slice(&args[1..9]);
+        for (&hero, asset) in members.iter().zip(assets) {
+            seed[0] = hero;
+            let (id, name) = skins::skin(hero)?;
+            mint(asset, &seed, id, name)?;
+        }
+        return Ok(());
+    }
+    let [asset, extra @ ..] = rest else {
+        return Err(INVALID);
+    };
     let (id, name, price) = if op == 18 {
         skins::quote(payer.key, treasury.key, extra, args)?
     } else {
@@ -980,29 +1026,8 @@ fn shop(accounts: &[AccountInfo], op: u8, args: &[u8]) -> ProgramResult {
         let (id, name, price) = *ITEMS.get(args[0] as usize).ok_or(INVALID)?;
         (id, name, price * 1_000_000)
     };
-    let tag: &[u8] = if op == 18 { b"skin" } else { b"item" };
-    let seed = &args[..9];
-    let (item, bump) = Pubkey::find_program_address(&[tag, payer.key.as_ref(), seed], &ID);
-    check(asset.key == &item)?;
-    if price > 0 {
-        invoke(
-            &system::transfer(payer.key, treasury.key, price),
-            &[payer.clone(), treasury.clone(), sys.clone()],
-        )?;
-    }
-    CreateV2CpiBuilder::new(core)
-        .asset(asset)
-        .collection(Some(collection))
-        .authority(Some(authority))
-        .payer(payer)
-        .owner(Some(payer))
-        .system_program(sys)
-        .name(name.into())
-        .uri(metadata_uri(id))
-        .invoke_signed(&[
-            &[b"authority", &[ab]],
-            &[tag, payer.key.as_ref(), seed, &[bump]],
-        ])
+    charge(price)?;
+    mint(asset, &args[..9], id, name)
 }
 
 #[cfg(test)]

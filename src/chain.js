@@ -524,6 +524,28 @@ export async function storeFor(wallet, endpoint = base) {
     return ids
   }
   const owned = async () => [...(await proofs()).keys()]
+  async function buyPack(signer, { id, price, feeWallet, items }) {
+    if (signer.wallet !== wallet) throw Error('Wrong wallet')
+    const nonce = crypto.getRandomValues(new Uint8Array(8))
+    const assets = await Promise.all(items.map((entry) => assetAddress(entry.id, nonce)))
+    const amount = new DataView(new ArrayBuffer(8))
+    amount.setBigUint64(0, BigInt(price), true)
+    const limit = new DataView(new ArrayBuffer(5))
+    limit.setUint8(0, 2) // SetComputeUnitLimit for up to four Core mints.
+    limit.setUint32(1, 600_000, true)
+    return send(endpoint, signer, [
+      {
+        programAddress: address('ComputeBudget111111111111111111111111111111'),
+        accounts: [],
+        data: new Uint8Array(limit.buffer),
+      },
+      ix(
+        wallet,
+        [...common, writable(feeWallet), read(configAddress), ...assets.map(writable)],
+        [19, id, ...nonce, ...new Uint8Array(amount.buffer)],
+      ),
+    ])
+  }
   async function buy(signer, entries) {
     if (
       signer.wallet !== wallet ||
@@ -560,6 +582,7 @@ export async function storeFor(wallet, endpoint = base) {
     bootstrap,
     owned,
     buy,
+    buyPack,
     proofs,
     settings,
     publish,

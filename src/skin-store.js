@@ -1,10 +1,16 @@
 import bs58 from 'bs58'
+import packRules from './packs.json' with { type: 'json' }
 import { heroes } from './outfits.js'
 import { catalog, slots } from './catalog.js'
 
 // SK01 retains every wire slot, including retired characters. Never renumber assets.
 export const skinIds = heroes.slice(1)
 export const activeSkinIds = catalog.characters.slice(1).map(({ id }) => id)
+
+export const packs = packRules.map(({ heroes: numbers, ...pack }) => ({
+  ...pack,
+  items: numbers.map((number) => catalog.characters.find((entry) => entry.id === heroes[number - 1])),
+}))
 
 function listingBytes(rule) {
   // A retired listing has no price or reward. Checkout still requires a valid rule.

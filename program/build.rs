@@ -73,6 +73,18 @@ fn main() {
         out.push_str("],");
     }
     out.push_str("];");
+    // Stable hero numbers, independent of Wardrobe display order.
+    let packs_path = "../src/packs.json";
+    println!("cargo:rerun-if-changed={packs_path}");
+    let packs: serde_json::Value = serde_json::from_slice(&fs::read(packs_path).unwrap()).unwrap();
+    out.push_str("pub const PACKS: &[(u8, &[u8], u64)] = &[");
+    for pack in packs.as_array().unwrap() {
+        out.push_str(&format!(
+            "({}, &{}, {}),",
+            pack["id"], pack["heroes"], pack["price"]
+        ));
+    }
+    out.push_str("];");
     fs::write(
         PathBuf::from(env::var("OUT_DIR").unwrap()).join("economy.rs"),
         out,

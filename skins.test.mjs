@@ -2,7 +2,15 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { catalog, wardrobe } from './src/wardrobe.js'
-import { decodeShop, encodeShop, ruleBytes, skinIds, activeSkinIds, requiredIds } from './src/skin-store.js'
+import {
+  packs,
+  decodeShop,
+  encodeShop,
+  ruleBytes,
+  skinIds,
+  activeSkinIds,
+  requiredIds,
+} from './src/skin-store.js'
 import proposal from './skins.json' with { type: 'json' }
 
 test('wire IDs, program, catalogue and Core metadata agree for every non-starter skin', () => {
@@ -106,4 +114,29 @@ test('skip preserves the zero-price offer, transfer removes wear permission with
   assert.equal(w.character, 'duck')
   assert.equal(w.quote(look, 'loader', 8).blocked, 'Already claimed')
   assert.equal(wardrobe(null, { wallet: 'test' }).quote(look, 'loader', 3).blocked, 'Store offline')
+})
+
+test('pack totals, members and individual prices stay distinct', () => {
+  const w = wardrobe(null, { wallet: 'test', shop: proposal })
+  assert.deepEqual(
+    packs.map((p) => [p.id, p.name, p.price, p.items.map((i) => i.id)]),
+    [
+      [1, 'Danger Valley', 1_250_000_000, ['stitches', 'oracle', 'sol', 'blaze']],
+      [2, 'Penguins', 950_000_000, ['pudgy-blue', 'pudgy-pink', 'pengu']],
+    ],
+  )
+  for (const pack of packs) {
+    w.sync([])
+    const { total, blocked, feeWallet } = w.packOffer(pack)
+    assert.equal(total, pack.items.length * 500_000_000)
+    assert.equal(blocked, undefined)
+    assert.equal(feeWallet, proposal.feeWallet)
+    w.sync([pack.items[0].id])
+    assert.ok(w.packOffer(pack).blocked)
+    w.sync(pack.items.map((i) => i.id))
+    assert.equal(w.packOffer(pack).blocked, 'Owned')
+    w.sync([], { ...proposal, skins: { ...proposal.skins, [pack.items[0].id]: { retired: true } } })
+    assert.equal(w.packOffer(pack).blocked, 'Unavailable')
+    w.sync([], proposal)
+  }
 })

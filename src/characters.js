@@ -1,6 +1,6 @@
 import { valley, loadValley } from './valley.js'
 import { track } from './telemetry.js'
-import { requiredIds } from './skin-store.js'
+import { packs, requiredIds } from './skin-store.js'
 import { catalog, wardrobe } from './wardrobe.js'
 import { makeHero, studio } from './studio.js'
 import { disposeModel } from './toys.js'
@@ -35,6 +35,8 @@ export async function characters(scene, renderer, stopMovement, account, visitWo
   const view = studio(renderer, $('portrait'))
   const tabs = dialog.querySelectorAll('[data-slot]')
   const review = $('review')
+  const packButton = $('packs')
+  packButton.hidden = !!account.offline
   const visit = $('visit-workshop')
   let current,
     backpack,
@@ -112,6 +114,7 @@ export async function characters(scene, renderer, stopMovement, account, visitWo
     }
     $('rarity').hidden = !visit.hidden
     visit.disabled = checking || ownershipUnavailable
+    packButton.disabled = checking || ownershipUnavailable
     action.disabled = checking || (!ownershipUnavailable && needsMint && (!account.wallet || !!blocked))
     action.textContent = checking
       ? 'Checking wallet…'
@@ -276,24 +279,83 @@ export async function characters(scene, renderer, stopMovement, account, visitWo
   }
   const confirm = $('confirm'),
     notice = $('mint-status')
-  function reviewMint(reward = false) {
-    const { cost, items, blocked } = quote()
+  function packCard(pack, selectable) {
+    const row = document.createElement('li')
+    const card = document.createElement(selectable ? 'button' : 'div')
+    card.dataset.pack = pack.id
+    card.className = 'pack-card'
+    const heading = document.createElement('strong')
+    heading.textContent = pack.name
+    if (pack.total > pack.price) {
+      const saving = document.createElement('small')
+      saving.textContent = 'Save ' + sol(pack.total - pack.price)
+      heading.append(saving)
+    }
+    const group = document.createElement('span')
+    group.className = 'pack-figures'
+    for (const item of pack.items) {
+      const member = document.createElement('span')
+      const thumb = view.thumbnail('characters', item.id)
+      const copy = thumb.cloneNode()
+      copy.getContext('2d').drawImage(thumb, 0, 0)
+      member.append(copy, item.name)
+      if (profile.owns(item)) member.append(' ✓')
+      group.append(member)
+    }
+    const price = document.createElement('span')
+    price.className = 'pack-price'
+    price.textContent = pack.blocked || sol(pack.price)
+    if (!pack.blocked && pack.total > pack.price) {
+      const original = document.createElement('s')
+      original.textContent = sol(pack.total)
+      price.prepend(original)
+    }
+    if (selectable) {
+      card.disabled = !!pack.blocked
+      card.onclick = () => reviewMint(false, pack)
+      if (!pack.blocked) price.append('  ›')
+    }
+    card.append(heading, group, price)
+    row.append(card)
+    return row
+  }
+  function showPacks() {
+    review.classList.add('packs')
+    $('buy-title').textContent = 'Character packs'
+    $('shopping-list').replaceChildren(...packs.map((pack) => packCard(profile.packOffer(pack), true)))
+    notice.textContent = account.local ? 'Test mint only. No SOL will be spent.' : 'One NFT per character.'
+    confirm.hidden = true
+    $('back').textContent = 'Back to wardrobe'
+    $('back').onclick = () => review.close()
+    if (!review.open) review.showModal()
+    review.scrollTop = 0
+  }
+  packButton.onclick = showPacks
+  function reviewMint(reward = false, pack) {
+    const { cost, items, blocked } = pack ? { ...pack, cost: pack.price } : quote()
     if (!items.length || blocked || checking || ownershipUnavailable || !account.wallet) return
+    review.classList.toggle('packs', !!pack)
+    confirm.hidden = false
     $('buy-title').textContent = reward
       ? 'Truck reward unlocked!'
-      : account.local
-        ? 'Try a test mint?'
-        : 'Mint to your wallet?'
-    $('back').textContent = reward ? 'Skip' : 'Back to wardrobe'
-    $('shopping-list').replaceChildren(
-      ...items.map((entry) => {
-        const row = document.createElement('li')
-        row.textContent =
-          entry.name + ' · ' + (entry.trucks ? '0 SOL · ' + entry.trucks + ' trucks' : sol(entry.price))
-        return row
-      }),
-    )
-    const receiver = items.find((i) => i.feeWallet && i.price)?.feeWallet
+      : pack
+        ? 'Mint ' + items.length + ' characters?'
+        : account.local
+          ? 'Try a test mint?'
+          : 'Mint to your wallet?'
+    $('back').textContent = reward ? 'Skip' : pack ? 'Back to packs' : 'Back to wardrobe'
+    $('back').onclick = pack ? showPacks : () => review.close()
+    if (pack) $('shopping-list').replaceChildren(packCard(pack, false))
+    else
+      $('shopping-list').replaceChildren(
+        ...items.map((entry) => {
+          const row = document.createElement('li')
+          row.textContent =
+            entry.name + ' · ' + (entry.trucks ? '0 SOL · ' + entry.trucks + ' trucks' : sol(entry.price))
+          return row
+        }),
+      )
+    const receiver = pack?.feeWallet ?? items.find((i) => i.feeWallet && i.price)?.feeWallet
     notice.textContent =
       (account.local
         ? 'Simulation only. No SOL or NFT will change hands.'
@@ -311,12 +373,20 @@ export async function characters(scene, renderer, stopMovement, account, visitWo
           ? 'Checking your Solana save…'
           : 'Check the transaction in your wallet.'
       try {
-        const result = await account.buy(items)
+        const result = await account.buy(items, pack)
         sync(result)
         if (!items.every((item) => result.ids.includes(item.id))) throw Error()
-        review.close()
-        await finish()
+        if (pack) {
+          category('characters', true)
+          showPacks()
+          notice.textContent = pack.name + ' unlocked! Choose a character in Wardrobe.'
+        } else {
+          review.close()
+          await finish()
+        }
       } catch (error) {
+        $('back').textContent = 'Back to wardrobe'
+        $('back').onclick = () => review.close()
         notice.textContent = error.message.startsWith('Save to Solana')
           ? error.message
           : 'Mint not confirmed. Return to Wardrobe to check ownership before retrying.'
@@ -325,7 +395,8 @@ export async function characters(scene, renderer, stopMovement, account, visitWo
         $('back').disabled = false
       }
     }
-    review.showModal()
+    if (!review.open) review.showModal()
+    review.scrollTop = 0
   }
   action.onclick = () => {
     if (ownershipUnavailable) return syncItems()
@@ -340,7 +411,6 @@ export async function characters(scene, renderer, stopMovement, account, visitWo
     }
     if (dialog.open) void syncItems()
   }
-  $('back').onclick = () => review.close()
   $('reset').onclick = () => {
     character = profile.character
     look = profile.outfit(character)

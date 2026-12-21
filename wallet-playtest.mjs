@@ -1,6 +1,6 @@
 import { truckDay, truckLoads } from './src/truck.js'
 import proposal from './skins.json' with { type: 'json' }
-import { encodeShop } from './src/skin-store.js'
+import { encodeShop, packs } from './src/skin-store.js'
 import { heroes } from './src/outfits.js'
 import {
   getTransactionDecoder,
@@ -64,7 +64,7 @@ try {
   const assets = new Map(
     heroes
       .slice(1)
-      .filter((id) => !['sol', 'loader'].includes(id))
+      .filter((id) => !['sol', 'loader', 'pudgy-blue', 'pudgy-pink', 'pengu'].includes(id))
       .map((id) => [id, sessionSigner().wallet]),
   )
   const reward = await assetAddress('loader')
@@ -113,7 +113,7 @@ try {
     } else if (method === 'sendTransaction') {
       const tx = getTransactionDecoder().decode(Buffer.from(params[0], 'base64'))
       const msg = getCompiledTransactionMessageDecoder().decode(tx.messageBytes)
-      const [ix] = msg.instructions
+      const ix = msg.instructions.find((i) => msg.staticAccounts[i.programAddressIndex] === program)
       assert.equal(msg.staticAccounts[ix.programAddressIndex], program)
       const payer = msg.staticAccounts[0]
       assert.ok(ed25519.verify(tx.signatures[payer], tx.messageBytes, bs58.decode(payer)))
@@ -143,6 +143,18 @@ try {
           farm.writeUInt32LE(revision, 178)
           farm[182]++
           backups++
+        }
+      } else if (ix.data[0] === 19) {
+        assert.equal(payer, address)
+        assert.ok(!er)
+        assert.equal(ix.data[1], 2)
+        assert.equal(Buffer.from(ix.data).readBigUInt64LE(10), 950_000_000n)
+        const keys = Array.from(ix.accountIndices, (index) => msg.staticAccounts[index])
+        assert.equal(keys[5], proposal.feeWallet)
+        assert.equal(keys[6], configAddress)
+        for (const [i, { id }] of packs[1].items.entries()) {
+          assert.equal(keys[7 + i], await assetAddress(id, ix.data.slice(2, 10)))
+          assets.set(id, keys[7 + i])
         }
       } else if (ix.data[0] === 18) {
         assert.equal(payer, address)
@@ -317,6 +329,20 @@ try {
     await page.locator('#wallet-back').tap()
     await page.locator('#account').waitFor({ state: 'hidden' })
     await tap('#gear')
+    await page.locator('#packs').tap()
+    await page.screenshot({ path: 'test-results/local-packs.png', animations: 'disabled' })
+    await page.locator('button[data-pack="1"]').tap()
+    await wait('buy-title', 'Mint 4 characters?')
+    await tap('#confirm')
+    await page.locator('button[data-pack="1"]:disabled').waitFor()
+    await tap('#back')
+    for (const { id } of packs[0].items) await waitForTestSkin(id)
+    async function waitForTestSkin(id) {
+      await page.waitForFunction(
+        (id) => document.querySelector('[data-item="' + id + '"] small')?.textContent === 'Test',
+        id,
+      )
+    }
     await page.locator('[data-slot=hats]').tap()
     await tap('[data-item=sprout]')
     await wait('resume', 'Save & play')
@@ -840,6 +866,21 @@ try {
   assert.equal(approvals, 2)
   page.off('request', track)
   console.log('Adventure map without a separate practice tab OK')
+  await tap('#gear')
+  await page.locator('#packs').tap()
+  await page.locator('button[data-pack="2"]').tap()
+  await wait('confirm', 'Mint · 0.95 SOL')
+  await page.screenshot({ path: 'test-results/pack-checkout.png', animations: 'disabled' })
+  await tap('#back')
+  assert.equal(approvals, 2)
+  await page.locator('button[data-pack="2"]').tap()
+  await tap('#confirm')
+  await page.locator('button[data-pack="2"]:disabled').waitFor()
+  assert.equal(approvals, 3)
+  await tap('#back')
+  await page.locator('#settings [data-dismiss]').tap()
+  await page.locator('#settings').waitFor({ state: 'hidden' })
+  console.log('Penguins pack, cancel, one wallet signature and three NFTs OK')
   // Card order can differ from the stable on-chain IDs.
   const characterNumber = (id) => catalog.characters.findIndex((entry) => entry.id === id) + 1
   for (const [id, hero] of [
@@ -1020,7 +1061,7 @@ try {
   assert.equal(farm.readUInt32LE(178), beforeBackup)
   assert.equal(farm.readUInt32LE(73), beforeBackup)
   assert.equal(delegated, true)
-  assert.equal(approvals, 4)
+  assert.equal(approvals, 5)
   console.log('Page hide commits once and preserves the gameplay session OK')
   await wait('hire-price', '500 coins')
   assert.ok(await page.locator('#helper-art canvas').isVisible())
@@ -1142,7 +1183,7 @@ try {
   await tap('#connect')
   await page.locator('#wallet:not(.linked)').waitFor({ state: 'visible' })
   assert.equal(delegated, false)
-  assert.equal(approvals, 4)
+  assert.equal(approvals, 5)
   await wait('sign-title', 'Pocket Harvest')
   // An external wallet browser follows the restore link without granting a tutorial delivery.
   await page.evaluate(() => localStorage.clear())
@@ -1160,7 +1201,7 @@ try {
   assert.ok(await page.locator('#account').isHidden())
   assert.equal(await page.locator('#gear').getAttribute('data-current'), 'sol')
   assert.equal(farm[475], restoredZone)
-  assert.equal(approvals, 5)
+  assert.equal(approvals, 6)
   assert.deepEqual(errors, [])
   console.log('Wallet onboarding, mint, reload and session-signed exit OK')
 } finally {

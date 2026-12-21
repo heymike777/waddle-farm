@@ -7,7 +7,7 @@ import { join } from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
 import assert from 'node:assert/strict'
 import { program, storeFor, farmFor, sessionSigner, rpc, chapterSize } from '../src/chain.js'
-import { encodeShop } from '../src/skin-store.js'
+import { encodeShop, packs } from '../src/skin-store.js'
 import proposal from '../skins.json' with { type: 'json' }
 const url = 'http://127.0.0.1:18897'
 const buyer = sessionSigner(),
@@ -131,6 +131,32 @@ try {
     'fee wallet',
     (await balance(fees)) - before,
   )
+  const startPacks = await balance(fees)
+  const ducks = { ...packs[0], feeWallet: fees }
+  for (const change of [
+    { id: 99 },
+    { price: 1 },
+    { feeWallet: wallet },
+    { items: ducks.items.slice(0, 3) },
+    { items: [...ducks.items.slice(0, 3), packs[1].items[0]] },
+  ]) {
+    await assert.rejects(
+      shop.buyPack(buyer, { ...ducks, ...change }),
+      /custom program error|invalid instruction data/i,
+    )
+    assert.equal(await balance(fees), startPacks)
+    assert.deepEqual((await shop.owned()).sort(), ['bonk', 'loader'])
+  }
+  for (const pack of packs) {
+    const previous = await balance(fees)
+    await shop.buyPack(buyer, { ...pack, feeWallet: fees })
+    assert.equal((await balance(fees)) - previous, pack.price)
+    const minted = await shop.proofs()
+    for (const item of pack.items) assert.ok(minted.has(item.id))
+    assert.equal(new Set(pack.items.map((item) => minted.get(item.id))).size, pack.items.length)
+    console.log(pack.name, pack.items.length, 'Core assets, payment', pack.price)
+  }
+  assert.equal((await shop.owned()).length, 9)
 } finally {
   if (child.exitCode === null) child.kill('SIGTERM')
 }

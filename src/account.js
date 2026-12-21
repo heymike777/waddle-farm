@@ -543,7 +543,7 @@ export async function connectFarm() {
       if (!matches()) await flush(14, { character, look, proofs })
       return !failed && matches()
     },
-    async buy(items) {
+    async buy(items, pack) {
       const reward = items.find((item) => item.trucks)
       if (reward && (state.truck?.completed ?? 0) < reward.trucks) throw Error('More full trucks required')
       if (local) {
@@ -566,7 +566,8 @@ export async function connectFarm() {
       if (owner.wallet !== wallet) throw Error('Wrong wallet')
       const existing = await shop.owned()
       if (items.some((item) => existing.includes(item.id))) throw Error('Refresh ownership')
-      await shop.buy(owner, items)
+      if (pack) await shop.buyPack(owner, pack)
+      else await shop.buy(owner, items)
       return inventory()
     },
     init(characters, stopMovement, hireGuide) {
