@@ -49,7 +49,7 @@ The order changes daily at 00:00 UTC. The **Leaderboard** tab shows this week an
 
 Tap the rabbit’s order to bring over the starter carrots. A gold ring marks a ripe carrot when the next order needs more. Walk over the plant to collect it. The speaker below Wardrobe controls music, action sounds, hints and usage reporting. These preferences stay in this browser. Sound starts after a gesture and pauses when the tab is hidden.
 
-Select a destination on the map, then choose **Go to**. Locked areas stay visible. Pay for land on the marked platform. **Warehouse** picks the closest unlocked entrance and guides the character through the door. Moving manually cancels the route.
+Select a destination on the map, then choose **Go to**. Moving manually cancels the route. Locked areas stay visible. Pay for land on the marked platform. To visit the warehouse, choose an unlocked farm marked 📦 and walk to the arrow at the teal-roofed barn.
 
 If a connected session loses the network, the game pauses and checks MagicBlock again when connectivity returns. A successful read triggers a reload from confirmed state. An expired or replaced session requires signing in again. Unconfirmed actions may be missing. The client never automatically resubmits those transactions.
 

@@ -26,14 +26,6 @@ export function farmMap(account, roster, stop, player, navigate) {
     panel.close()
     void navigate(selectedId)
   }
-  $('map-store').onclick = () => {
-    const distance = (p) => Math.hypot(p.x - here.x, p.z - here.z)
-    const nearest = places
-      .filter((p) => entrances.has(p.id) && unlocked(account.state, p.id))
-      .sort((a, b) => distance(a) - distance(b))[0]
-    panel.close()
-    void navigate(nearest.id, true)
-  }
   const steps = [1, 1.5, 2, 3, 4]
   let zoom, here, atlas, frontier, selectedId
   const entries = places.map((point) => {

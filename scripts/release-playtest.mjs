@@ -2,6 +2,7 @@ import { chromium } from 'playwright'
 import { preview } from 'vite'
 import { mkdir } from 'node:fs/promises'
 import { strict as assert } from 'node:assert'
+import { entrances } from '../src/warehouse.js'
 const dir = 'test-results/release'
 await mkdir(dir, { recursive: true })
 const browser = await chromium.launch({ channel: 'chrome', args: ['--enable-unsafe-swiftshader'] })
@@ -72,6 +73,8 @@ try {
   })
   await page.reload()
   await tap('#map-button')
+  assert.equal(await page.locator('#farm-map button').filter({ hasText: /Warehouse/ }).count(), 0)
+  assert.equal(await page.locator('#map-key button[aria-label*="Warehouse entrance"]').count(), 4)
   await tap('#map-key button:nth-child(2)')
   assert.ok(await page.locator('#map-go').isDisabled())
   await tap('#map-close')
@@ -85,23 +88,28 @@ try {
   await tap('#map-go')
   await page.waitForFunction(() => JSON.parse(localStorage['pocket-harvest.local.v1']).active === 1)
   console.log('Hints, audio settings, locked land, celebration and travel OK')
-  for (const zone of [1, 2, 5, 9]) {
-    if (zone !== 1) {
-      await page.evaluate((zone) => {
+  for (const [zone, door] of entrances) {
+    // Approach each barn from outside its door, just as a player would.
+    const position = zone === 0 ? { ...door, x: door.x + 1 } : { ...door, z: door.z + 1 }
+    const direction = zone === 0 ? 'ArrowLeft' : 'ArrowUp'
+    await page.evaluate(
+      ({ zone, position }) => {
         const k = 'pocket-harvest.local.v1',
           p = JSON.parse(localStorage[k])
         p.frontier = 9
         p.active = zone
+        p.fields[zone].position = position
         localStorage[k] = JSON.stringify(p)
-      }, zone)
-      await page.reload()
-    }
+      },
+      { zone, position },
+    )
+    await page.reload()
     await visible('#wallet.linked')
-    await tap('#map-button')
-    await tap('#map-store')
+    await page.keyboard.down(direction)
     await visible('body.indoors')
+    await page.keyboard.up(direction)
     console.log('Warehouse from zone', zone, 'OK')
-    if (zone === 1) await shot('warehouse')
+    if (zone === 0) await shot('warehouse')
   }
   // Serve the very same build through a mocked secure origin. Nothing is sent to production.
   const posts = []

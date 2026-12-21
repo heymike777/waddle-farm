@@ -168,19 +168,14 @@ const truck =
   saved?.version === 3 && freightPanel(account, roster, stopMovement, visitTruck, () => carried(inventory))
 installSettings(stopMovement)
 if (truck) farmMap(account, roster, stopMovement, player, navigate)
-async function navigate(id, warehouse) {
+async function navigate(id) {
   if (room || paused() || gameModes.active || !canSupply()) return toast('Finish your current action first')
   if (id === 'shop') return visitWorkshop()
   if (id === 'dock') return visitTruck()
   if (!unlocked(account.state, id)) return
   if (stage !== id) await travelTo(id)
   if (stage !== id) return
-  if (warehouse) {
-    const door = entrances.get(id)
-    depotHold = 0
-    if (atWorkshop()) return leaveWorkshop(door)
-    aim(door.x, door.z)
-  } else if (atWorkshop()) leaveWorkshop()
+  if (atWorkshop()) leaveWorkshop()
   else aim(0, 0.81)
 }
 let road,

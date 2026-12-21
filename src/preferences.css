@@ -75,7 +75,7 @@
 }
 #connection button,
 #options button,
-#map-routes button {
+#map-go {
   background: linear-gradient(#aff34b, #67b31a);
   border: 3px solid #347416;
   box-shadow:
