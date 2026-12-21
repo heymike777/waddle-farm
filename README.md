@@ -1,6 +1,8 @@
 # Pocket Harvest
 
-A 3D farming game built with Three.js and Vite. Fill your backpack at the carrot patch and bring carrots to the rabbits at the stall. Upgrade capacity at the Gear Workshop. Buyers pay once their entire order has arrived.
+A 3D farming game built with Three.js and Vite. On Devnet, MagicBlock runs the farm economy and commits progress to Solana. Fill your backpack at the carrot patch and bring carrots to the rabbits at the stall. Upgrade capacity at the Gear Workshop. Buyers pay once their entire order has arrived.
+
+[Play on Devnet](https://pocket-harvest-tau.vercel.app/) · [Try the wallet-free demo](https://pocket-harvest-tau.vercel.app/?demo=1) · [MagicBlock architecture](#magicblock-architecture) · [Verify a save](#verify-a-save)
 
 ## Game modes
 
@@ -144,18 +146,105 @@ Wallet icons come from the [Jupiter Mobile website](https://jup.ag/mobile/) and 
 
 ![First delivery and wallet sign-in](preview/signin.png)
 
-## State and authority
+## MagicBlock architecture
 
-Vercel serves static files. The browser uses [Solana Kit and RPC](src/chain.js) directly. No application server, database, or custodial wallet is required.
+Each wallet has **one farm account for all ten zones**, a program-derived address (PDA) based on the wallet's public key. During play, the [Pocket Harvest Rust program](program/src/lib.rs) runs on a MagicBlock Ephemeral Rollup (ER). It validates actions and computes their results. Solana Devnet holds the latest committed copy of the farm and the player's Metaplex Core assets. Vercel serves the static game. The [browser client](src/chain.js) talks directly to [both RPC endpoints](#devnet-rpc-configuration), with no application database or backend signer.
 
-- The [Rust program](program/src/lib.rs) runs on [Devnet](https://explorer.solana.com/address/2s5yq8Yt8ow1G9Wy7wtmH6NeVJoNA1HcJLZDHjTxVnvW?cluster=devnet) and [MagicBlock](https://docs.magicblock.gg/pages/get-started/use-cases/games). A wallet signs to initialize or resume its farm PDA (seeds `farm`, wallet public key). Delegation targets the EU validator. The wallet may replace a lost session key. A four-hour gameplay key stays in sessionStorage in the tab and can harvest, deliver, hire, travel and close the session. It has no authority over the player's assets.
-- The 1,190-byte v3 profile keeps the 486-byte v2 layout for the first two farms, session, revision and global progression. Eight 88-byte [production records](program/src/chapter.rs) store balances, stock, upgrades, queued jobs, timestamps, partial orders, stars, XP and island-specific counters in the same PDA. A wallet-signed delegation on Solana upgrades v1 and v2 accounts in place. If an old account is still delegated, use **Save to Solana & sign out** in **My farm** and reconnect once to enable the new zones.
-- The rollup checks travel against the last purchased zone. The ledger in bytes 174–177 of the first FD1 field stores a format tag, the highest accessible zone and the partial payment toward the next one. Tag 2 marks the updated economy. Eleven Unix deadlines in seconds occupy bytes 185–224 and 384–387. Profiles without this ledger keep their previously unlocked route on the first update. Crop order sizes depend on the local sales count. The two 199-byte field records now use a trailing FD1 tag and 20 relative millisecond timers. Migration pools old coin balances once and preserves all previously purchased backpack levels. Prior mixed orders keep their historical XP. Old Potato Hills inventory and partial orders count toward potato deliveries. The program validates revision, distance, time, harvest and sale rules before updating the state. Movement and effects are predicted locally. Each batch is confirmed on the rollup. Explicit exit requests one final [commit and undelegation](https://docs.magicblock.gg/pages/ephemeral-rollups-ers/introduction/fees-and-commit-economics) and waits for the revision on Solana.
-- Instruction 13 requests an explicit MagicBlock commit from the current session. It can only snapshot the latest farm. It never advances the gameplay revision. FD1 bytes 178–184 store the last requested revision (u32), count (u8) and lifetime completed trucks (u16). Only the checkpoint budget resets on fresh delegation and survives signer rotation. The browser checks the Solana account before showing success and retries failures independently of gameplay. It uses a short-lived cached rollup blockhash and keepalive writes during page dismissal.
-- The [MagicBlock fee model](https://docs.magicblock.gg/pages/ephemeral-rollups-ers/introduction/fees-and-commit-economics) permits ten ordinary commits per delegation with the current fee payer. The scheduler reserves the last one for page dismissal. The final save and undelegation remains available. Additional commits can reduce the refundable Devnet deposit. The program does not rely on [the inactive commit frequency parameter](https://github.com/magicblock-labs/delegation-program/issues/239).
-- The guest tutorial is local and can be skipped outside the UI. Each wallet starts with a fixed 16 non-redeemable coins once. The program never imports client balances. Valid input sequences cannot prove human play. Real rewards would require abuse controls, issuance limits, a separate replay-safe claim mechanism, and an independent security review.
-- Paid cosmetics are [Metaplex Core](https://www.metaplex.com/docs/smart-contracts/core/create-asset) assets in the [Devnet collection](https://explorer.solana.com/address/GYMkSfEC34ZMigYyxpFENhHvjgpP12KATNqjBCGTNw7j?cluster=devnet). The wallet signs one atomic checkout. The program checks each skin against the on-chain [shop settings](#configuring-skins-on-devnet) and mints directly to the buyer. The 11 accessories still use the fixed Devnet price list and original treasury. Network fees, account rent and minting fees are extra. The UI reads the Core owner, collection and metadata URI on login, opening Wardrobe, refocus and purchase. Ownership travels with the asset. Instruction 14 updates the active character and their four equipped slot IDs using the session key, current revision and read-only Core proof accounts for the hero and paid slots in order. Field two stores presets at offsets 388–423, followed by the wardrobe tag and selected character ID at 424–427. Saving any character with ID 19 or higher for the first time converts the 18 two-byte WD1 presets to WD2. WD2 holds up to 27 presets, three per little-endian 32-bit word. Each ten-bit preset stores hat and pack IDs in three bits each, then zero-based glasses and effect indices in two bits each. Zero means no preset. IDs are append-only in [outfits.js](src/outfits.js). The next Solana checkpoint includes these preferences. They confer no ownership or gameplay benefits. The static metadata and artwork are served from this project's Vercel domain.
-- This is a prototype. Public endpoints can rate-limit requests. Devnet data and mutable metadata are unsuitable for permanent purchases. Wallet support for signing rollup transactions can vary.
+**Try it live** with [Restore my farm or New game](#solana-devnet). The wallet-free demo and the default localhost test wallet simulate the economy entirely in the browser. Numbers in parentheses below identify [program instructions](program/src/lib.rs).
+
+```mermaid
+sequenceDiagram
+    participant W as Player wallet
+    participant B as Browser
+    participant L as Solana Devnet
+    participant E as MagicBlock EU
+    B->>L: Look up the wallet's farm PDA
+    alt New or undelegated farm
+        W->>B: Sign setup with the session public key
+        B->>L: Initialize or reopen the farm (9)
+        L->>E: Delegate the farm account
+    else Already delegated
+        B->>E: Read the live farm and check the session
+        opt Missing or expired session key
+            W->>B: Sign a replacement session
+            B->>E: Rotate the session key (6)
+        end
+    end
+    loop Gameplay
+        B->>E: Send signed actions and expected revision
+        E-->>B: Confirm transaction
+        B->>E: Read the next farm revision
+    end
+    opt Checkpoint while playing
+        B->>E: Request a snapshot (13)
+        E->>L: Commit the latest state and keep delegation
+        B->>L: Verify the checkpoint revision
+    end
+    opt Save to Solana and sign out
+        B->>E: Finish queued actions and request exit (3)
+        E->>L: Commit and undelegate
+        B->>L: Verify program ownership and the final revision
+    end
+```
+
+### How a sale works
+
+At Sunny Coop the first customer wants two eggs. Deliver one and the program records a partial order. Deliver the second and it credits **24 coins** once. The browser sends the stall interaction, position, time and expected revision. The [production code](program/src/chapter.rs) checks the visit, consumes the eggs and calculates the payout from the [economy rules](src/economy.json). A repeat submission carrying the old revision fails.
+
+The browser draws movement, camera motion and pickup effects locally. Only interactions need transactions. The [action queue](src/account.js) groups garden actions after 200 ms of inactivity or at ten actions, and flushes pending garden actions before a different operation. A session key signs each transaction, so the player can keep moving without approving every harvest. The client confirms the transaction and reads the next revision from the ER.
+
+### State and authority
+
+| Operation | Signer and execution | What changes |
+| --- | --- | --- |
+| Open a farm (9) | Owner wallet on Solana | Creates or upgrades the farm PDA, registers a four-hour session and delegates to the EU validator. A new farm starts with one delivery and 16 coins. Tutorial balances are never imported. |
+| Rotate session (6) | Owner wallet on the ER | Replaces the previous session key. A tab with a valid key in `sessionStorage` can resume without this instruction. |
+| Farm and expand (1, 7, 10–12, 16) | Session key on the ER | Updates crops, orders, travel, land payments, [production](program/src/chapter.rs), helper shifts, [transport](program/src/supply.rs) and [warehouse stock](program/src/warehouse.rs). |
+| Load the truck (15) | Session key on the ER | The [truck program logic](program/src/truck.rs) uses the network clock, subtracts accepted goods and records crystals and completed loads. |
+| Equip an outfit (14) | Session key on the ER | [Verifies Core proofs](program/src/skins.rs) and saves the selected character and equipment IDs. |
+| Buy or claim (5, 18) | Owner wallet on Solana | Checks the price or reward eligibility and mints [Metaplex Core](https://www.metaplex.com/docs/smart-contracts/core/create-asset) assets directly to the wallet. The session key cannot spend the owner's SOL or transfer their NFTs. |
+
+The **leaderboard** is a read-only view. [RPC queries](src/chain.js) fetch live ER farms, delegated Solana snapshots and signed-out Solana farms. The client verifies each farm address and [keeps the highest revision per wallet](src/truck.js) before ranking this week or last week. If a source fails, the result is marked partial.
+
+### Checkpoints and recovery
+
+**An ER confirmation and a Solana checkpoint are separate events.** A sale can already be confirmed on MagicBlock while the Solana snapshot still shows the previous balance. Reconnecting with the same wallet reads the live ER account while the farm remains delegated. Connecting from a new device replaces the old tab's signing key.
+
+| Event | Behavior |
+| --- | --- |
+| Active tab | The [scheduler](src/autosave.js) checks every 10 seconds. Changed farms are eligible after one minute, then 30 minutes after each successful checkpoint. After a failure it retries in one minute. Gameplay can continue. |
+| Checkpoint (13) | The program commits the latest revision without advancing it. Repeating a request for the same unchanged state uses no extra checkpoint. The client polls Solana for the checkpoint marker before reporting success. |
+| Tab hidden or closed | The browser flushes pending actions and requests a checkpoint of confirmed state. It tries again if the queue finishes in time. Closing the browser can interrupt this work. Unconfirmed actions may be lost. |
+| Explicit sign-out (3) | **Save to Solana & sign out** drains the queue, clears the session on the ER, commits and undelegates. The client waits for the farm to return to the game program on Solana at the expected revision. |
+
+Pocket Harvest uses the [MagicBlock SDK](program/Cargo.toml) with explicit commit requests and no delegated fee payer. The [ten ordinary commits per delegation](https://docs.magicblock.gg/pages/ephemeral-rollups-ers/introduction/fees-and-commit-economics) limit applies to checkpoints. Gameplay transactions can continue after that limit. Scheduled saves stop at nine to leave room for a page exit or reward claim. A final commit and undelegation remains available. A new delegation resets the count while session rotation preserves it. Commit charges can reduce the refundable delegation deposit.
+
+### Verify a save
+
+To check the full path with a disposable funded Devnet wallet, follow the [test keypair setup](#build-and-test). These commands use the same test wallet across two processes.
+
+```sh
+# Writes to Devnet and spends test SOL. Rotate the key, play and sign out.
+node scripts/devnet.mjs --adventure --coop --rotate
+
+# Read the Solana account, check equipped assets and compare both weekly scores.
+node scripts/devnet.mjs --verify
+```
+
+The [live test](scripts/devnet.mjs) compares the farm records, wardrobe and truck before and after signing out. The second command reads the Solana account without a gameplay session and checks that the game program owns it again. A farm still delegated to MagicBlock must finish signing out before this check can pass.
+
+<details>
+<summary>Program addresses, account layout and migrations</summary>
+
+- [Pocket Harvest on Solana Devnet](https://explorer.solana.com/address/2s5yq8Yt8ow1G9Wy7wtmH6NeVJoNA1HcJLZDHjTxVnvW?cluster=devnet) uses program ID `2s5yq8Yt8ow1G9Wy7wtmH6NeVJoNA1HcJLZDHjTxVnvW`. The farm program-derived address (PDA) uses seeds `[b"farm", wallet_public_key_bytes]`. The EU validator is `MEUGGrYPxKk17hCr7wpT6s8dtNokZj5U2L57vjYMS8e`. The ER RPC is `https://devnet-eu.magicblock.app`.
+- The [v3 decoder](src/chain.js) reads 1,190 bytes. The first 486 bytes retain the v2 layout with two 199-byte garden records. Eight 88-byte production records follow. A wallet-signed delegation upgrades v1 and v2 accounts in place. Sign out and reconnect to upgrade a delegated legacy farm.
+- The FD1 gardens store 20 relative millisecond timers each. Bytes 174–177 hold the economy tag, land frontier and partial payment. Bytes 178–184 store the checkpoint revision (u32), count (u8) and lifetime truck completions (u16). Eleven helper deadlines occupy bytes 185–224 and 384–387. Migration preserves previous unlocks, backpack levels, pooled coins, historical XP and partial potato orders.
+- Wardrobe presets occupy bytes 388–423, followed by the format tag and selected character at 424–427. Saving character 19 or higher converts 18 two-byte WD1 presets to WD2. WD2 packs three ten-bit presets per little-endian 32-bit word for up to 27 characters. Hat and pack use three bits each. Glasses and effects use two bits each. Zero means no preset. [IDs are append-only](src/outfits.js).
+- The [Devnet collection](https://explorer.solana.com/address/GYMkSfEC34ZMigYyxpFENhHvjgpP12KATNqjBCGTNw7j?cluster=devnet) holds the cosmetic assets. The UI checks owner, collection and metadata URI on login, opening Wardrobe, refocus and purchase. The 11 accessories have fixed prices and the original treasury. Characters use the [on-chain shop settings](#configuring-skins-on-devnet). Vercel hosts the artwork and metadata.
+
+</details>
+
+**Prototype limits.** Public RPCs can rate-limit reads and wallet support for ER signing varies. Devnet data and mutable metadata are unsuitable for permanent purchases. Valid actions cannot prove human play. Real rewards would require abuse controls, issuance limits, replay protection for claims and independent security review.
 
 ![Minting an accessory](preview/wardrobe.png)
 
@@ -198,7 +287,7 @@ For the regular wallet flow, open [Devnet mode](http://127.0.0.1:5183/?wallet=de
 Copy [.env.example](.env.example) to `.env.local` if needed. Restart Vite after changing the file.
 
 - `FRONTEND_RPC_URL` is public. Vite embeds it in both web and standalone builds. Set it in Vercel for hosted builds.
-- `BACKEND_RPC_URL` is private. Only the Node Devnet script reads it, preferring the process environment over `.env.local`. Keep it out of browser configuration and static deployments.
+- `BACKEND_RPC_URL` is private. The [Node RPC helper](scripts/backend-rpc.mjs) reads it for Devnet tests and shop administration, preferring the process environment over `.env.local`. Keep it out of browser configuration and static deployments.
 
 Each endpoint independently defaults to the public Solana Devnet RPC. Gameplay on the MagicBlock rollup uses its own endpoint.
 
