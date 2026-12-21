@@ -20,6 +20,38 @@ export const imports = (i) => (couriers.includes(i) ? bins[i].slice(i === 9 ? 0 
 export const limit = (d) => storageLimits[d.level]
 export const reserve = (d) => [0, 10, limit(d)][d.policy]
 export const journey = (i, id) => 3 + Math.abs(rank(i) - rank(source(id))) * 3
+
+// The ledger still chooses the recipe and validates every load. Give priority
+// to the first cart back, deferring surplus trips above one starter cart of stock.
+export function dispatchOrder(carts, fields, now) {
+  for (const c of carts) {
+    const field = fields[c.i]
+    const d = field.depot
+    c.arrival = (c.second ? d.second : d)?.arrival ?? 0
+    c.request = cargo(fields, c.i, now, c.second)
+    c.surplus = false
+    if (!c.request) continue
+    const { id } = c.request
+    const other = c.second ? d : d.second
+    const incoming = other?.id === id ? other.load : 0
+    const have = d.stock[id] + incoming + (field.assistant?.stock[id] ?? 0)
+    c.surplus = have > cartLimits[0]
+    // Keep a cart available for the missing half of the dairy recipe. A trip
+    // for surplus carrots can otherwise miss several successive wheat cuts.
+    if (c.i === 5 && c.second && c.surplus && other.until > now) {
+      const [missing, count] = dairyInputs.find(([item]) => item !== id)
+      const competing = couriers.some((zone) => {
+        if (zone === c.i || !imports(zone).includes(missing)) return false
+        const dest = fields[zone].depot
+        return dest.until > now || dest.second?.until > now
+      })
+      if (competing && d.stock[missing] + (field.assistant?.stock[missing] ?? 0) < count)
+        c.request = undefined
+    }
+  }
+  return carts.sort((a, b) => Number(a.surplus) - Number(b.surplus) || a.arrival - b.arrival)
+}
+
 export function readSupply(fields, data) {
   // Reclaimed field clocks. Never treat pre-migration plot data as goods.
   const bytes = new Uint8Array(148)

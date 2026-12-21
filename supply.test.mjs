@@ -2,15 +2,32 @@ import { entrances, hallPads, warehouseState } from './src/warehouse.js'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { localFarm } from './src/local-farm.js'
-import { sitesAt, source, couriers, imports, journey, cargo, limit, bins, gardenRequest, needsStock } from './src/supply.js'
+import {
+  sitesAt,
+  source,
+  couriers,
+  imports,
+  journey,
+  cargo,
+  dispatchOrder,
+  limit,
+  bins,
+  gardenRequest,
+  needsStock,
+} from './src/supply.js'
 import { farmhand, handAction, stepHand, storedBasket } from './src/farmhand.js'
 import { orderSize } from './src/market.js'
 import { route, rank, unlocked } from './src/estate.js'
 import { station, plots, buildSites } from './src/work-sites.js'
-import { backpackContents } from './src/backpack.js'
+import { backpackContents, capacity } from './src/backpack.js'
 import { itinerary, bridgeX, south, across, offset, adjacent } from './src/roads.js'
 import { sale } from './src/rules.js'
-import { feeder, nests } from './src/coop.js'
+import { basket, contact, feeder, nests, penAt } from './src/coop.js'
+import { atJob, jobPoint, worldJobs } from './src/chapter.js'
+import { dock, truckDay, truckGoods } from './src/truck.js'
+import { simulate } from './scripts/crew.mjs'
+import { Group } from 'three'
+import { logistics } from './src/depot.js'
 
 function game(t) {
   let at = 1900000000000,
@@ -41,6 +58,8 @@ function game(t) {
     edit,
     reload: () => edit(() => {}),
     go: (i) => send(7, i),
+    garden: (type, plot) => send(1, [{ type, plot, ...(type === 'pick' ? plots[plot] : sale), at }]),
+    unload: () => send(15, { ...dock, at, day: truckDay(at) }),
     tend: (h, plot) => send(1, [{ type: 'hand', zone: 0, at, plot, x: h.x, z: h.z }]),
     visit(
       zone,
@@ -57,6 +76,143 @@ function game(t) {
     },
   }
 }
+
+test('a second dairy cart waits for contested wheat instead of adding to surplus carrots', (t) => {
+  const g = game(t)
+  const { fields } = g.s
+  const dairy = fields[5].depot
+  const coop = fields[2].depot
+  const carts = [{ i: 2, second: false }, { i: 5, second: true }]
+  dairy.until = dairy.second.until = coop.until = g.now + 60
+  dairy.stock[1] = fields[0].depot.stock[1] = 8
+  const dairyCart = carts[1]
+  dispatchOrder(carts, fields, g.now)
+  assert.equal(dairyCart.request, undefined)
+  fields[8].depot.stock[0] = 4
+  coop.arrival = g.now - 1
+  assert.equal(dispatchOrder(carts, fields, g.now)[0], dairyCart)
+  assert.deepEqual(dairyCart.request, { id: 0, n: 4 })
+  coop.arrival = 0
+  dairy.id = 0
+  dairy.load = 6
+  assert.equal(dispatchOrder(carts, fields, g.now)[0].i, 2)
+})
+
+test('a parked cart gives the priority cart time to reach the wheat pickup', (t) => {
+  const g = game(t)
+  const { fields } = g.s
+  const deliveries = []
+  const routes = logistics(new Group())
+  function tick() {
+    g.skip(0.05)
+    routes.tick(g.s, 0.05, g.now, null, (_, zone) => deliveries.push(zone))
+  }
+  const coop = fields[2].depot
+  coop.until = g.now + 60
+  coop.arrival = g.now - 2
+  fields[8].depot.stock[0] = 4
+  for (let j = 0; j < 20; j++) tick()
+  assert.equal(deliveries[0], 2)
+  deliveries.length = 0
+  fields[5].depot.until = coop.until
+  for (let j = 0; j < 20 && !deliveries.length; j++) tick()
+  assert.equal(deliveries[0], 5)
+})
+
+test('two upgraded carts per destination supply every production line from empty shelves', () => {
+  const { rows } = simulate(route, { carts: 2, max: true, level: 2, cart: 2 })
+  for (const zone of couriers) {
+    for (const id of imports(zone))
+      assert.ok(rows[zone].delivered[id] > 0, 'Zone ' + zone + ' never received product ' + id)
+  }
+})
+
+test('starter equipment can supply all ten markets, every pastry and every truck product from crops', (t) => {
+  const g = game(t)
+  // Use only contacts the player can trigger. No stock, timers or orders are injected.
+  function visit(zone, p, product) {
+    g.skip(5)
+    if (g.s.active !== zone) g.go(zone)
+    if (zone === 2 || zone === 3) {
+      const job = contact(g.s, p, g.now, zone)
+      assert.ok(job, 'No pen contact in zone ' + zone)
+      return g.work(job.op, p, job.arg)
+    }
+    if (plots.includes(p)) return g.work(0, p)
+    const job = worldJobs(zone, g.s, g.now).find((j) => !j.disabled && atJob(zone, g.s, j, p))
+    assert.ok(job, 'No available job in zone ' + zone + ' at ' + JSON.stringify(p))
+    if (product !== undefined) assert.equal(job.product, product)
+    return g.work(job.op, p, job.arg)
+  }
+  function batch(zone, op, product) {
+    const p = station(zone, op)
+    visit(zone, p, product)
+    g.skip(15)
+    visit(zone, p, product)
+  }
+  function wheat() {
+    g.skip(30)
+    for (const j of [0, 19, 9]) {
+      if (backpackContents(g.s.fields, g.s.active)[0] >= capacity(g.s)) break
+      visit(8, plots[j])
+    }
+  }
+  for (const zone of [0, 1]) {
+    if (zone) g.go(zone)
+    for (let j = 0; j < 6; j++) {
+      g.skip(3)
+      g.garden('pick', j)
+    }
+    for (let j = 0; j < 4; j++) {
+      g.skip(3)
+      g.garden('give')
+    }
+  }
+  wheat()
+  visit(8, sale)
+  visit(2, feeder)
+  for (let j = 0; j < 6; j++) {
+    g.skip(6)
+    const { eggs } = penAt(g.s, g.now)
+    assert.ok(eggs)
+    visit(2, nests.find((_, k) => eggs & (1 << k)))
+  }
+  visit(2, sale)
+  for (const j of [0, 1]) visit(3, plots[j])
+  visit(3, feeder)
+  g.skip(16)
+  visit(3, { ...basket, z: basket.z - 1.2 })
+  visit(3, sale)
+  wheat()
+  for (let j = 0; j < 3; j++) batch(5, 3, 5)
+  visit(5, sale)
+  // Mill three sacks per trip. Save extra loaves for the festival and truck.
+  for (let j = 0; j < 6; j++) {
+    wheat()
+    batch(4, 2, 4)
+    if (!j) visit(4, sale)
+    if (j >= 1 && j <= 4) batch(6, 4, 6)
+  }
+  visit(6, sale)
+  for (const pastry of [7, 8, 9]) {
+    batch(6, 4, pastry)
+    visit(6, sale)
+  }
+  for (const j of [0, 2, 8, 10, 16, 18, 0, 2]) visit(7, plots[j])
+  for (let j = 0; j < 5; j++) batch(7, 5, 11)
+  visit(7, sale)
+  for (let arg = 0; arg < 4; arg++) visit(9, jobPoint(9, g.s, { op: 7, arg }))
+  assert.deepEqual(g.s.stalls, [1, 1, 1, 1])
+  assert.equal(g.s.fields[6].flags & 15, 15)
+  assert.ok(g.s.fields.every((f) => f.sales > 0))
+  wheat()
+  g.go(0)
+  g.skip(10)
+  const bag = backpackContents(g.s.fields, 0)
+  for (const id of truckGoods) assert.ok(bag[id] > 0, 'Missing truck product ' + id)
+  assert.deepEqual(g.unload().truck.loaded, truckGoods.map((id) => bag[id]))
+})
+
 test('grain reserves cover all live routes, including goods already in transit', (t) => {
   const g = game(t)
   const fields = g.s.fields

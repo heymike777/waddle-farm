@@ -10,7 +10,7 @@ import { farmhand, handAction, stepHand, storedBasket } from '../src/farmhand.js
 import { localFarm } from '../src/local-farm.js'
 import { orderSize } from '../src/market.js'
 import { penHand, stepPenHand } from '../src/pen-hands.js'
-import { cargo, gardenRequest, imports, limit, quote, sitesAt, source, storageLimits } from '../src/supply.js'
+import { cargo, dispatchOrder, gardenRequest, imports, limit, quote, sitesAt, source, storageLimits } from '../src/supply.js'
 
 export function suppliers(destinations) {
   const zones = new Set(destinations)
@@ -121,11 +121,16 @@ export function simulate(
   }
   const clock = mock.method(Date, 'now', () => at)
   try {
-    const receivers = zones.filter((i) => imports(i).length)
+    const receivers = zones.filter((i) => imports(i).length).flatMap((i) =>
+      Array.from({ length: cartCount(i) }, (_, k) => ({ i, second: k === 1 })),
+    )
     for (let frame = 1; frame < shiftSeconds * fps; frame++) {
       at = start * 1000 + Math.round((frame * 1000) / fps)
       now = Math.floor(at / 1000)
-      for (const i of receivers) for (let k = 0; k < cartCount(i); k++) transport(i, k === 1)
+      for (const { i, second, request } of dispatchOrder(receivers, s.fields, now)) {
+        const d = s.fields[i].depot
+        if (request || (second ? d.second : d).load) transport(i, second)
+      }
       if (rows[8]) grainShift(grain, s, dt, null, send)
       for (const i of zones) {
         if (i === 8) continue

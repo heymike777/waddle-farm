@@ -33,7 +33,7 @@ Run `node scripts/economy.mjs --extra=9 --check` for one transporter per receivi
 |---|---:|---:|---:|---:|
 | One per receiving zone | 12,019 | 5,655 | 6,364 | 47.1% |
 | Second at Harvest Festival only | 14,203 | 5,715 | 8,488 | 40.2% |
-| Two per receiving zone | 12,303 | 5,955 | 6,348 | 48.4% |
+| Two per receiving zone | 13,859 | 5,955 | 7,904 | 43.0% |
 
 For each destination, hire its local crew and recursively hire every supplier once. Start with ripe crops, empty shelves, base buildings, 20 spaces per ingredient and five items per cart. Use shared stock, 60 steps per second, no player intervention and no network delay. The model uses the game's workers, cart loads, journey times, stop delays and local wallet. It approximates loading at the pickup point without plotting the cart through the scene.
 
@@ -41,6 +41,8 @@ For each destination, hire its local crew and recursively hire every supplier on
 - The cost of raw materials is the payroll to grow, process and deliver them. Charging their retail price as well would double-count the inputs. Forgone sales already reduce stall revenue. One-time purchases are excluded.
 - Each row is an independent run. Use the all-farms run for the shared estate. Adding rows would pay and credit the same wheat farm several times.
 - Workers set aside a starter load of wheat or a batch of three processed goods per active destination. Goods at the receiving depot and goods in transit count toward that target. The warehouse reserve still applies.
+- When carts compete for a pickup, destinations holding more than one starter cart of that product wait behind those running low. The count includes the depot, the production worker and the other cart's incoming load. Within each group, the cart that returned first gets priority.
+- With both dairy carts hired, the second waits for a missing ingredient when other routes are competing for it and the dairy already has a surplus of the other ingredient.
 
 For example, Honeybread Village needs flour, eggs and milk. The mill, coop and dairy share Wheat Fields. Milk also needs carrots. The local baker costs 240, the five supplier crews cost 2,330 and four single transporters cost 240. Total payroll is 2,810.
 

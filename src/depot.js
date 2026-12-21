@@ -8,7 +8,7 @@ import {
   cartLimits,
   sitesAt,
   source,
-  cargo,
+  dispatchOrder,
   journey,
 } from './supply.js'
 import { entrances, modes, warehouseState } from './warehouse.js'
@@ -190,16 +190,30 @@ export function logistics(actors) {
       return { b, i, second, goodsById }
     }),
   )
+  const claimed = new Set()
   function tick(s, dt, t, player, send) {
-    const now = Math.floor(Date.now() / 1000)
+    const time = Date.now() / 1000
+    const now = Math.floor(time)
     const fields = s.fields
-    for (const c of carts) {
+    claimed.clear()
+    for (const c of dispatchOrder(carts, fields, now)) {
       const { b, i, second, goodsById } = c,
         depot = fields[i].depot,
         d = second ? depot.second : depot
       b.base.position.y = -60
       if (!d) continue
-      const request = cargo(fields, i, now, second)
+      const request = c.request
+      // Allow the priority cart to walk the last metre before a cart already
+      // at the pickup point takes the load. Release it if the path is blocked.
+      const waiting = request && claimed.has(request.id)
+      if (!request) c.pickup = undefined
+      else if (!waiting && time >= d.arrival + 0.55) {
+        if (c.pickup !== request.id) {
+          c.pickup = request.id
+          c.holdUntil = time + 0.6
+        }
+        if (time < c.holdUntil) claimed.add(request.id)
+      }
       const id = d.load || d.arrival > now ? d.id : request?.id
       if (id === undefined || (!d.load && d.until <= now)) continue
       const from = source(id),
@@ -212,7 +226,7 @@ export function logistics(actors) {
       }
       const h = c.h
       const point = sitesAt(target)[d.load ? 1 : 0]
-      const remaining = Math.max(0, d.arrival - Date.now() / 1000)
+      const remaining = Math.max(0, d.arrival - time)
       if (remaining > 0) {
         c.traveling = true
         const u = 1 - Math.min(1, remaining / journey(i, id))
@@ -245,10 +259,10 @@ export function logistics(actors) {
             target === s.active ? player : null,
             penObstacles(target, fields[target]),
           ) &&
-          Date.now() / 1000 >= d.arrival + 0.55
+          time >= d.arrival + 0.55
         ) {
           if (d.load && depot.stock[id] < limit(depot)) send(h, i, second ? 16 : 7)
-          else if (request) send(h, i, second ? 15 : 6, id)
+          else if (request && !waiting) send(h, i, second ? 15 : 6, id)
         }
         if (s.active !== target) continue
       }
