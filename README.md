@@ -317,6 +317,9 @@ If a push produces no deployment, check **Settings → Git → Connected Git Rep
 
 ## Build and test
 
+- Run `node scripts/fps-playtest.mjs --before a726bed` to compare the current checkout with the version before the visibility fix in Chrome with mobile emulation. Add `--ios <booted-simulator-UDID>` for Safari in the iOS Simulator. Run one browser at a time, keeping it in the foreground. Omit `--before` to test the current checkout alone. Use `--reverse --out test-results/repeat.json` to check for run-order effects.
+- The FPS test builds temporary bundles in memory, opens all ten farms in an isolated demo and compares 13 hired workers and 10 transporters with the same farms running without staff. Each run has four seconds of warm-up and four seven-second samples covering Sunny Coop, the bridge, Milk Creek and the road to Windmill Fields. Reports in `test-results/fps-*.json` include frame intervals, p95 frame time, draw calls and triangle counts including shadow passes. These runs use the host GPU and local gameplay. They do not measure physical phone performance or network latency.
+
 - After building, `node scripts/release-playtest.mjs` checks mobile onboarding, sound controls, the map, unlocking land, all four warehouse entrances and anonymous counters using a mocked HTTPS origin. See [live shift checks](ECONOMY.md#live-browser-check) for the economy test.
 
 - `npm run build` creates the web build and a self-contained `dist/Waddle-Farm.html` for isolated offline playtests. File mode has no wallet or server rewards.
