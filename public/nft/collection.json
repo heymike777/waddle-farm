@@ -1,14 +1,14 @@
 {
-  "name": "Pocket Harvest",
-  "description": "Pocket Harvest wardrobe on Solana Devnet.",
-  "image": "https://pocket-harvest-tau.vercel.app/nft/collection.png",
-  "external_url": "https://pocket-harvest-tau.vercel.app/",
+  "name": "Waddle Farm",
+  "description": "Waddle Farm wardrobe on Solana Devnet.",
+  "image": "https://waddle-farm.vercel.app/nft/collection.png",
+  "external_url": "https://waddle-farm.vercel.app/",
   "attributes": [],
   "properties": {
     "category": "image",
     "files": [
       {
-        "uri": "https://pocket-harvest-tau.vercel.app/nft/collection.png",
+        "uri": "https://waddle-farm.vercel.app/nft/collection.png",
         "type": "image/png"
       }
     ]

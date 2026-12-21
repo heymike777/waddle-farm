@@ -25,7 +25,7 @@ test('wire IDs, program, catalogue and Core metadata agree for every non-starter
     const metadata = JSON.parse(readFileSync('public/nft/' + id + '.json'))
     assert.equal(metadata.name, name)
     if (activeSkinIds.includes(id)) assert.equal(catalog.characters.find((c) => c.id === id).name, name)
-    assert.equal(metadata.image, 'https://pocket-harvest-tau.vercel.app/nft/' + id + '.png')
+    assert.equal(metadata.image, 'https://waddle-farm.vercel.app/nft/' + id + '.png')
     const png = readFileSync('public/nft/' + id + '.png')
     assert.equal(png.readUInt32BE(16), 512)
     assert.equal(png.readUInt32BE(20), 512)

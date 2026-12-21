@@ -1,7 +1,7 @@
 {
-  "name": "farm",
+  "name": "waddle-farm",
   "version": "1.0.0",
-  "description": "",
+  "description": "A 3D farming game on Solana powered by MagicBlock Ephemeral Rollups.",
   "scripts": {
     "dev": "vite --host 127.0.0.1 --port 5183",
     "build": "vite build && node standalone.mjs",

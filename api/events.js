@@ -13,6 +13,6 @@ export default function collect(req, res) {
     !rows.every((row) => Array.isArray(row) && row.length === 3 && validEvent(row))
   )
     return res.status(400).end()
-  console.log(JSON.stringify({ source: 'pocket-harvest', events: rows }))
+  console.log(JSON.stringify({ source: 'waddle-farm', events: rows }))
   return res.status(204).end()
 }

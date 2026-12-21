@@ -517,7 +517,9 @@ export async function storeFor(wallet, endpoint = base) {
         continue
       const uri = new TextDecoder().decode(data.slice(offset + 4, end))
       const match = [...items, ...catalog.characters.slice(1)].find(
-        (item) => uri === 'https://pocket-harvest-tau.vercel.app/nft/' + item.id + '.json',
+        (item) =>
+          uri === 'https://waddle-farm.vercel.app/nft/' + item.id + '.json' ||
+          uri === 'https://pocket-harvest-tau.vercel.app/nft/' + item.id + '.json',
       )
       if (match) ids.set(match.id, pubkey)
     }

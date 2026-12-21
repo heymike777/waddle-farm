@@ -726,7 +726,7 @@ try {
   }
   await page.goto(url)
   await page.locator('#wallet').waitFor({ state: 'visible' })
-  await wait('sign-title', 'Pocket Harvest')
+  await wait('sign-title', 'Waddle Farm')
   await page.screenshot({ path: 'test-results/welcome.png', animations: 'disabled' })
   const demoCalls = []
   const watchDemo = (req) => {
@@ -782,7 +782,7 @@ try {
   assert.deepEqual(await otherSaves(), beforeDemo)
   await page.locator('#connect').tap()
   await page.waitForURL(url)
-  await wait('sign-title', 'Pocket Harvest')
+  await wait('sign-title', 'Waddle Farm')
   assert.equal(await page.evaluate(() => sessionStorage.getItem('pocket-harvest.demo.v1')), null)
   assert.deepEqual(await otherSaves(), beforeDemo)
   assert.deepEqual(demoCalls, [])
@@ -800,7 +800,7 @@ try {
     ),
   )
   await page.keyboard.press('Escape')
-  await wait('sign-title', 'Pocket Harvest')
+  await wait('sign-title', 'Waddle Farm')
   await page.locator('#new-game').tap()
   await page.locator('#account').waitFor({ state: 'hidden' })
   await wait('total', 0)
@@ -1220,7 +1220,7 @@ try {
   await page.locator('#wallet:not(.linked)').waitFor({ state: 'visible' })
   assert.equal(delegated, false)
   assert.equal(approvals, 5)
-  await wait('sign-title', 'Pocket Harvest')
+  await wait('sign-title', 'Waddle Farm')
   // An external wallet browser follows the restore link without granting a tutorial delivery.
   await page.evaluate(() => localStorage.clear())
   // Force a new document even when the previous page differs only by its hash.
@@ -1229,7 +1229,7 @@ try {
   await wait('sign-title', 'Restore my farm')
   assert.equal(await page.evaluate(() => sessionStorage.getItem('pocket-harvest.delivery')), null)
   await page.locator('#wallet-back').tap()
-  await wait('sign-title', 'Pocket Harvest')
+  await wait('sign-title', 'Waddle Farm')
   const restoredZone = farm[475]
   await page.locator('#restore-farm').tap()
   await page.locator('.wallet-choice.available').tap()

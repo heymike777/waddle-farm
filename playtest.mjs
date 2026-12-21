@@ -12,7 +12,7 @@ try {
   page.on('console', (e) => {
     if (e.type() === 'error') errors.push(e.text())
   })
-  await page.goto(process.env.FARM_URL || new URL('./dist/Pocket-Harvest.html', import.meta.url).href)
+  await page.goto(process.env.FARM_URL || new URL('./dist/Waddle-Farm.html', import.meta.url).href)
   const wait = async (id, value) =>
     page.waitForFunction(
       ([id, value]) => document.getElementById(id).textContent === value,

@@ -440,7 +440,7 @@ export async function connectFarm() {
   function welcome() {
     pickWallet = false
     lock(
-      'Pocket Harvest',
+      'Waddle Farm',
       'New games need a wallet after the first delivery. Demo progress stays in this tab.',
     )
     dialog.classList.add('welcoming')

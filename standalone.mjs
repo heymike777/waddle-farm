@@ -26,5 +26,5 @@ if (/(href|src)="\/assets\//.test(html)) throw new Error('Unbundled content')
 const licenses = ['three', '@fontsource/nunito']
   .map((pkg) => readFileSync('node_modules/' + pkg + '/LICENSE', 'utf8'))
   .join('\n')
-writeFileSync('dist/Pocket-Harvest.html', html + '\n<!--\n' + licenses + '\n-->')
+writeFileSync('dist/Waddle-Farm.html', html + '\n<!--\n' + licenses + '\n-->')
 writeFileSync('dist/LICENSES.txt', licenses)

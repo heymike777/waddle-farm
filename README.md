@@ -1,14 +1,14 @@
-# Pocket Harvest
+# Waddle Farm
 
 A 3D farming game built with Three.js and Vite. On Devnet, MagicBlock runs the farm economy and commits progress to Solana. Fill your backpack at the carrot patch and bring carrots to the rabbits at the stall. Upgrade capacity at the Gear Workshop. Buyers pay once their entire order has arrived.
 
-[Play on Devnet](https://pocket-harvest-tau.vercel.app/) · [Try the wallet-free demo](https://pocket-harvest-tau.vercel.app/?demo=1) · [MagicBlock architecture](#magicblock-architecture) · [Verify a save](#verify-a-save) · [Screenshots and cover art](preview/press/README.md)
+[Play on Devnet](https://waddle-farm.vercel.app/) · [Try the wallet-free demo](https://waddle-farm.vercel.app/?demo=1) · [MagicBlock architecture](#magicblock-architecture) · [Verify a save](#verify-a-save) · [Screenshots and cover art](preview/press/README.md)
 
-[![Pocket Harvest — Duckling delivers a carrot to its first customer](preview/press/cover.jpg)](https://pocket-harvest-tau.vercel.app/?demo=1)
+[![Waddle Farm — Duckling delivers a carrot to its first customer](preview/press/cover.jpg)](https://waddle-farm.vercel.app/?demo=1)
 
 ## Game modes
 
-**[Play demo](https://pocket-harvest-tau.vercel.app/?demo=1)** opens a temporary farm without a wallet. Start with 50,000 coins and all ten zones open. Tap the map to visit Wheat Fields, carry wheat to Sunny Coop or hire a transporter to move it from the warehouse. Spend coins on marked platforms to hire helpers and improve equipment. All wardrobe items are available to try. Farm progress stays in this tab. Wardrobe can optionally connect a Devnet wallet to buy NFTs. Purchases stay in that wallet after exiting the demo. Reloading the same tab keeps the farm. Tap the blue gamepad and choose **Exit & reset demo** to clear it. Use `?demo=1` on localhost for the same experience.
+**[Play demo](https://waddle-farm.vercel.app/?demo=1)** opens a temporary farm without a wallet. Start with 50,000 coins and all ten zones open. Tap the map to visit Wheat Fields, carry wheat to Sunny Coop or hire a transporter to move it from the warehouse. Spend coins on marked platforms to hire helpers and improve equipment. All wardrobe items are available to try. Farm progress stays in this tab. Wardrobe can optionally connect a Devnet wallet to buy NFTs. Purchases stay in that wallet after exiting the demo. Reloading the same tab keeps the farm. Tap the blue gamepad and choose **Exit & reset demo** to clear it. Use `?demo=1` on localhost for the same experience.
 
 **Adventure** is one growing farm with [ten zones and 30 goals](ADVENTURE.md). The nine expansions cost 480 to 15,000 game coins each. See [prices and simulated income](ECONOMY.md). Tap the preview to walk to the rectangular platform at the far left of your newest zone. Stay there to deposit up to 1,000 coins at a time. Step off to pause. The sign shows the remaining price. Paying the balance opens the road without moving you. Walk across, tap the edge arrows or use the map to jump to any unlocked zone. The level, coins and XP follow you. Each zone retains its own orders, helpers, production timers and station stock. Crops keep growing and hens keep laying while you are away.
 
@@ -55,7 +55,7 @@ If a connected session loses the network, the game pauses and checks MagicBlock 
 
 ## Wardrobe
 
-**Duckling** is free. The 23 paid characters cost **0.5 SOL each** on Devnet. On Devnet you can preview every other character, but wearing one requires its Pocket Harvest Core NFT in the connected wallet. A saved outfit alone cannot unlock it. When ownership changes the game rechecks the wallet and falls back to Duckling if needed.
+**Duckling** is free. The 23 paid characters cost **0.5 SOL each** on Devnet. On Devnet you can preview every other character, but wearing one requires its Waddle Farm Core NFT in the connected wallet. A saved outfit alone cannot unlock it. When ownership changes the game rechecks the wallet and falls back to Duckling if needed.
 
 Open **Wardrobe → Packs** to buy a complete set in one wallet confirmation. Danger Valley includes Stitches, Oracle, Sol and Blaze for **1.25 SOL** (save 0.75 SOL). Penguins includes Pudgy Blue, Pudgy Pink and PENGU for **0.95 SOL** (save 0.55 SOL). Each character is a separate Core NFT. Rent, Core and network fees are additional. Wardrobe blocks duplicate purchases and marks owned figures so you can pick up missing characters individually.
 
@@ -137,7 +137,7 @@ Unlocks are shared by all characters. Outfits are saved separately. Cosmetics le
 
 ## Solana Devnet
 
-Open [Pocket Harvest](https://pocket-harvest-tau.vercel.app/). Use a test wallet that supports Wallet Standard transaction signing on Devnet. Get test SOL from the [Solana faucet](https://faucet.solana.com/). Allow about 0.009 Devnet SOL for your first session, plus funds for any purchases. No mainnet transactions, payouts, USDC or token redemptions are enabled.
+Open [Waddle Farm](https://waddle-farm.vercel.app/). Use a test wallet that supports Wallet Standard transaction signing on Devnet. Get test SOL from the [Solana faucet](https://faucet.solana.com/). Allow about 0.009 Devnet SOL for your first session, plus funds for any purchases. No mainnet transactions, payouts, USDC or token redemptions are enabled.
 
 1. Choose **Restore my farm** to connect your existing wallet, or **New game** to try the tutorial and deliver four carrots to the first rabbit. Pick **Phantom**, **Jupiter**, **Solflare**, **Backpack** or another detected Wallet Standard provider. Choose **Connect** and approve the transaction in the wallet. A valid session opens the farm directly. Choosing the tutorial never resets an existing farm.
 2. Collect crops and fill orders. On the first two farms hire a farmhand at the hat platform for ten minutes (500 or 675 coins) to boost growth speed by 25%. Carrots take 25 seconds (20 with help) and potatoes take 30 (24 with help). Each patch of wheat or grass regrows independently in 25 or 20 seconds respectively. Later field harvests take 25 seconds and apples take 30.
@@ -152,7 +152,7 @@ Wallet icons come from the [Jupiter Mobile website](https://jup.ag/mobile/) and 
 
 ## MagicBlock architecture
 
-Each wallet has **one farm account for all ten zones**, a program-derived address (PDA) based on the wallet's public key. During play, the [Pocket Harvest Rust program](program/src/lib.rs) runs on a MagicBlock Ephemeral Rollup (ER). It validates actions and computes their results. Solana Devnet holds the latest committed copy of the farm and the player's Metaplex Core assets. Vercel serves the static game. The [browser client](src/chain.js) talks directly to [both RPC endpoints](#devnet-rpc-configuration), with no application database or backend signer.
+Each wallet has **one farm account for all ten zones**, a program-derived address (PDA) based on the wallet's public key. During play, the [Waddle Farm Rust program](program/src/lib.rs) runs on a MagicBlock Ephemeral Rollup (ER). It validates actions and computes their results. Solana Devnet holds the latest committed copy of the farm and the player's Metaplex Core assets. Vercel serves the static game. The [browser client](src/chain.js) talks directly to [both RPC endpoints](#devnet-rpc-configuration), with no application database or backend signer.
 
 **Try it live** with [Restore my farm or New game](#solana-devnet). The demo and localhost simulate the farm economy in the browser. Wardrobe purchases use Solana Devnet in every online mode. Numbers in parentheses below identify [program instructions](program/src/lib.rs).
 
@@ -221,7 +221,7 @@ The **leaderboard** is a read-only view. [RPC queries](src/chain.js) fetch live 
 | Tab hidden or closed | The browser flushes pending actions and requests a checkpoint of confirmed state. It tries again if the queue finishes in time. Closing the browser can interrupt this work. Unconfirmed actions may be lost. |
 | Explicit sign-out (3) | **Save to Solana & sign out** drains the queue, clears the session on the ER, commits and undelegates. The client waits for the farm to return to the game program on Solana at the expected revision. |
 
-Pocket Harvest uses the [MagicBlock SDK](program/Cargo.toml) with explicit commit requests and no delegated fee payer. The [ten ordinary commits per delegation](https://docs.magicblock.gg/pages/ephemeral-rollups-ers/introduction/fees-and-commit-economics) limit applies to checkpoints. Gameplay transactions can continue after that limit. Scheduled saves stop at nine to leave room for a page exit or reward claim. A final commit and undelegation remains available. A new delegation resets the count while session rotation preserves it. Commit charges can reduce the refundable delegation deposit.
+Waddle Farm uses the [MagicBlock SDK](program/Cargo.toml) with explicit commit requests and no delegated fee payer. The [ten ordinary commits per delegation](https://docs.magicblock.gg/pages/ephemeral-rollups-ers/introduction/fees-and-commit-economics) limit applies to checkpoints. Gameplay transactions can continue after that limit. Scheduled saves stop at nine to leave room for a page exit or reward claim. A final commit and undelegation remains available. A new delegation resets the count while session rotation preserves it. Commit charges can reduce the refundable delegation deposit.
 
 ### Verify a save
 
@@ -240,7 +240,7 @@ The [live test](scripts/devnet.mjs) compares the farm records, wardrobe and truc
 <details>
 <summary>Program addresses, account layout and migrations</summary>
 
-- [Pocket Harvest on Solana Devnet](https://explorer.solana.com/address/2s5yq8Yt8ow1G9Wy7wtmH6NeVJoNA1HcJLZDHjTxVnvW?cluster=devnet) uses program ID `2s5yq8Yt8ow1G9Wy7wtmH6NeVJoNA1HcJLZDHjTxVnvW`. The farm program-derived address (PDA) uses seeds `[b"farm", wallet_public_key_bytes]`. The EU validator is `MEUGGrYPxKk17hCr7wpT6s8dtNokZj5U2L57vjYMS8e`. The ER RPC is `https://devnet-eu.magicblock.app`.
+- [Waddle Farm on Solana Devnet](https://explorer.solana.com/address/2s5yq8Yt8ow1G9Wy7wtmH6NeVJoNA1HcJLZDHjTxVnvW?cluster=devnet) uses program ID `2s5yq8Yt8ow1G9Wy7wtmH6NeVJoNA1HcJLZDHjTxVnvW`. The farm program-derived address (PDA) uses seeds `[b"farm", wallet_public_key_bytes]`. The EU validator is `MEUGGrYPxKk17hCr7wpT6s8dtNokZj5U2L57vjYMS8e`. The ER RPC is `https://devnet-eu.magicblock.app`.
 - The [v3 decoder](src/chain.js) reads 1,190 bytes. The first 486 bytes retain the v2 layout with two 199-byte garden records. Eight 88-byte production records follow. A wallet-signed delegation upgrades v1 and v2 accounts in place. Sign out and reconnect to upgrade a delegated legacy farm.
 - The FD1 gardens store 20 relative millisecond timers each. Bytes 174–177 hold the economy tag, land frontier and partial payment. Bytes 178–184 store the checkpoint revision (u32), count (u8) and lifetime truck completions (u16). Eleven helper deadlines occupy bytes 185–224 and 384–387. Migration preserves previous unlocks, backpack levels, pooled coins, historical XP and partial potato orders.
 - Wardrobe presets occupy bytes 388–423, followed by the format tag and selected character at 424–427. Saving character 19 or higher converts 18 two-byte WD1 presets to WD2. WD2 packs three ten-bit presets per little-endian 32-bit word for up to 27 characters. Hat and pack use three bits each. Glasses and effects use two bits each. Zero means no preset. [IDs are append-only](src/outfits.js).
@@ -254,7 +254,7 @@ The [live test](scripts/devnet.mjs) compares the farm records, wardrobe and truc
 
 ### Configuring skins on Devnet
 
-1. Deploy the updated Pocket Harvest program to Solana Devnet and verify the upgraded code is available on the MagicBlock validator. The existing Core collection is reused. Wardrobe shows **Store offline** for missing skin settings.
+1. Deploy the updated Waddle Farm program to Solana Devnet and verify the upgraded code is available on the MagicBlock validator. The existing Core collection is reused. Wardrobe shows **Store offline** for missing skin settings.
 2. Set the public `feeWallet` and per-character rules in [skins.json](skins.json). Use `{"lamports": 500000000}` for 0.5 SOL or `{"lamports": 0, "trucks": 3}` for an earned mint. Every non-starter ID needs exactly one rule. Keep retired IDs 17 and 22 in place with `{"retired": true}`. Their zeroed slots reject new mints and preserve existing NFT metadata and outfit numbering. Local and demo modes use this file for previews before connecting. Checkout reads the current Devnet rules.
 3. Preview changes with `node scripts/skins.mjs`. Run `node scripts/skins.mjs --apply` to sign instruction 17 with the Devnet shop admin (default `~/.config/solana/devnet.json`, override with `SKIN_ADMIN_KEYPAIR`). It checks the genesis hash, writes the settings PDA derived from `skins` and verifies the result. Subsequent price or payment-address edits need only this transaction. Keep keys out of the web build.
 4. The client reads that PDA. Instruction 18 rejects stale prices, thresholds and payment addresses and atomically transfers the skin price and creates the asset via Core. A wallet signature authorizes checkout. No backend signer, pre-mint inventory or Candy Machine is needed.
@@ -301,21 +301,23 @@ Each endpoint independently defaults to the public Solana Devnet RPC. Gameplay o
 
 HTTPS builds send aggregate counters to the same-origin `/api/events` endpoint every 30 seconds and when leaving the page. Local HTTP and offline HTML skip reporting. To disable it, turn off **Share usage & errors**. Do Not Track and Global Privacy Control disable it automatically.
 
-Filter Vercel runtime logs for `pocket-harvest` under `/api/events`. Each row is an array of event name, internal zone ID and count. See [allowed events](src/events.js) and [zone order](src/economy.json). For example, `["sale",2,3]` counts three Sunny Coop orders, including worker sales. Demo activity is included. Only error categories are reported. The client omits wallet addresses, account IDs, error messages, stacks and referrers. Hosting infrastructure can process ordinary connection metadata.
+Filter Vercel runtime logs for `waddle-farm` under `/api/events`. Each row is an array of event name, internal zone ID and count. See [allowed events](src/events.js) and [zone order](src/economy.json). For example, `["sale",2,3]` counts three Sunny Coop orders, including worker sales. Demo activity is included. Only error categories are reported. The client omits wallet addresses, account IDs, error messages, stacks and referrers. Hosting infrastructure can process ordinary connection metadata.
 
 These counters are untrusted and best effort. They support aggregate diagnostics within the hosting log retention period. They cannot establish unique players, reconstruct individual sessions, determine balances or award prizes.
 
 ## Production deployment
 
-The `danger-valley/pocket-harvest` project on Vercel tracks `heymike777/pocket-harvest` on GitHub. Pushing to `main` triggers the web build in [vercel.json](vercel.json). Check the [production deployments](https://vercel.com/danger-valley/pocket-harvest/deployments) for a **Ready** Git deployment with the same commit as `git rev-parse origin/main` after fetching. Then open [Pocket Harvest](https://pocket-harvest-tau.vercel.app/).
+The `danger-valley/waddle-farm` project on Vercel tracks `heymike777/waddle-farm` on GitHub. Pushing to `main` triggers the web build in [vercel.json](vercel.json). Check the [production deployments](https://vercel.com/danger-valley/waddle-farm/deployments) for a **Ready** Git deployment with the same commit as `git rev-parse origin/main` after fetching. Then open [Waddle Farm](https://waddle-farm.vercel.app/).
 
-If a push produces no deployment, check **Settings → Git → Connected Git Repository** in the Vercel project. The local `.vercel/project.json` only identifies the CLI project. To restore a missing Git connection from this checkout, run `npx vercel git connect --project pocket-harvest --scope danger-valley` and verify the next push.
+Keep `pocket-harvest-tau.vercel.app` attached to this project. Existing Devnet NFTs reference that hostname. The game recognizes both metadata URLs. Browser storage keys retain their original prefix for existing saves on the same origin. On a new domain, reconnect the same wallet to restore a confirmed farm. Demo saves and browser settings stay on their original domain.
+
+If a push produces no deployment, check **Settings → Git → Connected Git Repository** in the Vercel project. The local `.vercel/project.json` only identifies the CLI project. To restore a missing Git connection from this checkout, run `npx vercel git connect --project waddle-farm --scope danger-valley` and verify the next push.
 
 ## Build and test
 
 - After building, `node scripts/release-playtest.mjs` checks mobile onboarding, sound controls, the map, unlocking land, all four warehouse entrances and anonymous counters using a mocked HTTPS origin. See [live shift checks](ECONOMY.md#live-browser-check) for the economy test.
 
-- `npm run build` creates the web build and a self-contained `dist/Pocket-Harvest.html` for isolated offline playtests. File mode has no wallet or server rewards.
+- `npm run build` creates the web build and a self-contained `dist/Waddle-Farm.html` for isolated offline playtests. File mode has no wallet or server rewards.
 - `node --test *.test.mjs` checks all characters' gaits, backpack motion, queue, payments and outfits.
 - `npm test` runs the unit tests, builds the game and tests desktop and touch controls in Google Chrome. The wallet test uses a throwaway key and a simulated Wallet Standard provider with mocked RPC responses. Use `ALL_ISLANDS=1 npm test` to also open each production scene, priced platform and map. Install Chrome locally before running the browser tests.
 

@@ -56,5 +56,5 @@ test('Only bounded event counters are logged', (t) => {
   assert.equal(request(rows, { 'content-type': 'text/plain' }), 415)
   assert.equal(request(rows, {}, 'GET'), 405)
   assert.equal(log.mock.calls.length, 1)
-  assert.deepEqual(JSON.parse(log.mock.calls[0].arguments[0]), { source: 'pocket-harvest', events: rows })
+  assert.deepEqual(JSON.parse(log.mock.calls[0].arguments[0]), { source: 'waddle-farm', events: rows })
 })

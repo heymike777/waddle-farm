@@ -194,7 +194,7 @@ pub(super) fn verify_outfit(
                     == UpdateAuthority::Collection(
                         Pubkey::find_program_address(&[b"collection"], &ID).0,
                     )
-                && asset.uri == metadata_uri(id),
+                && (asset.uri == metadata_uri(id) || asset.uri == legacy_metadata_uri(id)),
         )?;
     }
     check(supplied.next().is_none())
@@ -247,6 +247,11 @@ mod tests {
 
     #[test]
     fn only_a_matching_core_asset_authorizes_a_skin() {
+        check_loader(metadata_uri("loader"));
+        check_loader(legacy_metadata_uri("loader"));
+    }
+
+    fn check_loader(uri: String) {
         let owner = Pubkey::new_unique().to_bytes();
         let mut raw = vec![1]; // AssetV1
         raw.extend(owner);
@@ -257,7 +262,6 @@ mod tests {
                 .to_bytes(),
         );
         raw.extend([0; 4]);
-        let uri = metadata_uri("loader");
         raw.extend((uri.len() as u32).to_le_bytes());
         raw.extend(uri.as_bytes());
         raw.push(0);

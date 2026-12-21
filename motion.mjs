@@ -19,7 +19,7 @@ try {
       }
     }
   })
-  await page.goto(new URL('./dist/Pocket-Harvest.html', import.meta.url).href)
+  await page.goto(new URL('./dist/Waddle-Farm.html', import.meta.url).href)
   const step = async (n) => page.evaluate((n) => window.advance(n), n)
   await step(19)
   await page.screenshot({ path: 'preview/pickup.png' })

@@ -1,14 +1,22 @@
-# Pocket Harvest media kit
+# Waddle Farm media kit
 
-[Play the demo](https://pocket-harvest-tau.vercel.app/?demo=1) · [Play on Devnet](https://pocket-harvest-tau.vercel.app/) · [MagicBlock architecture](../../README.md#magicblock-architecture)
+[Play the demo](https://waddle-farm.vercel.app/?demo=1) · [Play on Devnet](https://waddle-farm.vercel.app/) · [MagicBlock architecture](../../README.md#magicblock-architecture)
 
 ## Cover art
 
 [Landscape · 1600 × 900](cover.jpg) · [Square · 1200 × 1200](cover-square.jpg)
 
-[![Pocket Harvest cover with Duckling handing a carrot to a rabbit](cover.jpg)](cover.jpg)
+[![Waddle Farm cover with Duckling handing a carrot to a rabbit](cover.jpg)](cover.jpg)
 
 The two promotional illustrations were generated with OpenAI ImageGen using the game's [Carrot Valley artwork](../farm.png) as a reference.
+
+<details>
+<summary>Cover lettering edits · built-in ImageGen</summary>
+
+- [Landscape](cover.jpg) — Edit this 16:9 landscape cover. Replace only the lettering with “Waddle” above “Farm”. Keep the sprout, colors, lettering style, characters, scenery and framing identical. No other text.
+- [Square](cover-square.jpg) — Edit this 1:1 square cover. Replace only the lettering with “Waddle” above “Farm”. Keep the sprout, colors, lettering style, characters, scenery and framing identical. No other text.
+
+</details>
 
 ## Gameplay screenshots
 

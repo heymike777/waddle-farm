@@ -12,7 +12,7 @@ try {
     route.fulfill({ contentType: 'text/html', body: '<!doctype html><body></body>' }),
   )
   await page.goto(vite.resolvedUrls.local[0])
-  const root = 'https://pocket-harvest-tau.vercel.app/'
+  const root = 'https://waddle-farm.vercel.app/'
   mkdirSync('public/nft', { recursive: true })
   for (const slot of [...slots, 'characters']) {
     for (const item of catalog[slot].filter((i) =>
@@ -21,7 +21,7 @@ try {
         : slot === 'characters' || i.price,
     )) {
       const id = item.id === 'duck' ? 'collection' : item.id
-      const name = id === 'collection' ? 'Pocket Harvest' : item.name
+      const name = id === 'collection' ? 'Waddle Farm' : item.name
       const png = await page.evaluate(
         async ([slot, id]) => {
           const { studio } = await import('/src/studio.js')
@@ -52,7 +52,7 @@ try {
       const image = root + 'nft/' + id + '.png'
       const metadata = {
         name,
-        description: 'Pocket Harvest wardrobe on Solana Devnet.',
+        description: 'Waddle Farm wardrobe on Solana Devnet.',
         image,
         external_url: root,
         attributes:
