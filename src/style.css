@@ -156,7 +156,18 @@ b {
   height: auto;
   background: #e38000;
 }
-#order {
+.estate-labels {
+  inset: 0;
+  overflow: hidden;
+  --paid: 0%;
+}
+.estate-labels > * {
+  position: absolute;
+}
+.estate-labels .site-tags {
+  inset: 0;
+}
+:is(#order, .near-order) {
   display: flex;
   gap: 0.22em;
   padding: 0.35em 1.1em 0.35em 0.46em;
@@ -173,7 +184,7 @@ b {
 #order[hidden] {
   display: none;
 }
-#order:after {
+:is(#order, .near-order):after {
   content: '';
   position: absolute;
   top: 95%;
@@ -181,11 +192,11 @@ b {
   border: 1.15em solid transparent;
   border-top: 1.45em solid #fffdf4;
 }
-#order b {
+:is(#order, .near-order) b {
   text-shadow: none;
   font-size: 3.5em;
 }
-#order svg {
+:is(#order, .near-order) svg {
   width: 4.65em;
   height: 4.65em;
 }
@@ -1335,8 +1346,8 @@ button:focus-visible {
   }
 }
 
-#order:not(.potatoes) .spud,
-#order.potatoes .carrot {
+:is(#order, .near-order):not(.potatoes) .spud,
+:is(#order, .near-order).potatoes .carrot {
   display: none;
 }
 #modes:not(.weekly) #mode-art {
@@ -1866,24 +1877,29 @@ button:focus-visible {
 .practicing :is(#work, #trough-label, #basket-label) {
   display: none;
 }
-.producing:not(.practicing) #order {
+.producing:not(.practicing) #order,
+.near-order.goods {
   padding-left: 1em;
   white-space: pre;
 }
-.producing:not(.pen):not(.practicing) #order b {
+.producing:not(.pen):not(.practicing) #order b,
+.near-order.goods b {
   font-size: clamp(15px, min(4.4vw, 2.7vh), 27px);
 }
-.pen:not(.practicing) #order {
+.pen:not(.practicing) #order,
+.near-order:is(.wool, .eggs) {
   display: flex;
   gap: 0.8em;
   padding-left: 1.15em;
 }
-.pasture:not(.practicing) #order::before {
+.pasture:not(.practicing) #order::before,
+.near-order.wool::before {
   content: '🧶';
   font-size: 3.35em;
   line-height: 1;
 }
-.coop:not(.practicing) .order-egg {
+.coop:not(.practicing) .order-egg,
+.near-order.eggs .order-egg {
   display: block;
   width: 3.25em;
   height: 4.12em;
@@ -1895,7 +1911,7 @@ button:focus-visible {
 .producing:not(.practicing) #toast {
   top: max(20vh, calc(env(safe-area-inset-top) + 10em));
 }
-.producing:not(.practicing):has(.site-tag.mill) #toast {
+.producing:not(.practicing):has(#site-tags .site-tag.mill) #toast {
   top: 76vh;
 }
 #toast.improvement {
@@ -1941,7 +1957,7 @@ button:focus-visible {
 }
 #work-stock,
 #pen-rate,
-:is(#trough-label, #basket-label) {
+:is(#trough-label, #basket-label, .trough-label, .basket-label) {
   padding: 0.38em 0.85em;
   border-radius: 2em;
   white-space: nowrap;
@@ -1949,17 +1965,17 @@ button:focus-visible {
   color: #fff5c3;
   box-shadow: 0 0.14em 0 #36180766;
 }
-:is(#trough-label, #basket-label) {
+:is(#trough-label, #basket-label, .trough-label, .basket-label) {
   font-size: clamp(11px, min(3.4vw, 2vh), 16px);
   transform: translate(-50%, -100%);
   border: 0.14em solid #fff4bb;
 }
 
-#basket-label {
+:is(#basket-label, .basket-label) {
   transform: translate(-50%, -10%);
   background: #13687b;
 }
-#basket-label.basket-empty {
+:is(#basket-label, .basket-label).basket-empty {
   background: #75411f;
 }
 
@@ -1990,7 +2006,7 @@ body > .route:not([hidden]) {
 body.orchard > .route:not([hidden]) {
   top: 52%;
 }
-body > .pad-price:not([hidden]),
+:is(body, .estate-labels) > .pad-price:not([hidden]),
 body > #bag-count:not([hidden]) {
   display: flex;
   align-items: center;
@@ -2008,7 +2024,7 @@ body > #bag-count:not([hidden]) {
 body:not(.producing):has(#bag-count:not([hidden])) #toast {
   top: max(16vh, 7em);
 }
-body > .pad-price.ready {
+:is(body, .estate-labels) > .pad-price.ready {
   background: linear-gradient(to right, #71ad1c var(--paid), #245832 var(--paid));
 }
 body > #hire-pad.world-clock {

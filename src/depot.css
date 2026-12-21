@@ -12,7 +12,7 @@
   border-color: #8d4013;
   background: linear-gradient(#fffef2, #ffda7d);
 }
-.site-tag.logistics[data-depot='6'] {
+.site-tag.logistics.contents {
   font-size: clamp(11px, 1.4vw, 15px);
   padding: 0.44em 0.75em;
 }

@@ -1195,7 +1195,7 @@ try {
         await page.locator('#work button, #work-menu, #work-list, #work-shop, #work-next').count(),
         0,
       )
-      assert.equal(await page.locator('.site-tag.build').count(), upgrades[i].length)
+      assert.equal(await page.locator('#site-tags .site-tag.build').count(), upgrades[i].length)
       for (const [j, [, , price]] of upgrades[i].entries()) {
         if (!openPad(i, j)) {
           assert.ok(await page.locator('[data-site="pad-' + j + '"]').isHidden())

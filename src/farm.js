@@ -1,5 +1,5 @@
 import { shore, span, laneZ, laneHalfWidth } from './grounds.js'
-import { rowDepth, creekHalfWidth } from './roads.js'
+import { rowDepth, creekHalfWidth, bridgeX } from './roads.js'
 import { bed, sale, plotAt } from './rules.js'
 export { bed, sale }
 import * as T from 'three'
@@ -21,21 +21,20 @@ export function terrain(scene, hills, linked = false) {
   const geo = new T.PlaneGeometry(112, 80).rotateX(-PI / 2)
   const mat = new T.MeshPhongMaterial({ specular: 0x060300 })
   const time = { value: 0 }
-  const bounds = { value: new T.Vector2() }
-  time.bounds = bounds
-  time.creek = { value: 0 }
+  time.origin = { value: new T.Vector2() }
+  time.frontier = { value: 0 }
   mat.onBeforeCompile = (s) => {
     s.uniforms.clock = time
-    s.uniforms.bounds = bounds
-    s.uniforms.creek = time.creek
+    s.uniforms.estateOrigin = time.origin
+    s.uniforms.frontier = time.frontier
     s.vertexShader =
       'varying vec3 pos;\n' +
       s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n pos=position;')
     s.fragmentShader =
       `varying vec3 pos;
       uniform float clock;
-      uniform vec2 bounds;
-      uniform float creek;
+      uniform vec2 estateOrigin;
+      uniform float frontier;
       float hash(vec2 p){vec3 p3=fract(vec3(p.xyx)*.1031);p3+=dot(p3,p3.yzx+33.33);return fract((p3.x+p3.y)*p3.z);}
       float noise(vec2 p){
         vec2 i=floor(p),u=fract(p);u=u*u*(3.-2.*u);
@@ -45,14 +44,25 @@ export function terrain(scene, hills, linked = false) {
       s.fragmentShader.replace(
         '#include <color_fragment>',
         `
-      vec2 p=pos.xz;
+      vec2 p=pos.xz+estateOrigin;
       float t=clock;
       float grain=noise(p*49.)-.5;
       float n=noise(p*2.7)-.5;
       float bank=p.x-(7.31+.578*p.y+.145*sin(1.6*p.y));
       vec2 world=p;
       const float spacing = ${span.toFixed(2)};
-      ${linked ? 'bank-=bounds.y*spacing;p.x-=clamp(floor(p.x/spacing+.5),bounds.x,bounds.y)*spacing;' : ''}
+      ${
+        linked
+          ? `
+      // Evaluate both rows in stable map coordinates, even at a diagonal.
+      const float row = ${rowDepth.toFixed(2)};
+      float lower = step(5.,frontier)*step(row*.5,world.y);
+      vec2 bounds = mix(vec2(-min(frontier,4.),0.), vec2(-4.,frontier-9.), lower);
+      p.x -= clamp(floor(world.x/spacing+.5),bounds.x,bounds.y)*spacing;
+      p.y -= lower*row;
+      `
+          : ''
+      }
       float dist=min(
         max(abs(p.x+1.39-.291*p.y)-1.79, p.y-1.6),
         max(abs(p.x-.71*p.y+.7)-2.89,-p.y-.56));
@@ -62,11 +72,19 @@ export function terrain(scene, hills, linked = false) {
       dist=min(dist,length(p-vec2(6.7,clamp(p.y,2.25,6.78)))-.94);
       float corner=length(max(p-vec2(6.32,6.77),vec2(0.)))-1.35;
       dist=max(dist,max(-p.y-5.77,corner));
-      ${linked ? `p=world;dist=min(dist,max(abs(p.y-${laneZ})-${laneHalfWidth},max(bounds.x*spacing-p.x,p.x-bounds.y*spacing)));` : ''}
-      if(creek!=0.){
-        float depth=creek*world.y;
-        bank=max(bank,${creekHalfWidth}-abs(depth-${(rowDepth / 2).toFixed(2)})+.12*n);
-        dist=min(dist,max(abs(world.x+5.95)-.95,-depth));
+      ${
+        linked
+          ? `
+      dist=min(dist,max(abs(p.y-${laneZ})-${laneHalfWidth},max(bounds.x*spacing-world.x,world.x-bounds.y*spacing)));
+      if(frontier>=5.){
+        bank=max(bank,${creekHalfWidth}-abs(world.y-row*.5)+.12*n);
+        float bridgeColumn=clamp(floor((world.x-(${bridgeX.toFixed(2)}))/spacing+.5),-4.,frontier-9.);
+        float bridgePath=abs(world.x-bridgeColumn*spacing-(${bridgeX.toFixed(2)}))-.95;
+        dist=min(dist,max(bridgePath,abs(world.y-row*.5)-row*.5));
+      }
+      p=world;
+      `
+          : ''
       }
       dist+=.175*n+.123*(noise(p*10.)-.5)+.063*(noise(19.*p)-.5)+.024*grain;
       vec3 grass=mix(vec3(.242,.451,.023),vec3(.407,.585,.048),noise(p*.74));

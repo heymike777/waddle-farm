@@ -169,7 +169,7 @@ body > #warehouse {
 body.indoors #stick:not([style]) {
   opacity: 0.32;
 }
-body > .logistics[data-depot='0'] {
+.site-tag.logistics.entrance {
   font-size: clamp(11px, 1.35vw, 16px);
   line-height: 1.28;
   background: linear-gradient(#217d73, #0c5454);

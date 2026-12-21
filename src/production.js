@@ -45,7 +45,6 @@ import {
   dairyCow,
   secondCow,
 } from './work-sites.js'
-const $ = (id) => document.getElementById(id)
 const seconds = () => Math.floor(Date.now() / 1000)
 
 export function production({
@@ -57,13 +56,17 @@ export function production({
   upgradeNotice,
   counterReady,
   stopAtOven,
+  preview,
 }) {
-  const i = account.state.active
+  const $ = (id) => (preview ? preview.elements[id] : document.getElementById(id))
+  const i = preview?.zone ?? account.state.active
+  const snapshot = () =>
+    preview ? { ...account.state.fields[i], coins: account.state.coins, active: i } : account.state
   const pen = i === 2 || i === 3,
     sheep = i === 3
   const text = (items) => items.map(([id, n]) => (sheep && id === 0 ? '🌿' : icons[id]) + ' ' + n).join('  ')
   const padAt = () => buildSites[i].findIndex((q) => nearSite(player, q, 600))
-  let s = account.state,
+  let s = snapshot(),
     busy = false,
     last = 0,
     saleAt = 0,
@@ -107,9 +110,9 @@ export function production({
   function sign(point, type, id) {
     const el = document.createElement('span')
     el.className = 'site-tag ' + type
-    el.dataset.site = id
+    if (!preview) el.dataset.site = id
     tags.append(el)
-    const marker = { point, el }
+    const marker = { point, el, id }
     markers.push(marker)
     return el
   }
@@ -130,12 +133,12 @@ export function production({
   let grassTarget
   const badges = new Map()
   const millPoint = { ...station(4, 2) }
-  $('work').hidden = false
-  document.body.classList.add('producing')
-  if (pen) {
-    document.body.classList.add('pen', sheep ? 'pasture' : 'coop')
-    $('trough-label').hidden = $('basket-label').hidden = false
+  if (!preview) {
+    $('work').hidden = false
+    document.body.classList.add('producing')
+    if (pen) document.body.classList.add('pen', sheep ? 'pasture' : 'coop')
   }
+  if (pen) $('trough-label').hidden = $('basket-label').hidden = false
   const pickupOpen = () => sheep || hasBasket(s, i)
   function draw() {
     last = seconds()
@@ -475,6 +478,73 @@ export function production({
   // Suppress charging when restoring a saved position on a multi-level pad.
   if (latched >= 0) hold = 1
   draw()
+  function project(screen, pixelsPerUnit, pin = 0) {
+    const head = screen(player, 2.38)
+    for (const marker of markers) {
+      const { point, el } = marker
+      if (el.hidden) continue
+      const buy = el.classList.contains('build')
+      const owned = el.classList.contains('owned')
+      const base = buy && (!owned || pen)
+      const h = base
+        ? 0.08
+        : el.classList.contains('buyer')
+          ? 1.35
+          : i === 7 && el.classList.contains('station')
+            ? 0.04
+            : 1.04
+      const aboveCow = marker.id === 'station-2' && badges.has('station-3')
+      // Leave the second cow and its purchase sign clear of the shared milk recipe.
+      const dairy = point === dairyCow
+      const { x, y } = dairy
+        ? screen({ x: 1.16, z: station(i, 3).z }, 0.98)
+        : screen(point, aboveCow ? 0.34 : h)
+      if (buy) marker.icon = screen(point, 0.78)
+      const mill = el.classList.contains('mill')
+      const offscreen = x < -8 || x > innerWidth + 8
+      // Keep prices legible when the camera reveals just the edge of a pad.
+      const margin = (buy && !offscreen) || (mill && pin) ? el.offsetWidth / 2 + 4 : 0
+      const tagX = margin ? Math.max(margin, Math.min(innerWidth - margin, x)) : x
+      const lift =
+        Math.abs(tagX - head.x) < el.offsetWidth / 2 + 0.52 * pixelsPerUnit &&
+        y + (base ? el.offsetHeight : 0) > head.y &&
+        y < screen(player, 0.12).y + (base ? 0 : 22)
+      const underFoot = base && nearSite(player, point, 940)
+      const projected = underFoot ? screen(player, -0.52).y : lift ? screen(player, 2.62).y : y
+      const top = mill
+        ? projected + pin * Math.max(0, innerHeight * 0.17 + el.offsetHeight - projected)
+        : projected
+      const underHud = !buy && top < innerHeight * (aboveCow ? 0.13 : 0.19) && !nearSite(player, point, 2400)
+      el.style.opacity = offscreen || underHud ? (mill ? String(pin) : '0') : '1'
+      if (sheep && !offscreen && el === prices[2]) {
+        // The shears price and pickup count share a row on small screens.
+        const count = $('basket-label')
+        const right = tagX + el.offsetWidth / 2
+        if (right > 0)
+          count.style.left = Math.max(parseFloat(count.style.left), right + 6 + count.offsetWidth / 2) + 'px'
+      }
+      el.style.transform =
+        'translate(' +
+        tagX +
+        'px,' +
+        top +
+        'px) translate(-50%, ' +
+        (base && (!lift || underFoot) ? '0%' : '-100%') +
+        ')'
+    }
+  }
+  // Only the active farm can receive input or submit actions.
+  if (preview) {
+    let revision = account.state.rev
+    return (screen, scale) => {
+      if (revision !== account.state.rev || last !== seconds()) {
+        revision = account.state.rev
+        s = snapshot()
+        draw()
+      }
+      project(screen, scale)
+    }
+  }
   return {
     penTap,
     labelHit,
@@ -497,61 +567,7 @@ export function production({
       if (!hold || hold === 1) upgradeNotice()
       intent = -1
     },
-    project(screen, pixelsPerUnit) {
-      const head = screen(player, 2.38)
-      for (const marker of markers) {
-        const { point, el } = marker
-        if (el.hidden) continue
-        const buy = el.classList.contains('build')
-        const owned = el.classList.contains('owned')
-        const base = buy && (!owned || pen)
-        const h = base
-          ? 0.08
-          : el.classList.contains('buyer')
-            ? 1.35
-            : i === 7 && el.classList.contains('station')
-              ? 0.04
-              : 1.04
-        const aboveCow = el.dataset.site === 'station-2' && badges.has('station-3')
-        // Leave the second cow and its purchase sign clear of the shared milk recipe.
-        const dairy = point === dairyCow
-        const { x, y } = dairy
-          ? screen({ x: 1.16, z: station(i, 3).z }, 0.98)
-          : screen(point, aboveCow ? 0.34 : h)
-        if (buy) marker.icon = screen(point, 0.78)
-        const mill = el.classList.contains('mill')
-        const offscreen = x < -8 || x > innerWidth + 8
-        // Keep prices legible when the camera reveals just the edge of a pad.
-        const margin = mill || (buy && !offscreen) ? el.offsetWidth / 2 + 4 : 0
-        const tagX = margin ? Math.max(margin, Math.min(innerWidth - margin, x)) : x
-        const lift =
-          Math.abs(tagX - head.x) < el.offsetWidth / 2 + 0.52 * pixelsPerUnit &&
-          y + (base ? el.offsetHeight : 0) > head.y &&
-          y < screen(player, 0.12).y + (base ? 0 : 22)
-        const underFoot = base && nearSite(player, point, 940)
-        const projected = underFoot ? screen(player, -0.52).y : lift ? screen(player, 2.62).y : y
-        const top = mill ? Math.max(innerHeight * 0.17 + el.offsetHeight, projected) : projected
-        const underHud =
-          !buy && top < innerHeight * (aboveCow ? 0.13 : 0.19) && !nearSite(player, point, 2400)
-        el.style.opacity = !mill && (offscreen || underHud) ? '0' : '1'
-        if (sheep && !offscreen && el === prices[2]) {
-          // The shears price and pickup count share a row on small screens.
-          const count = $('basket-label')
-          const right = tagX + el.offsetWidth / 2
-          if (right > 0)
-            count.style.left =
-              Math.max(parseFloat(count.style.left), right + 6 + count.offsetWidth / 2) + 'px'
-        }
-        el.style.transform =
-          'translate(' +
-          tagX +
-          'px,' +
-          top +
-          'px) translate(-50%, ' +
-          (base && (!lift || underFoot) ? '0%' : '-100%') +
-          ')'
-      }
-    },
+    project,
     tap(x, z, market, e) {
       const selected = labelHit(e)
       if (i === 6 && selected?.point === ovenPoint) {

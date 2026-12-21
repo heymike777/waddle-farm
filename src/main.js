@@ -2,7 +2,9 @@ import { preferences, installSettings, guide, celebrate } from './preferences.js
 import { note, sound, unlock } from './sound.js'
 import { track, setArea } from './telemetry.js'
 import './depot.css'
-import { rowDepth, bridgeX, south, column, across, adjacent, offset, bridgeBounds } from './roads.js'
+import { estateLabels, stallOrder } from './estate-labels.js'
+import { estateView, visibleZone, followDepth } from './estate-view.js'
+import { rowDepth, bridgeX, south, across, adjacent, offset, bridgeBounds } from './roads.js'
 import { detour } from './depot-workers.js'
 import { logistics, depotSigns } from './depot.js'
 import { entrances } from './warehouse.js'
@@ -33,8 +35,8 @@ import { farmMap } from './farm-map.js'
 import { dock, cargoDue, canUnloadAt } from './truck.js'
 import { catalog } from './catalog.js'
 import { landMarker, landPlatform } from './land.js'
-import { rank, neighbour, pads, padPrice, unlocked, landPad, onLandPad, landCost } from './estate.js'
-import { farms, hints, icons, orderFor, deliveredCarrots } from './chapter.js'
+import { route, rank, neighbour, pads, padPrice, unlocked, landPad, onLandPad, landCost } from './estate.js'
+import { farms, hints, icons, deliveredCarrots } from './chapter.js'
 import { cargoModels, showBag } from './bag-display.js'
 import { improvement } from './improvements.js'
 import { production } from './production.js'
@@ -163,7 +165,9 @@ else {
   shoppers = line.customers.map(({ id }) => shopper(actors, id))
 }
 const roster = await characters(scene, renderer, stopMovement, account, visitWorkshop)
-const drawWorkshop = saved && workshop(scene)
+const waterfront = new T.Group()
+if (saved) scene.add(waterfront)
+const drawWorkshop = saved && workshop(waterfront)
 const player = new T.Vector3(saved?.position.x ?? 0, 0, saved?.position.z ?? 0.81)
 const truck =
   saved?.version === 3 && freightPanel(account, roster, stopMovement, visitTruck, () => carried(inventory))
@@ -226,51 +230,61 @@ function updateCamera(dt) {
   const island = atWorkshop() && onIsland(player)
   if (island) follow = player.x < 15 ? 12.75 + 0.4 * (player.x - 12.75) : Math.min(21.42, player.x + 0.5)
   focus.x += (follow - focus.x) * k
-  sun.target.position.x = Math.max(0, focus.x - 5)
+  sun.target.position.x = focus.x
   sun.position.x = sun.target.position.x - 7.37
   focus.z +=
-    ((player.z - 0.81) * 0.63 -
+    (followDepth(player.z, saved && !gameModes.active && unlocked(account.state, across(stage))) -
+      0.81 * 0.63 -
       0.42 -
       0.83 * portrait -
       (atWorkshop() ? 0 : Math.max(0, Math.min(8, items.length) - 5) * (0.81 - 0.57 * portrait)) -
       focus.z) *
     k
+  sun.target.position.z = focus.z
+  sun.position.z = focus.z + 3.78
   camera.position.set(focus.x, Math.sin(pitch) * 25, focus.z + Math.cos(pitch) * 25)
   camera.updateMatrixWorld()
+  // Unpin offscreen labels as the player enters a through road. On the
+  // boundary both farms use the same world anchors, even in portrait.
+  const exit = saved && !gameModes.active
+  const road = exit && unlocked(account.state, adjacent(stage, player.x > 0))
+  const river = exit && unlocked(account.state, across(stage)) && (south(stage) ? player.z < 0 : player.z > 0)
+  const pin = T.MathUtils.smoothstep(
+    Math.min(road ? span / 2 - Math.abs(player.x) : 3, river ? rowDepth / 2 - Math.abs(player.z) : 3),
+    0.5,
+    2.5,
+  )
   if (inPen()) {
     const nearby = distance(feeder) < 1.65
-    const feed = new T.Vector3(feeder.x + (nearby ? 1.92 : 0), 1.38, feeder.z).project(camera)
-    const label = $('trough-label')
-    label.style.left = Math.max(label.offsetWidth / 2 + 6, ((1 + feed.x) * width) / 2) + 'px'
-    label.style.top = ((1 - feed.y) * height) / 2 + 'px'
-    const count = $('basket-label')
-    const anchor = pos.set(basket.x, 0, basket.z + 0.62).project(camera)
-    count.style.left = Math.max(count.offsetWidth / 2 + 6, ((1 + anchor.x) * width) / 2) + 'px'
-    count.style.top = ((1 - anchor.y) * height) / 2 + 'px'
+    const feed = projectPoint({ x: feeder.x + (nearby ? 1.92 : 0), z: feeder.z }, 1.38)
+    const anchor = projectPoint({ x: basket.x, z: basket.z + 0.62 }, 0)
+    for (const [label, p] of [
+      [$('trough-label'), feed],
+      [$('basket-label'), anchor],
+    ]) {
+      label.style.left = T.MathUtils.lerp(p.x, Math.max(label.offsetWidth / 2 + 6, p.x), pin) + 'px'
+      label.style.top = p.y + 'px'
+    }
   }
   if (saved) projectSigns()
-  depotUI?.project(!gameModes.active && !atWorkshop() ? account.state : null, player, (point, h) => {
-    const p = pos.set(point.x, h, point.z).project(camera)
-    return { x: ((1 + p.x) * width) / 2, y: ((1 - p.y) * height) / 2 }
-  })
-  if (producing())
-    work.project((point, h) => {
-      const p = pos.set(point.x, h, point.z).project(camera)
-      return { x: ((1 + p.x) * width) / 2, y: ((1 - p.y) * height) / 2 }
-    }, width / viewW)
+  depotUI?.project(!gameModes.active && !atWorkshop() ? account.state : null, player, projectPoint)
+  if (producing()) work.project(projectPoint, width / viewW, pin)
   const buyer = shoppers[line.bubble(clock).id].base.position
   const close = 1 - squash((distance(customerSpot) - 1.75) / 1.1)
-  const bubble = new T.Vector3(
-    buyer.x - 0.129 + close * 0.63,
+  const { x, y } = projectPoint(
+    { x: buyer.x - 0.129 + close * 0.63, z: buyer.z - 0.394 },
     (inPen() || stage === 7 ? 2.12 : 2.51) + 0.23 * close,
-    buyer.z - 0.394,
-  ).project(camera)
-  const x = ((1 + bubble.x) * width) / 2
+  )
   const maxX = width - orderUI.offsetWidth / 2 - 9
-  orderUI.style.left = Math.min(x, maxX) + 'px'
+  orderUI.style.left = T.MathUtils.lerp(x, Math.min(x, maxX), pin) + 'px'
   orderUI.style.top =
-    T.MathUtils.clamp(((1 - bubble.y) * height) / 2, orderUI.offsetHeight + 12, height - 36) + 'px'
-  orderUI.classList.toggle('edge', x > width)
+    T.MathUtils.lerp(y, T.MathUtils.clamp(y, orderUI.offsetHeight + 12, height - 36), pin) + 'px'
+  orderUI.classList.toggle('edge', x > width && pin > 0)
+}
+
+function projectPoint(point, h, delta) {
+  const p = pos.set(point.x + (delta?.x ?? 0), h, point.z + (delta?.z ?? 0)).project(camera)
+  return { x: ((1 + p.x) * width) / 2, y: ((1 - p.y) * height) / 2 }
 }
 // Dynamic instances keep their geometry when switching crop or entering practice.
 const luggage = new T.Group(),
@@ -345,7 +359,7 @@ function particles(x, y, z, n, smoke = false) {
   }
 }
 const badges = [$('bag-pad'), $('hire-pad')]
-const drawShiftClock = saved && shiftClock(scene, pads[1])
+const shiftClocks = saved && [shiftClock(scene, pads[1]), shiftClock(scene, pads[1])]
 const routes = [$('west'), $('east')]
 const signs = ['🥕', '🥔', '🥚', '🐑', '🥣', '🥛', '🥐', '🍯', '🌾', '🎉']
 let hold = 0,
@@ -391,7 +405,8 @@ async function travelTo(next, crossing = false) {
   $('opening').hidden = true
   hills = stage === 1
   const zone = ensureZone(stage)
-  zone.line = districtMarket(stage, saved)
+  // Keep the same shoppers (including departures) when walking into view.
+  if (zone.line.sales !== saved.sales) zone.line = districtMarket(stage, saved)
   selectZone(zone)
   if (crossing) {
     player.x += shift.x
@@ -435,13 +450,17 @@ async function travelTo(next, crossing = false) {
   toast(farms[stage])
   guideUntil = clock + 8
 }
-const riverBridge = group(actors, bridgeX, -60, 0)
-for (let n = -7; n <= 7; n++) {
-  box(riverBridge, n % 2 ? 0xfbaf48 : 0xe98b37, 0, 0.065, n * 0.38, 2.38, 0.16, 0.37, 0.045)
-  for (const side of [-1, 1])
-    if (n % 3 === 0) cyl(riverBridge, 0x964719, side * 1.08, 0.32, n * 0.38, 0.115, 0.72)
-}
-for (const side of [-1, 1]) box(riverBridge, 0xffc460, side * 1.08, 0.58, 0, 0.14, 0.15, 5.25)
+// One physical bridge per pair. All use the same static instance batches.
+const riverBridges = route.filter(south).map((i) => {
+  const riverBridge = group(actors, bridgeX, -60, 0)
+  for (let n = -7; n <= 7; n++) {
+    box(riverBridge, n % 2 ? 0xfbaf48 : 0xe98b37, 0, 0.065, n * 0.38, 2.38, 0.16, 0.37, 0.045)
+    for (const side of [-1, 1])
+      if (n % 3 === 0) cyl(riverBridge, 0x964719, side * 1.08, 0.32, n * 0.38, 0.115, 0.72)
+  }
+  for (const side of [-1, 1]) box(riverBridge, 0xffc460, side * 1.08, 0.58, 0, 0.14, 0.15, 5.25)
+  return { i, riverBridge }
+})
 const land = landPlatform(actors)
 const landCenter = new T.Vector3(landPad.x, 0.27, landPad.z)
 let depositTime = 0,
@@ -514,10 +533,9 @@ async function deliverTruck(trip) {
   }
 }
 
-function updateTruck(dt) {
-  const visible = atWorkshop() && player.x + viewW / 2 > 14
+function updateTruck(dt, visible) {
   const trip = truck.trip()
-  if (visible) road ??= freight(scene)
+  if (visible) road ??= freight(waterfront)
   road?.draw(visible, clock, trip)
   const sign = $('dock-sign')
   sign.hidden = !atDock()
@@ -650,9 +668,20 @@ function projectSigns() {
     el.setAttribute('aria-label', 'Walk to ' + farms[next])
   }
   const now = Math.floor(Date.now() / 1000)
-  const remaining =
-    !practice && !east && stage < 2 && onShift(account.state, 0, now) ? timeLeft(account.state, 0, now) : ''
-  const clockSign = drawShiftClock(remaining)
+  let remaining = '',
+    clockSign
+  for (const [i, draw] of shiftClocks.entries()) {
+    const field = account.state.fields[i]
+    const active = !practice && unlocked(account.state, i) && onShift(field, 0, now)
+    const text = active ? timeLeft(field, 0, now) : ''
+    const sign = draw(text)
+    const delta = offset(stage, i)
+    sign.position.set(pads[1].x + delta.x, 0.34, pads[1].z + 0.69 + delta.z)
+    if (i === stage && !east) {
+      remaining = text
+      clockSign = sign
+    }
+  }
   for (const [j, label] of badges.entries()) {
     const cost = stage < 2 ? padPrice(account.state, j) : 0
     const hired = j === 1 && !!remaining
@@ -1063,9 +1092,11 @@ async function deposit() {
   }
 }
 function updateLand(dt) {
-  const visible = hasPlot()
-  land.base.position.y = visible ? 0 : -60
-  const near = visible && onLandPad(player)
+  const frontier = route[account.state.frontier]
+  const visible = !gameModes.active && account.state.version === 3 && neighbour(frontier) !== undefined
+  const anchor = offset(stage, frontier)
+  land.base.position.set(landPad.x + anchor.x, visible ? 0 : -60, landPad.z + anchor.z)
+  const near = hasPlot() && onLandPad(player)
   land.lock.position.y = near ? -60 : 0.69 + 0.059 * Math.sin(clock * 3)
   land.lock.rotation.y = 0.27 * Math.sin(clock * 2)
   if (!near) {
@@ -1110,11 +1141,15 @@ function updateLand(dt) {
 function updateEstate(dt) {
   const practiceMode = gameModes.active
   const state = account.state
+  const view = estateView(stage, focus, viewW, viewH, pitch)
+  const { origin } = view
+  waterfront.position.set(-origin.x, 0, -origin.z)
+  const coast = !practiceMode && view.far < 7 && view.near + 5 * view.rise > -6
   drawWorkshop(
-    !practiceMode && stage === 0 && player.x + viewW / 2 > 4,
+    coast && view.right > 4 && view.left < 18,
     roster.backpack,
     clock,
-    1 - T.MathUtils.smoothstep(distance(pads[0]), 0.64, 1.65),
+    stage === 0 ? 1 - T.MathUtils.smoothstep(distance(pads[0]), 0.64, 1.65) : 0,
   )
   if (!practiceMode && stage < 2) updatePads(dt)
   else {
@@ -1124,33 +1159,39 @@ function updateEstate(dt) {
   }
   if (routesAI && !practiceMode) updateDepots(dt)
   updateLand(dt)
-  if (truck) updateTruck(dt)
-  const cross = !practiceMode && unlocked(state, across(stage))
-  time.bounds.value.set(
-    !practiceMode && unlocked(state, adjacent(stage, 0)) ? -1 : 0,
-    practiceMode ? 0 : Math.max(column(stage), Number(south(stage))),
-  )
-  time.creek.value = cross ? (south(stage) ? -1 : 1) : 0
-  riverBridge.position.set(bridgeX, cross ? 0 : -60, south(stage) ? -rowDepth / 2 : rowDepth / 2)
-  if (!practiceMode)
-    for (const i of [adjacent(stage, 0), adjacent(stage, 1), across(stage)])
-      if (unlocked(state, i) && !zones.has(i)) {
-        const delta = offset(stage, i)
-        if (Math.abs(delta.z - focus.z) < 20 && Math.abs(delta.x - focus.x) < viewW / 2 + span / 2 + 3.5)
-          ensureZone(i)
+  if (truck) updateTruck(dt, coast && view.right > 14)
+  time.origin.value.set(practiceMode ? 0 : origin.x, practiceMode ? 0 : origin.z)
+  time.frontier.value = practiceMode ? 0 : (state.frontier ?? 0)
+  for (const { i, riverBridge } of riverBridges) {
+    const delta = offset(stage, i)
+    riverBridge.position.set(
+      bridgeX + delta.x,
+      !practiceMode && unlocked(state, i) ? 0 : -60,
+      rowDepth / 2 - origin.z,
+    )
+  }
+  for (const i of route) {
+    const visible = !practiceMode && unlocked(state, i) && visibleZone(view, i)
+    // Keep an offscreen margin to avoid rebuilding scenery when turning back.
+    if (!visible && i !== stage && !practiceMode && !visibleZone(view, i, 3.5)) {
+      const old = zones.get(i)
+      if (old) {
+        old.labels?.root.remove()
+        disposeModel(old.scene)
+        zones.delete(i)
       }
-  for (const [i, z] of zones) {
-    if (i !== stage && ![adjacent(stage, 0), adjacent(stage, 1), across(stage)].includes(i)) {
-      disposeModel(z.scene)
-      zones.delete(i)
       continue
     }
+    const z = visible ? ensureZone(i) : zones.get(i)
+    if (!z) continue
     const delta = offset(stage, i)
     z.scene.position.set(delta.x, 0, delta.z)
-    z.scene.visible =
-      !practiceMode &&
-      Math.abs(delta.z - focus.z) < 18 &&
-      Math.abs(z.scene.position.x - focus.x) < viewW / 2 + span / 2 + 1.5
+    z.scene.visible = visible
+    const x = player.x - delta.x,
+      depth = player.z - delta.z
+    const beyond = Math.max(Math.abs(x) - span / 2, Math.abs(depth) - rowDepth / 2)
+    const preview = visible && i !== stage && beyond < 6
+    if (!preview && z.labels) z.labels.root.hidden = true
     if (!z.scene.visible) continue
     const s = state.fields[i]
     if (z.sails) z.sails.rotation.z = 0.62 - clock * 0.48
@@ -1162,6 +1203,18 @@ function updateEstate(dt) {
         for (const [j, p] of z.plots.entries())
           p.model.scale.setScalar(plantScale(s.ready[j] - account.frameTime(previous)))
       for (const c of z.line.customers) z.shoppers[c.id].animate(clock, z.line.pose(c, clock))
+      if (preview) {
+        z.labels ??= estateLabels(i, account)
+        z.labels.draw(
+          z,
+          clock,
+          x,
+          depth,
+          (point, h) => projectPoint(point, h, delta),
+          width / viewW,
+          1 - T.MathUtils.smoothstep(beyond, 1, 6),
+        )
+      }
     }
     if (staff[i]) z.chapter.drawStaff(staff[i], s, clock, bedHeight)
     if (z.helper) {
@@ -1769,16 +1822,7 @@ function updateCustomers() {
   }
   if (producing()) {
     const s = account.state
-    const special = stage === 9 && s.stalls[0] % 10 === 9
-    const label = ([id, n]) => {
-      if (stage === 9 && distance(sale) <= saleRadius && s.stock[id] < n)
-        return icons[id] + ' ' + s.stock[id] + '/' + n
-      return icons[id] + ' ' + n
-    }
-    const order =
-      (stage === 5 || stage === 9) && line.bubble(clock) !== line.front()
-        ? '✓'
-        : (special ? '★ ' : '') + orderFor(stage, s).map(label).join('  ')
+    const order = stallOrder(stage, s, line, clock, stage === 9 && distance(sale) <= saleRadius)
     if (order !== shownOrder) {
       shownOrder = order
       $('need').textContent = order
@@ -2146,6 +2190,7 @@ function frame(now) {
   }
   effects(dt)
   updateCustomers()
+  updateCamera(dt)
   if (saved) updateEstate(dt)
   if (room) {
     requestAnimationFrame(frame)
@@ -2154,7 +2199,6 @@ function frame(now) {
   syncBag()
   roster.current.sync()
   sync()
-  updateCamera(dt)
   coach()
   if (clock > guideUntil && !firstVisits.has(stage)) firstVisits.add(stage)
   render(scene)

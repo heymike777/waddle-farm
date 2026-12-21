@@ -73,13 +73,15 @@ export function depotArt(world, actors, i) {
     }
   }
 }
-export function depotSigns(aim) {
+export function depotSigns(aim, parent = document.body) {
   const signs = Array.from({ length: 7 }, (_, j) => {
     const el = document.createElement('span')
     el.className = 'site-tag logistics'
-    el.dataset.depot = j
+    if (aim) el.dataset.depot = j
+    if (j === 0) el.classList.add('entrance')
+    if (j === 6) el.classList.add('contents')
     el.hidden = true
-    document.body.append(el)
+    parent.append(el)
     return el
   })
   let previous, revision, second
@@ -224,7 +226,7 @@ export function logistics(actors) {
         c.h = worker(sitesAt(target)[d.load ? 1 : 0])
         c.h.x += d.load ? 1 : -1
       }
-      const h = c.h
+      let h = c.h
       const point = sitesAt(target)[d.load ? 1 : 0]
       const remaining = Math.max(0, d.arrival - time)
       if (remaining > 0) {
@@ -243,12 +245,10 @@ export function logistics(actors) {
         h.angle = q.angle
         h.walk = 1
         h.phase += dt * 12
-        if (Math.abs(h.x) > 14) continue
       } else {
         if (c.traveling) {
           c.traveling = false
-          c.h = worker(point)
-          continue
+          h = c.h = worker(point)
         }
         if (
           walkWorker(
@@ -264,10 +264,15 @@ export function logistics(actors) {
           if (d.load && depot.stock[id] < limit(depot)) send(h, i, second ? 16 : 7)
           else if (request && !waiting) send(h, i, second ? 15 : 6, id)
         }
-        if (s.active !== target) continue
       }
       c.traveling = remaining > 0
-      b.animate(t, h)
+      // Travel poses already use the camera zone. At the depot, simulation
+      // stays local to the target, but the beaver must still be visible next door.
+      if (c.traveling) b.animate(t, h)
+      else {
+        const delta = offset(s.active, target)
+        b.animate(t, { ...h, x: h.x + delta.x, z: h.z + delta.z })
+      }
       goodsById.forEach((o, j) => (o.position.y = d.load && imports(i)[j] === id ? 0.9 : -60))
     }
     grainShift(grain, s, dt, player, send)
