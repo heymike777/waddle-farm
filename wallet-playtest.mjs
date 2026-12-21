@@ -98,7 +98,7 @@ try {
       }
     } else if (method === 'getProgramAccounts') {
       result = Array.from(assets, ([id, pubkey]) => {
-        const uri = Buffer.from('https://pocket-harvest-tau.vercel.app/nft/' + id + '.json')
+        const uri = Buffer.from('https://waddle.farm/nft/' + id + '.json')
         const data = Buffer.concat([
           Buffer.of(1),
           publicKey,

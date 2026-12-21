@@ -194,7 +194,7 @@ pub(super) fn verify_outfit(
                     == UpdateAuthority::Collection(
                         Pubkey::find_program_address(&[b"collection"], &ID).0,
                     )
-                && (asset.uri == metadata_uri(id) || asset.uri == legacy_metadata_uri(id)),
+                && matches_metadata_uri(&asset.uri, id),
         )?;
     }
     check(supplied.next().is_none())
@@ -248,7 +248,8 @@ mod tests {
     #[test]
     fn only_a_matching_core_asset_authorizes_a_skin() {
         check_loader(metadata_uri("loader"));
-        check_loader(legacy_metadata_uri("loader"));
+        check_loader("https://waddle-farm.vercel.app/nft/loader.json".into());
+        check_loader("https://pocket-harvest-tau.vercel.app/nft/loader.json".into());
     }
 
     fn check_loader(uri: String) {

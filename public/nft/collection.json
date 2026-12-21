@@ -1,14 +1,14 @@
 {
   "name": "Waddle Farm",
   "description": "Waddle Farm wardrobe on Solana Devnet.",
-  "image": "https://waddle-farm.vercel.app/nft/collection.png",
-  "external_url": "https://waddle-farm.vercel.app/",
+  "image": "https://waddle.farm/nft/collection.png",
+  "external_url": "https://waddle.farm/",
   "attributes": [],
   "properties": {
     "category": "image",
     "files": [
       {
-        "uri": "https://waddle-farm.vercel.app/nft/collection.png",
+        "uri": "https://waddle.farm/nft/collection.png",
         "type": "image/png"
       }
     ]

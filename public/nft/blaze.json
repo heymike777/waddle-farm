@@ -1,8 +1,8 @@
 {
   "name": "Blaze",
   "description": "Waddle Farm wardrobe on Solana Devnet.",
-  "image": "https://waddle-farm.vercel.app/nft/blaze.png",
-  "external_url": "https://waddle-farm.vercel.app/",
+  "image": "https://waddle.farm/nft/blaze.png",
+  "external_url": "https://waddle.farm/",
   "attributes": [
     {
       "trait_type": "Slot",
@@ -17,7 +17,7 @@
     "category": "image",
     "files": [
       {
-        "uri": "https://waddle-farm.vercel.app/nft/blaze.png",
+        "uri": "https://waddle.farm/nft/blaze.png",
         "type": "image/png"
       }
     ]

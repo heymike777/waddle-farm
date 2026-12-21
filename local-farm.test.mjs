@@ -22,6 +22,8 @@ test('test wallets are limited to loopback and Devnet remains available on the s
     assert.equal(gameLink(url, true), url.origin + '/?wallet=devnet#delivery')
   }
   for (const host of [
+    'waddle.farm',
+    'www.waddle.farm',
     'waddle-farm.vercel.app',
     'localhost.example.com',
     '127.0.0.1.example.org',

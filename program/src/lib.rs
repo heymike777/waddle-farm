@@ -942,11 +942,13 @@ const ITEMS: [(&str, &str, u64); 11] = [
     ("rainbow", "Rainbow", 10),
 ];
 fn metadata_uri(id: &str) -> String {
-    format!("https://waddle-farm.vercel.app/nft/{id}.json")
+    format!("https://waddle.farm/nft/{id}.json")
 }
-// The original Devnet program minted Core assets with this exact URI.
-fn legacy_metadata_uri(id: &str) -> String {
-    format!("https://pocket-harvest-tau.vercel.app/nft/{id}.json")
+// Existing Core assets retain the exact URI from their mint.
+fn matches_metadata_uri(uri: &str, id: &str) -> bool {
+    uri == metadata_uri(id)
+        || uri == format!("https://waddle-farm.vercel.app/nft/{id}.json")
+        || uri == format!("https://pocket-harvest-tau.vercel.app/nft/{id}.json")
 }
 fn shop<'a>(accounts: &[AccountInfo<'a>], op: u8, args: &[u8]) -> ProgramResult {
     let [payer, collection, authority, core, sys, rest @ ..] = accounts else {

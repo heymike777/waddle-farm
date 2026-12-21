@@ -2,13 +2,13 @@
 
 A 3D farming game built with Three.js and Vite. On Devnet, MagicBlock runs the farm economy and commits progress to Solana. Fill your backpack at the carrot patch and bring carrots to the rabbits at the stall. Upgrade capacity at the Gear Workshop. Buyers pay once their entire order has arrived.
 
-[Play on Devnet](https://waddle-farm.vercel.app/) · [Try the wallet-free demo](https://waddle-farm.vercel.app/?demo=1) · [MagicBlock architecture](#magicblock-architecture) · [Verify a save](#verify-a-save) · [Screenshots and cover art](preview/press/README.md)
+[Play on Devnet](https://waddle.farm/) · [Try the wallet-free demo](https://waddle.farm/?demo=1) · [MagicBlock architecture](#magicblock-architecture) · [Verify a save](#verify-a-save) · [Screenshots and cover art](preview/press/README.md)
 
-[![Waddle Farm — Duckling delivers a carrot to its first customer](preview/press/cover.jpg)](https://waddle-farm.vercel.app/?demo=1)
+[![Waddle Farm — Duckling delivers a carrot to its first customer](preview/press/cover.jpg)](https://waddle.farm/?demo=1)
 
 ## Game modes
 
-**[Play demo](https://waddle-farm.vercel.app/?demo=1)** opens a temporary farm without a wallet. Start with 50,000 coins and all ten zones open. Tap the map to visit Wheat Fields, carry wheat to Sunny Coop or hire a transporter to move it from the warehouse. Spend coins on marked platforms to hire helpers and improve equipment. All wardrobe items are available to try. Farm progress stays in this tab. Wardrobe can optionally connect a Devnet wallet to buy NFTs. Purchases stay in that wallet after exiting the demo. Reloading the same tab keeps the farm. Tap the blue gamepad and choose **Exit & reset demo** to clear it. Use `?demo=1` on localhost for the same experience.
+**[Play demo](https://waddle.farm/?demo=1)** opens a temporary farm without a wallet. Start with 50,000 coins and all ten zones open. Tap the map to visit Wheat Fields, carry wheat to Sunny Coop or hire a transporter to move it from the warehouse. Spend coins on marked platforms to hire helpers and improve equipment. All wardrobe items are available to try. Farm progress stays in this tab. Wardrobe can optionally connect a Devnet wallet to buy NFTs. Purchases stay in that wallet after exiting the demo. Reloading the same tab keeps the farm. Tap the blue gamepad and choose **Exit & reset demo** to clear it. Use `?demo=1` on localhost for the same experience.
 
 **Adventure** is one growing farm with [ten zones and 30 goals](ADVENTURE.md). The nine expansions cost 480 to 15,000 game coins each. See [prices and simulated income](ECONOMY.md). Tap the preview to walk to the rectangular platform at the far left of your newest zone. Stay there to deposit up to 1,000 coins at a time. Step off to pause. The sign shows the remaining price. Paying the balance opens the road without moving you. Walk across, tap the edge arrows or use the map to jump to any unlocked zone. The level, coins and XP follow you. Each zone retains its own orders, helpers, production timers and station stock. Crops keep growing and hens keep laying while you are away.
 
@@ -139,7 +139,7 @@ Unlocks are shared by all characters. Outfits are saved separately. Cosmetics le
 
 ## Solana Devnet
 
-Open [Waddle Farm](https://waddle-farm.vercel.app/). Use a test wallet that supports Wallet Standard transaction signing on Devnet. Get test SOL from the [Solana faucet](https://faucet.solana.com/). Allow about 0.009 Devnet SOL for your first session, plus funds for any purchases. No mainnet transactions, payouts, USDC or token redemptions are enabled.
+Open [Waddle Farm](https://waddle.farm/). Use a test wallet that supports Wallet Standard transaction signing on Devnet. Get test SOL from the [Solana faucet](https://faucet.solana.com/). Allow about 0.009 Devnet SOL for your first session, plus funds for any purchases. No mainnet transactions, payouts, USDC or token redemptions are enabled.
 
 1. Choose **Restore my farm** to connect your existing wallet, or **New game** to try the tutorial and deliver four carrots to the first rabbit. Pick **Phantom**, **Jupiter**, **Solflare**, **Backpack** or another detected Wallet Standard provider. Choose **Connect** and approve the transaction in the wallet. A valid session opens the farm directly. Choosing the tutorial never resets an existing farm.
 2. Collect crops and fill orders. On the first two farms hire a farmhand at the hat platform for ten minutes (500 or 675 coins) to boost growth speed by 25%. Carrots take 25 seconds (20 with help) and potatoes take 30 (24 with help). Each patch of wheat or grass regrows independently in 25 or 20 seconds respectively. Later field harvests take 25 seconds and apples take 30.
@@ -309,9 +309,9 @@ These counters are untrusted and best effort. They support aggregate diagnostics
 
 ## Production deployment
 
-The `danger-valley/waddle-farm` project on Vercel tracks `heymike777/waddle-farm` on GitHub. Pushing to `main` triggers the web build in [vercel.json](vercel.json). Check the [production deployments](https://vercel.com/danger-valley/waddle-farm/deployments) for a **Ready** Git deployment with the same commit as `git rev-parse origin/main` after fetching. Then open [Waddle Farm](https://waddle-farm.vercel.app/).
+The `danger-valley/waddle-farm` project on Vercel tracks `heymike777/waddle-farm` on GitHub. Pushing to `main` triggers the web build in [vercel.json](vercel.json). Check the [production deployments](https://vercel.com/danger-valley/waddle-farm/deployments) for a **Ready** Git deployment with the same commit as `git rev-parse origin/main` after fetching. Then open [Waddle Farm](https://waddle.farm/).
 
-Keep `pocket-harvest-tau.vercel.app` attached to this project. Existing Devnet NFTs reference that hostname. The game recognizes both metadata URLs. Browser storage keys retain their original prefix for existing saves on the same origin. On a new domain, reconnect the same wallet to restore a confirmed farm. Demo saves and browser settings stay on their original domain.
+The production domain is [waddle.farm](https://waddle.farm/). Cloudflare hosts DNS. Vercel serves HTTPS and redirects `www.waddle.farm` to the apex domain, preserving paths and queries. Keep both Vercel aliases attached for older Devnet NFT metadata and existing browser sessions. Browser storage keys retain their original prefix for existing saves on the same origin. On a new domain, reconnect the same wallet to restore a confirmed farm. Demo saves and browser settings stay on their original domain.
 
 If a push produces no deployment, check **Settings → Git → Connected Git Repository** in the Vercel project. The local `.vercel/project.json` only identifies the CLI project. To restore a missing Git connection from this checkout, run `npx vercel git connect --project waddle-farm --scope danger-valley` and verify the next push.
 

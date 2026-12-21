@@ -1,8 +1,8 @@
 {
   "name": "Eno · Ecosystem Call",
   "description": "Waddle Farm wardrobe on Solana Devnet.",
-  "image": "https://waddle-farm.vercel.app/nft/ecosystem-call.png",
-  "external_url": "https://waddle-farm.vercel.app/",
+  "image": "https://waddle.farm/nft/ecosystem-call.png",
+  "external_url": "https://waddle.farm/",
   "attributes": [
     {
       "trait_type": "Slot",
@@ -17,7 +17,7 @@
     "category": "image",
     "files": [
       {
-        "uri": "https://waddle-farm.vercel.app/nft/ecosystem-call.png",
+        "uri": "https://waddle.farm/nft/ecosystem-call.png",
         "type": "image/png"
       }
     ]

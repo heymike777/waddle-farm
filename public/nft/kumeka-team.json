@@ -1,8 +1,8 @@
 {
   "name": "Kumeka Team",
   "description": "Waddle Farm wardrobe on Solana Devnet.",
-  "image": "https://waddle-farm.vercel.app/nft/kumeka-team.png",
-  "external_url": "https://waddle-farm.vercel.app/",
+  "image": "https://waddle.farm/nft/kumeka-team.png",
+  "external_url": "https://waddle.farm/",
   "attributes": [
     {
       "trait_type": "Slot",
@@ -17,7 +17,7 @@
     "category": "image",
     "files": [
       {
-        "uri": "https://waddle-farm.vercel.app/nft/kumeka-team.png",
+        "uri": "https://waddle.farm/nft/kumeka-team.png",
         "type": "image/png"
       }
     ]

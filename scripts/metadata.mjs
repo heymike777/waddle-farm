@@ -12,7 +12,7 @@ try {
     route.fulfill({ contentType: 'text/html', body: '<!doctype html><body></body>' }),
   )
   await page.goto(vite.resolvedUrls.local[0])
-  const root = 'https://waddle-farm.vercel.app/'
+  const root = 'https://waddle.farm/'
   mkdirSync('public/nft', { recursive: true })
   for (const slot of [...slots, 'characters']) {
     for (const item of catalog[slot].filter((i) =>

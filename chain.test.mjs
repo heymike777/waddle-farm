@@ -78,11 +78,13 @@ test('Core ownership requires correct program, owner, collection and URI', async
     assert.deepEqual(await store.owned(), [])
     raw[offset] ^= 1
   }
-  const current = Buffer.from('https://waddle-farm.vercel.app/nft/crown.json')
-  raw.writeUInt32LE(current.length, 70)
-  current.copy(raw, 74)
-  raw[74 + current.length] = 0
-  assert.deepEqual(await store.owned(), ['crown'])
+  for (const host of ['waddle-farm.vercel.app', 'waddle.farm']) {
+    const current = Buffer.from('https://' + host + '/nft/crown.json')
+    raw.writeUInt32LE(current.length, 70)
+    current.copy(raw, 74)
+    raw[74 + current.length] = 0
+    assert.deepEqual(await store.owned(), ['crown'])
+  }
   owner = wallet
   assert.deepEqual(await store.owned(), [])
 })

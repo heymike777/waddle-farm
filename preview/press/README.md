@@ -1,6 +1,6 @@
 # Waddle Farm media kit
 
-[Play the demo](https://waddle-farm.vercel.app/?demo=1) · [Play on Devnet](https://waddle-farm.vercel.app/) · [MagicBlock architecture](../../README.md#magicblock-architecture)
+[Play the demo](https://waddle.farm/?demo=1) · [Play on Devnet](https://waddle.farm/) · [MagicBlock architecture](../../README.md#magicblock-architecture)
 
 ## Cover art
 
