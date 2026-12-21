@@ -6,7 +6,7 @@ Follow the lane west through Carrot Valley, Potato Hills, Wheat Fields, Sunny Co
 
 Walk over crops to gather them. Carry six wheat from Wheat Fields to the mill in Windmill Fields, then pick up two sacks after ten seconds. Take wheat to Sunny Coop for eggs. Bring two wheat and one carrot to Milk Creek for milk. Harvest Festival accepts deliveries from other zones.
 
-Walk up to the brick oven in Honeybread Village or tap its sign. Choose any recipe, even if the customer wants something else. Each tap on Bake makes one item. Stay by the oven or return to collect it, then tap the oven again for another batch. Bread takes two sacks of flour and five seconds at the base oven. You can save extra loaves for the festival or truck.
+Walk up to the brick oven in Honeybread Village or tap its sign. Choose any recipe, even if the customer wants something else. Use −, + or Max to set the quantity. Bake spends the ingredients for the whole batch. The oven finishes one item at a time at the speed you started with. You can visit other farms, close the game and come back to collect. Any items that do not fit in the bag stay at the oven. The hired baker waits until you collect your batch.
 
 The four warehouse entrances are three unlocks apart. Each opens the same aisle, with one shelf per product. **Store** moves as much of the selected product as fits from the bag to the shelf. **Take** moves it back. The separate **at farms** count shows unused deliveries. Once the shelf is empty, the blue pad changes to **Recall** to retrieve those deliveries. Goods in transit and ingredients already in production stay with their respective workers and stations.
 

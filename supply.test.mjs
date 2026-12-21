@@ -28,6 +28,7 @@ import { dock, truckDay, truckGoods } from './src/truck.js'
 import { simulate } from './scripts/crew.mjs'
 import { Group } from 'three'
 import { logistics } from './src/depot.js'
+import { bakeArg, bakeLimit, ovenBatch } from './src/baking.js'
 
 function game(t) {
   let at = 1900000000000,
@@ -74,6 +75,7 @@ function game(t) {
     work(op, point = station(s.active, op), arg = 0) {
       return send(10, { op, arg, ...point, at })
     },
+    baker: () => send(11, { zone: 6, op: 24, arg: 0, ...station(6, 4), at }),
   }
 }
 
@@ -125,6 +127,83 @@ test('two upgraded carts per destination supply every production line from empty
     for (const id of imports(zone))
       assert.ok(rows[zone].delivered[id] > 0, 'Zone ' + zone + ' never received product ' + id)
   }
+})
+
+test('ten loaves bake across travel and reload, allowing partial pickup without resetting the oven', (t) => {
+  const g = game(t)
+  g.go(6)
+  g.edit((p) => {
+    p.fields[0].bag = 2
+    p.fields[6].stock[4] = 20
+    p.fields[6].stock[6] = 13
+  })
+  const oven = () => worldJobs(6, g.s, g.now).find((j) => j.op === 4)
+  const start = (n) => g.work(4, station(6, 4), bakeArg(0, n))
+  assert.equal(bakeLimit(g.s, oven().choices[0]), 10)
+  assert.throws(() => start(11))
+  assert.throws(() => g.work(4, sale, bakeArg(0, 10)))
+  assert.equal(g.reload().stock[4], 20)
+  start(10)
+  assert.equal(g.s.stock[4], 0)
+  assert.equal(oven().batch.left, 50)
+  assert.throws(() => g.work(4))
+  g.go(1)
+  g.skip(13)
+  g.reload()
+  g.go(6)
+  assert.equal(oven().batch.ready, 2)
+  assert.throws(() => start(1))
+  g.work(4)
+  assert.equal(g.s.stock[6], 15)
+  assert.equal(oven().batch.next, 2)
+  g.skip(37)
+  assert.equal(oven().batch.ready, 8)
+  assert.equal(oven().amount, 5)
+  g.work(4)
+  assert.equal(g.s.stock[6], 20)
+  assert.equal(oven().batch.ready, 3)
+  assert.ok(oven().disabled)
+  assert.throws(() => g.work(4))
+  g.go(9)
+  g.skip(10)
+  g.work(7, jobPoint(9, g.s, { op: 7, arg: 2 }), 2)
+  g.skip(10)
+  g.work(7, jobPoint(9, g.s, { op: 7, arg: 2 }), 2)
+  g.go(6)
+  g.skip(10)
+  g.work(4)
+  assert.equal(g.s.stock[6], 19)
+  assert.equal(ovenBatch(g.reload(), g.now), undefined)
+  assert.equal(oven().choices.length, 4)
+  assert.throws(() => g.work(4))
+})
+
+test('upgraded oven counts cakes individually and reserves a paid batch for the player', (t) => {
+  const g = game(t)
+  g.go(6)
+  g.edit((p) => {
+    const s = p.fields[6]
+    s.upgrades[0] = 2
+    s.stock[4] = 9
+    s.stock[5] = 6
+    s.stock[2] = 4
+    s.coins = 5000
+  })
+  g.work(8, buildSites[6][8], 8)
+  const cake = worldJobs(6, g.s, g.now)[0].choices[3]
+  assert.equal(bakeLimit(g.s, cake), 2)
+  assert.throws(() => g.work(4, station(6, 4), bakeArg(3, 3)))
+  g.work(4, station(6, 4), bakeArg(3, 2))
+  assert.deepEqual([g.s.stock[4], g.s.stock[5], g.s.stock[2]], [3, 2, 0])
+  g.skip(12)
+  assert.equal(ovenBatch(g.s, g.now).ready, 2)
+  assert.throws(g.baker, /Invalid assistant visit/)
+  g.work(4)
+  assert.equal(g.s.stock[9], 2)
+  assert.equal(g.s.extra, 2)
+  assert.equal(g.s.sales, 0)
+  assert.throws(() => bakeArg(0, 64))
+  assert.throws(() => bakeArg(0, 0))
 })
 
 test('baking for stock spends only the chosen ingredients and leaves the customer order intact', (t) => {

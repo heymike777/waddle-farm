@@ -114,6 +114,9 @@ impl Stage {
         a.copy_from_slice(payload);
         a[0] -= 20;
         check(matches!(a[0], 0..=7 | 12 | 13))?;
+        if i == 6 && a[0] == 4 {
+            check(a[13] < 4 && self.jobs[0] == 0)?;
+        }
         let t = i64::from_le_bytes(a[5..13].try_into().unwrap());
         let at = u32::try_from(t / 1000).map_err(|_| INVALID)?;
         let end = u32::from_le_bytes(self.assistant[..4].try_into().unwrap());

@@ -30,6 +30,7 @@ import {
 } from './coop.js'
 import { improvement } from './improvements.js'
 import { chooseRecipe } from './oven-menu.js'
+import { bakeArg, bakeLimit } from './baking.js'
 import { sale } from './rules.js'
 import {
   buildSites,
@@ -86,12 +87,13 @@ export function production({
       chooseRecipe(
         s,
         available.find((j) => j.choices),
-        (recipe) => {
+        (recipe, quantity) => {
           // Recheck the contact and inventory when the player confirms.
           const current = account.state
           if (busy || !nearOven() || current.active !== 6) return
           const job = worldJobs(6, current, seconds()).find((j) => j.choices)?.choices[recipe]
-          if (job && !job.disabled) void submit(job)
+          if (!job || job.disabled || quantity > bakeLimit(current, job)) return
+          void submit({ ...job, arg: bakeArg(recipe, quantity) })
         },
       )
       return true
@@ -266,6 +268,15 @@ export function production({
         el.setAttribute('aria-label', 'Oven · Choose a recipe')
         continue
       }
+      if (job.batch) {
+        const { ready, remaining, next } = job.batch
+        const status = job.full ? 'Bag full' : next ? 'Next in ' + next + 's' : 'Collect × ' + amount
+        el.textContent = labels[product] + ' · ' + ready + '/' + remaining + ' ready\n' + status
+        el.classList.toggle('done', !!amount)
+        el.classList.toggle('running', !amount && !!next)
+        el.setAttribute('aria-label', el.textContent)
+        continue
+      }
       if (job.mill) {
         const { ready, pickup, batch, queue, load, wait } = job.mill
         const [wheat, , , , flour] = s.stock
@@ -329,9 +340,11 @@ export function production({
       const oven = available.find((j) => j.op === 4)
       $('work-stock').textContent = oven.choices
         ? 'Choose a recipe at the oven'
-        : oven.wait
-          ? 'Baking ' + labels[oven.product].toLowerCase() + ' · ' + oven.wait + 's'
-          : 'Collect at the oven'
+        : oven.batch?.left
+          ? labels[oven.product] + ' · Batch done in ' + oven.batch.left + 's'
+          : oven.wait
+            ? 'Baking ' + labels[oven.product].toLowerCase() + ' · ' + oven.wait + 's'
+            : 'Collect at the oven'
     }
   }
   async function submit(job, point = player, at = Date.now()) {

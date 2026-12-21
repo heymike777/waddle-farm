@@ -36,17 +36,8 @@ import {
 // to Solana. Reuse the game's order and production previews for local play.
 import { penVisit, resumePen } from './coop.js'
 import { readStage, stageSize } from './chain.js'
-import {
-  farms,
-  jobsFor,
-  atJob,
-  orderFor,
-  stageProgress,
-  upgradeOffer,
-  openPad,
-  prime,
-  bakeTime,
-} from './chapter.js'
+import { farms, jobsFor, atJob, orderFor, stageProgress, upgradeOffer, openPad, prime } from './chapter.js'
+import { bakeTime, startBatch, collectBatch } from './baking.js'
 import { adventure } from './progression.js'
 import { largestOrder, price, potatoPrice, orderSize, queueDelay } from './market.js'
 import { plotAt, sale, saleRadius, gardenDelayMs, harvestDelay, throwDelay } from './rules.js'
@@ -292,10 +283,16 @@ function production(s, i, { op, arg, at, x, z }) {
     u[arg] = 0
     s.site ^= (1 << arg) | (1 << free)
   } else {
-    const job = jobsFor(i, s, t, op === 7 ? arg : 0).list.find((j) => j.op === op && j.arg === arg)
+    const oven = i === 6 && op === 4
+    if (oven && (!Number.isInteger(arg) || arg < 0 || arg > 255 || (s.jobs[3] && arg !== 0)))
+      throw Error('Invalid oven action')
+    const index = oven ? arg & 3 : arg
+    const job = jobsFor(i, s, t, op === 7 ? arg : 0).list.find((j) => j.op === op && j.arg === index)
     if (!job || job.disabled) throw Error('Task unavailable')
     s.position = { x, z, at }
     if (job.mill) applyMill(s, t)
+    else if (job.batch) collectBatch(s, job.batch)
+    else if (oven && arg >= 4) startBatch(s, job, arg >> 2, t)
     else runJob(s, i, job, t)
   }
   stageProgress(i, s).goals.forEach(({ value, target }, j) => {
@@ -309,6 +306,7 @@ function assist(s, i, action, now) {
   const hand = s.assistant
   if (
     !hand ||
+    (i === 6 && op === 4 && (s.jobs[0] || action.arg >= 4)) ||
     ![0, 1, 2, 3, 4, 5, 6, 7, 12, 13].includes(op) ||
     !onShift(s, helperSlot[i], now) ||
     t >= s.until[helperSlot[i]] ||

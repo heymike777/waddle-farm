@@ -392,6 +392,18 @@
       <h2 id="oven-title">Choose a recipe</h2>
       <div id="oven-bag"></div>
       <div id="oven-recipes"></div>
+      <div id="oven-batch" hidden>
+        <div class="batch-stepper">
+          <button data-less aria-label="Bake one fewer">−</button>
+          <output aria-label="Quantity">1</output>
+          <button data-more aria-label="Bake one more">+</button>
+          <button data-max>Max</button>
+        </div>
+        <div class="batch-cost"></div>
+        <p>One at a time. Come back anytime to collect.</p>
+        <button data-bake></button>
+        <button data-back>Other recipes</button>
+      </div>
       <div id="oven-order"></div>
     </dialog>
     <dialog id="farm-map" class="glass-panel" aria-labelledby="map-title">

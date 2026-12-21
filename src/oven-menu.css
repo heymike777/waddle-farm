@@ -102,3 +102,91 @@
     grid-template-columns: 1fr 1fr;
   }
 }
+#oven-recipes[hidden] {
+  display: none;
+}
+#oven-batch {
+  margin: 0.8em 0;
+  padding: 1em;
+  background: linear-gradient(#fffef4, #ffedb9);
+  color: #69310d;
+  border: 2px solid ivory;
+  border-radius: 1.3em;
+  box-shadow:
+    inset 0 -0.22em #ffdd8f,
+    0 0.22em #80461e96;
+}
+.batch-stepper {
+  display: grid;
+  grid-template-columns: 1fr 1.15fr 1fr 1.5fr;
+  align-items: center;
+  gap: 0.42em;
+}
+#oven-batch button {
+  min-height: 42px;
+  border-radius: 2em;
+  border: 2px solid #954813;
+  background: linear-gradient(#ffca44, #ff8e14);
+  box-shadow:
+    inset 0 2px #fff3ac,
+    0 3px #884516;
+}
+#oven-batch button:disabled {
+  opacity: 0.42;
+  cursor: default;
+}
+.batch-stepper output {
+  font-size: 2.1em;
+}
+.batch-stepper button {
+  font-size: 1.3em;
+}
+.batch-cost {
+  margin-top: 0.95em;
+  font-size: 1.18em;
+  white-space: pre-wrap;
+}
+#oven-batch p {
+  margin: 0.55em 0 1em;
+  font-size: 0.91em;
+}
+#oven-batch [data-bake] {
+  width: 100%;
+  padding: 0.45em;
+  font-size: 1.3em;
+  color: white;
+  text-shadow: 0 0.09em #33730d;
+  background: linear-gradient(#95e333, #58b31a);
+  border-color: #428313;
+  box-shadow:
+    inset 0 0.15em #ddffa8,
+    0 0.14em #366e17;
+}
+#oven-batch [data-back] {
+  margin-top: 0.45em;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+  text-decoration: underline;
+}
+@media (max-height: 420px) {
+  #oven-batch {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    column-gap: 1em;
+    align-items: center;
+    padding: 0.55em;
+  }
+  #oven-batch[hidden] {
+    display: none;
+  }
+  .batch-cost,
+  #oven-batch p,
+  #oven-batch [data-back] {
+    margin: 0;
+  }
+  #oven-batch p {
+    grid-column: span 2;
+    padding: 0.6em;
+  }
+}

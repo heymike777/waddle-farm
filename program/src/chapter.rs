@@ -285,20 +285,47 @@ impl Stage {
             _ => return Err(INVALID),
         };
         if self.jobs[slot - 1] != 0 {
+            if i == 6 && op == 4 {
+                check(k == 0)?;
+            }
             check(t >= self.ready[slot])?;
             let job = self.jobs[slot - 1];
             check((op == 5) == (usize::from(job >> 4) == HONEY))?;
             let product = usize::from(job >> 4);
             check(product < 12)?;
-            let n = (job & 15).min(self.room(product));
+            // Honeybread's retired hen and mill bytes store the uncollected
+            // quantity and seconds per item. ready[4] is the first unclaimed
+            // finish time, so travel and partial pickups never reset the clock.
+            let queued = i == 6 && op == 4 && self.jobs[0] > 0;
+            let available = if queued {
+                check(self.jobs[1] > 0)?;
+                let elapsed = (t - self.ready[4]) / u32::from(self.jobs[1]);
+                u32::from(self.jobs[0]).min(elapsed.saturating_add(1)) as u8
+            } else {
+                job & 15
+            };
+            let n = available.min(self.room(product));
             check(n > 0)?;
             self.add(product, n)?;
-            self.jobs[slot - 1] = if n == job & 15 { 0 } else { job - n };
+            if queued {
+                self.jobs[0] -= n;
+                if self.jobs[0] == 0 {
+                    self.jobs[1] = 0;
+                    self.jobs[3] = 0;
+                    self.ready[4] = 0;
+                } else {
+                    self.ready[4] = self.ready[4]
+                        .checked_add(u32::from(n) * u32::from(self.jobs[1]))
+                        .ok_or(INVALID)?;
+                }
+            } else {
+                self.jobs[slot - 1] = if n == job & 15 { 0 } else { job - n };
+            }
             if i == 6 && op == 4 {
                 let recipe = (job >> 4) as usize - BREAD;
                 self.flags |= 1 << recipe;
                 if (job >> 4) as usize == CAKE {
-                    self.extra += 1;
+                    self.extra = self.extra.checked_add(u32::from(n)).ok_or(INVALID)?;
                 }
             }
             return Ok(());
@@ -321,16 +348,22 @@ impl Stage {
                     7 - u32::from(self.level(COWS[i as usize] as usize + 1)),
                 )
             }
-            4 if (i == 6 && k < 4) || ((i == 8 || i == 9) && k == 0) => {
-                let [f, m, e] = RECIPES[k];
-                self.take(FLOUR, f)?;
-                self.take(MILK, m)?;
-                self.take(EGG, e)?;
-                (
-                    BREAD + k,
-                    1,
-                    5 + k as u32 - if i == 6 { u32::from(u[0]) } else { 0 },
-                )
+            4 if i == 6 || ((i == 8 || i == 9) && k == 0) => {
+                // Low two bits select the pastry. Zero quantity preserves the
+                // original single-item instructions used by older clients and helpers.
+                let recipe = k & 3;
+                let quantity = (k >> 2) as u8;
+                let n = quantity.max(1);
+                let [f, m, e] = RECIPES[recipe];
+                self.take(FLOUR, f * n)?;
+                self.take(MILK, m * n)?;
+                self.take(EGG, e * n)?;
+                let seconds = 5 + recipe as u32 - if i == 6 { u32::from(u[0]) } else { 0 };
+                if quantity > 0 {
+                    self.jobs[0] = quantity;
+                    self.jobs[1] = seconds as u8;
+                }
+                (BREAD + recipe, 1, seconds)
             }
             5 if i == 7 => {
                 self.take(APPLE, 1)?;
@@ -733,7 +766,10 @@ impl Stage {
         let k = usize::from(payload[13]);
         let t = u32::try_from(a.at / 1000).map_err(|_| INVALID)?;
         check(
-            (k < 6 || (a.kind == 8 && build_site(i, k).is_some()) || (a.kind == 16 && k == 6))
+            (k < 6
+                || (i == 6 && a.kind == 4)
+                || (a.kind == 8 && build_site(i, k).is_some())
+                || (a.kind == 16 && k == 6))
                 && a.at >= now - 20000
                 && a.at <= now + 2000
                 && a.at >= self.last,
@@ -876,7 +912,12 @@ impl Stage {
         Ok(())
     }
     fn act(&mut self, i: u8, op: u8, k: usize, t: u32) -> ProgramResult {
-        check((4..10).contains(&i) && (k < 6 || (op == 8 && build_site(i, k).is_some())))?;
+        check(
+            (4..10).contains(&i)
+                && (k < 6
+                    || (i == 6 && op == 4 && k <= 255)
+                    || (op == 8 && build_site(i, k).is_some())),
+        )?;
         check(k == 0 || matches!(op, 4 | 7 | 8 | 10 | 11 | 12))?;
         let u = self.upgrades;
         match op {
@@ -1622,6 +1663,55 @@ mod tests {
             pen_visit(&mut s, i, 3, 0, p, 127).unwrap();
             assert_eq!(s.stock[MILK], 10);
         }
+    }
+
+    #[test]
+    fn oven_batch_survives_reload_partial_collection_and_a_full_bag() {
+        let oven = (-1980, 3180);
+        let mut s = Stage {
+            bag: 2,
+            ..Stage::default()
+        };
+        s.stock[FLOUR] = 20;
+        s.stock[BREAD] = 13;
+        assert!(pen_visit(&mut s, 6, 4, 44, oven, 100).is_err());
+        assert!(pen_visit(&mut s, 6, 4, 40, FIELD, 100).is_err());
+        pen_visit(&mut s, 6, 4, 40, oven, 100).unwrap();
+        assert_eq!(s.stock[FLOUR], 0);
+        assert!(pen_visit(&mut s, 6, 4, 0, oven, 104).is_err());
+        let data = borsh::to_vec(&s).unwrap();
+        assert_eq!(data.len(), SIZE);
+        let mut s = Stage::try_from_slice(&data).unwrap();
+        s.bag = 2;
+        s.assistant[..4].copy_from_slice(&500u32.to_le_bytes());
+        let helper = borsh::to_vec(&(24u8, oven, 113000i64, 0u8)).unwrap();
+        assert!(s.timed_visit(6, &helper, 113000, &mut [0; 9]).is_err());
+        assert!(pen_visit(&mut s, 6, 4, 40, oven, 113).is_err());
+        pen_visit(&mut s, 6, 4, 0, oven, 113).unwrap();
+        assert_eq!((s.stock[BREAD], s.jobs[0], s.ready[4]), (15, 8, 115));
+        pen_visit(&mut s, 6, 4, 0, oven, 150).unwrap();
+        assert_eq!((s.stock[BREAD], s.jobs[0]), (20, 3));
+        assert!(pen_visit(&mut s, 6, 4, 0, oven, 151).is_err());
+        s.stock[BREAD] = 0;
+        pen_visit(&mut s, 6, 4, 0, oven, 300).unwrap();
+        assert_eq!((s.stock[BREAD], s.jobs, s.ready[4]), (3, [0; 4], 0));
+        assert!(pen_visit(&mut s, 6, 4, 0, oven, 301).is_err());
+    }
+
+    #[test]
+    fn oven_charges_all_inputs_and_counts_every_cake_at_the_original_speed() {
+        let oven = (-1980, 3180);
+        let mut s = Stage::default();
+        s.stock[FLOUR] = 9;
+        s.stock[MILK] = 6;
+        s.stock[EGG] = 4;
+        s.upgrades[0] = 1;
+        assert!(pen_visit(&mut s, 6, 4, 15, oven, 100).is_err());
+        pen_visit(&mut s, 6, 4, 11, oven, 100).unwrap();
+        assert_eq!([s.stock[FLOUR], s.stock[MILK], s.stock[EGG]], [3, 2, 0]);
+        s.upgrades[0] = 2;
+        pen_visit(&mut s, 6, 4, 0, oven, 114).unwrap();
+        assert_eq!((s.stock[CAKE], s.extra, s.sales), (2, 2, 0));
     }
 
     #[test]

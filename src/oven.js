@@ -1,4 +1,5 @@
 import { ball, box, cyl, group, shade, PI } from './toys.js'
+import { ovenBatch } from './baking.js'
 
 export function loaf(parent) {
   const g = group(parent)
@@ -51,7 +52,8 @@ export function oven(parent, p, festival) {
   bread.position.set(0, 1.1, 0.96)
   const smoke = Array.from({ length: 3 }, () => ball(g, 0xffedd7, 0, 0, 0, 0.31))
   return (s, t, now) => {
-    const baking = s.jobs[3] >> 4 >= 6 && s.jobs[3] >> 4 <= 9 && s.ready[4] > now
+    const baking =
+      s.jobs[3] >> 4 >= 6 && s.jobs[3] >> 4 <= 9 && (ovenBatch(s, now)?.left ?? s.ready[4] - now) > 0
     fire.scale.y = baking ? 1.18 + 0.17 * Math.sin(t * 12) : 0.23
     bread.scale.setScalar(baking ? 0.001 : 1)
     smoke.forEach((o, j) => {

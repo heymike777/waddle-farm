@@ -1,4 +1,5 @@
 import { capacity } from './backpack.js'
+import { ovenBatch } from './baking.js'
 import { costs, roundBonus, henSlot } from './economy.js'
 import { dairy } from './mixed-pen.js'
 import { millAt } from './mill.js'
@@ -242,8 +243,28 @@ export function jobsFor(i, s, now, stall = 0) {
     })
   }
   if (i === 5) job(3, 0, 5, 'Feed cows', dairy(s, i).amount, dairyInputs)
-  if (i === 6)
-    for (let k = 0; k < 4; k++) job(4, k, 6 + k, 'Bake ' + labels[6 + k].toLowerCase(), 1, recipes[k])
+  if (i === 6) {
+    const batch = ovenBatch(s, now)
+    if (batch) {
+      const { product, pickup, ready, next } = batch
+      list.push({
+        op: 4,
+        slot: 4,
+        arg: 0,
+        batch,
+        product,
+        amount: pickup,
+        inputs: [],
+        icon: icons[product],
+        verb: 'Collect ' + labels[product].toLowerCase(),
+        wait: ready ? 0 : next,
+        full: stock[product] >= capacity(s),
+        disabled: !pickup,
+      })
+    } else {
+      for (let k = 0; k < 4; k++) job(4, k, 6 + k, 'Bake ' + labels[6 + k].toLowerCase(), 1, recipes[k])
+    }
+  }
   if (i === 7) job(5, 0, 11, 'Make honey', 1 + count(s.site), [[10, 1]], 4)
   const missing = order.filter(([id, n]) => stock[id] < n)
   const ship = {
@@ -278,8 +299,6 @@ export function atJob(i, s, job, p) {
     (i === 4 && job.op === 2 && !!s.upgrades[0] && nearSite(p, buildSites[4][0], 760))
   )
 }
-
-export const bakeTime = (s, recipe) => 5 + recipe - s.upgrades[0]
 
 export function worldJobs(i, s, t) {
   const { list: jobs, order } = jobsFor(i, s, t)

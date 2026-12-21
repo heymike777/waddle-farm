@@ -21,7 +21,7 @@ export function stepAssistant(h, s, i, dt, at, player) {
   if (i === 9 && !job) {
     for (let k = 0; k < 4 && !job; k++) job = jobsFor(i, worker, t, k).next
   }
-  if (!job || job.disabled) return
+  if (!job || job.disabled || job.batch) return
   const { op } = job
   const q = jobPoint(i, worker, job, t)
   if (!q) return
