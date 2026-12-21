@@ -884,9 +884,9 @@ try {
     assert.equal(await page.locator('#gear').getAttribute('data-current'), id)
   }
   await tap('#gear')
-  await tap('[data-item=sol]')
-  await tap('[data-slot=hats]')
-  await tap('[data-item=sprout]')
+  await page.locator('[data-item=sol]').tap()
+  await page.locator('[data-slot=hats]').tap()
+  await page.locator('[data-item=sprout]').tap()
   await page.locator('#resume').tap()
   await page.locator('#review').waitFor()
   assert.match(await page.locator('#shopping-list').textContent(), /Sol.*Sprout Cap/)
@@ -984,7 +984,7 @@ try {
   await wait('need', 2)
   assert.equal(await page.locator('#order').getAttribute('aria-label'), '2 potatoes left')
   assert.ok(!(await page.locator('#account').isVisible()))
-  await page.locator('#mode-button').click()
+  await page.locator('#mode-button').tap()
   await page.locator('#modes[open]').waitFor()
   assert.equal(await page.locator('#mode-stat').textContent(), '459 XP')
   await page.screenshot({ path: 'test-results/hills-goals.png', animations: 'disabled' })
@@ -1025,7 +1025,7 @@ try {
   farm[87] = 0
   farm.writeUInt32LE(20, 280)
   farm[477] = 1
-  farm[486 + 20] = 3 // Imported wheat in this mock wallet fixture.
+  farm[486 + 20] = 2 // Two imported wheat for exactly one order.
   await page.reload()
   await page.locator('#wallet.linked').waitFor({ state: 'visible' })
   await page.locator('#mode-button').tap()
@@ -1046,7 +1046,7 @@ try {
   await wait('work-stock', 'Walk over eggs')
   await page.waitForTimeout(450)
   await page.screenshot({ path: 'test-results/eggs.png' })
-  await page.touchscreen.tap(86, 531)
+  await page.touchscreen.tap(104, 522)
   await page.locator('#bag-count').filter({ hasText: '🥚 1/10' }).waitFor()
   // The camera pans to keep the upgrade pads visible. Follow the row of
   // nests instead of tapping a stale coordinate beyond the fence.
@@ -1054,9 +1054,19 @@ try {
   await page.keyboard.down('d')
   await page.locator('#bag-count').filter({ hasText: '🥚 2/10' }).waitFor()
   await page.keyboard.up('d')
-  await tap('#order')
+  // Hold a tap on the moving order while the camera catches up.
+  const order = await page.locator('#order').boundingBox()
+  await page.mouse.move(order.x + order.width / 2, order.y + order.height / 2)
+  await page.mouse.down()
+  await page.waitForTimeout(240)
+  await page.mouse.up()
   await wait('total', 220)
   await wait('mode-progress', '2 / 40')
+  assert.equal(farm[486 + 22], 0)
+  assert.equal(farm.readUInt32LE(486 + 4), 1)
+  await tap('#order')
+  await page.waitForTimeout(1600)
+  assert.equal(farm.readUInt32LE(486 + 4), 1)
   await page.locator('#mode-button').tap()
   assert.equal(await page.locator('#weekly-tab').count(), 0)
   await tap('#mode-close')

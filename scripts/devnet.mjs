@@ -1,15 +1,31 @@
 // Use only a disposable Devnet keypair. No browser extension or server needed.
 import { readFileSync } from 'node:fs'
 import assert from 'node:assert/strict'
-import { sessionSigner, storeFor, farmFor, rpc, program } from '../src/chain.js'
+import {
+  sessionSigner,
+  storeFor,
+  farmFor,
+  rpc,
+  program,
+  decodeFarm,
+  rollupTime,
+  truckFarms,
+} from '../src/chain.js'
+import { rankFarms, shipment, truckDay } from '../src/truck.js'
+import { requiredIds } from '../src/skin-store.js'
 import { backendRpc } from './backend-rpc.mjs'
-import { penAt, basket, feeder, nests, eggsDue } from '../src/coop.js'
+import { coopRun, expand } from './coop-run.mjs'
 import { capacity } from '../src/backpack.js'
-import { landCost, landPad, pads } from '../src/estate.js'
-import { plotAt, sale } from '../src/rules.js'
+import { landCost, pads } from '../src/estate.js'
+import { plotAt, sale, speedLimit } from '../src/rules.js'
 import { orderSize, soldCarrots } from '../src/market.js'
 import { setTimeout as wait } from 'node:timers/promises'
 import { catalog } from '../src/catalog.js'
+assert.equal(
+  await rpc(backendRpc, 'getGenesisHash'),
+  'EtWTRABZaYq6iMfeYKouRu166VU2xqa1wcaWoxPkrZBG',
+  'Devnet only',
+)
 const owner = sessionSigner(
   Uint8Array.from(JSON.parse(readFileSync('program/target/test-keypair.json'))).slice(0, 32),
 )
@@ -30,7 +46,38 @@ assert.ok(
   ).value?.executable,
   'Program missing',
 )
-if (process.argv.includes('--shop')) {
+if (process.argv.includes('--verify')) {
+  // Read only. Check the final L1 account using a new client without a session.
+  const row = (
+    await rpc(backendRpc, 'getAccountInfo', farm.farm, { encoding: 'base64', commitment: 'confirmed' })
+  ).value
+  assert.equal(row?.owner, program, 'Save and sign out before verifying the Solana account')
+  const s = decodeFarm(Uint8Array.from(Buffer.from(row.data[0], 'base64')), owner.wallet)
+  const proofs = await store.proofs()
+  if (s.wardrobe) {
+    const { character, looks } = s.wardrobe
+    for (const id of requiredIds(character, looks[character]))
+      assert.ok(proofs.has(id), 'Missing Core asset: ' + id)
+  }
+  const board = await truckFarms(backendRpc)
+  assert.ok(!board.partial, 'Leaderboard RPC returned incomplete data')
+  const day = truckDay(await rollupTime())
+  const trip = shipment(s.truck, day)
+  for (const previous of [false, true]) {
+    const rows = rankFarms(board.farms, day, previous).filter((r) => r.wallet === owner.wallet)
+    const points = previous ? trip.previous : trip.score
+    assert.equal(rows.length, Number(points > 0))
+    assert.equal(rows[0]?.points ?? 0, points)
+  }
+  console.log('Solana restore, wardrobe and both weekly standings OK', {
+    rev: s.rev,
+    coins: s.coins,
+    character: s.wardrobe?.character,
+    completed: trip.completed,
+    score: trip.score,
+    previous: trip.previous,
+  })
+} else if (process.argv.includes('--shop')) {
   console.log('collection', await store.bootstrap(owner))
   const ids = await store.owned()
   console.log('Owned', ids)
@@ -47,7 +94,9 @@ if (process.argv.includes('--shop')) {
     session = sessionSigner()
     state = await farm.open(session, owner)
     assert.equal(state.rev, prior.rev + 1)
-    assert.equal(state.coins, prior.coins)
+    assert.deepEqual(state.fields, prior.fields)
+    assert.deepEqual(state.wardrobe, prior.wardrobe)
+    assert.deepEqual(state.truck, prior.truck)
     assert.equal(state.session, session.wallet)
     assert.deepEqual(await farm.open(session), state)
     console.log('Reconnected with a fresh session')
@@ -60,10 +109,8 @@ if (process.argv.includes('--shop')) {
       state.rev,
       'coins',
       state.coins,
-      'inventory',
-      state.inventory,
-      'worker',
-      state.worker,
+      'zone',
+      state.active,
       'ms',
       Math.round(performance.now() - start),
     )
@@ -108,6 +155,10 @@ if (process.argv.includes('--shop')) {
     }
     assert.equal(state.version, 3)
     console.log('Adventure', state.active, state.sales, state.xp, state.stars)
+    function walkTime(point) {
+      const { x, z, at } = state.position
+      return at + Math.ceil((1000 * Math.hypot(point.x - x, point.z - z)) / speedLimit) + 50 - Date.now()
+    }
     async function deliver() {
       const count = Math.min(capacity(state), orderSize(state.sales) - state.received)
       const plots = !state.active
@@ -118,7 +169,13 @@ if (process.argv.includes('--shop')) {
       const actions = []
       const needed = plots.slice(0, Math.max(0, count - state.inventory))
       // Start a fresh action batch once every plant is ripe.
-      await wait(Math.max(2500, ...needed.map((plot) => state.ready[plot] - Date.now() + 50)))
+      await wait(
+        Math.max(
+          2500,
+          walkTime(needed.length ? plotAt(needed[0]) : sale),
+          ...needed.map((plot) => state.ready[plot] - Date.now() + 50),
+        ),
+      )
       for (const plot of needed) {
         await wait(250)
         actions.push({ type: 'pick', plot, ...plotAt(plot), at: Date.now() })
@@ -130,31 +187,29 @@ if (process.argv.includes('--shop')) {
       }
       await update(1, actions)
     }
-    async function openNext() {
-      const plot = state.active + 1
-      if (state.frontier >= plot) return
-      while (state.coins < landCost(plot) - state.paid) await deliver()
-      const expected = state.coins + state.paid - landCost(plot)
-      await wait(2400)
-      while (state.frontier < plot) {
-        await update(12, { ...landPad, plot, at: Date.now() })
-      }
-      assert.equal(state.coins, expected)
-      assert.equal(state.paid, 0)
+    async function openHills() {
+      if (state.frontier >= 1) return
+      while (state.coins < landCost(1) - state.paid) await deliver()
+      await expand(() => state, update)
     }
+    if (state.active > 1) await update(7, 0)
     if (process.argv.includes('--estate')) {
       if (state.active === 1) await update(7, 0)
       assert.equal(state.active, 0)
-      await openNext()
+      await openHills()
       const initial = state.coins
       const sizes = state.fields.slice(0, 2).map((f) => orderSize(f.sales))
       const [a, b] = sizes
       assert.ok(state.fields.slice(0, 2).every((f, i) => !f.received && f.inventory <= sizes[i]))
       assert.ok(Math.max(a, b) <= capacity(state))
       const batch = async (type, count) => {
-        await wait(2400)
+        const plots = [0, 1, 2, 3, 7, 6].slice(0, count)
+        const ready = type === 'pick' ? plots.map((j) => state.ready[j]) : [state.throwAt]
+        await wait(
+          Math.max(2400, walkTime(type === 'pick' ? plotAt(0) : sale), Math.max(...ready) - Date.now() + 50),
+        )
         const actions = []
-        for (const plot of [0, 1, 2, 3, 7, 6].slice(0, count)) {
+        for (const plot of plots) {
           await wait(180)
           actions.push({ type, plot, ...(type === 'give' ? sale : plotAt(plot)), at: Date.now() })
         }
@@ -177,11 +232,10 @@ if (process.argv.includes('--shop')) {
     }
     if (!state.active) {
       while (soldCarrots(state.sales) < 50) await deliver()
-      await openNext()
+      await openHills()
       await update(7, 1)
     }
     assert.equal(state.active, 1)
-    const valley = state.fields[0]
     assert.ok(state.stars[0] & 1)
     if (!state.sales) {
       const prior = state.coins
@@ -191,51 +245,10 @@ if (process.argv.includes('--shop')) {
       assert.equal(state.coins, prior + 36)
     }
     if (process.argv.includes('--coop')) {
-      while (state.sales < 20) await deliver()
-      await openNext()
-      await update(7, 2)
-      assert.equal(state.active, 2)
-      async function visit(op, point, arg = 0) {
-        await wait(1800)
-        await update(10, { op, arg, ...point, at: Date.now() })
-      }
-      if (process.argv.includes('--basket')) {
-        // Use the ordinary harvesting and movement instructions on a test profile.
-        const project = () => penAt(state, Math.floor(Date.now() / 1000))
-        for (let n = 0; n < 8 && !project().stored && project().feed < 8; n++) {
-          if (state.stock[0]) await visit(1, feeder)
-          else {
-            await wait(Math.max(0, state.ready[0] * 1000 - Date.now() + 100))
-            await visit(0, { x: -2.1, z: -5.3 })
-          }
-        }
-        for (let n = 0; n < 5 && !project().stored && project().next; n++)
-          await wait(Math.max(100, project().next * 1000 - Date.now() + 100))
-        const before = project()
-        assert.ok(before.stored > 0 && state.stock[2] < capacity(state))
-        const held = state.stock[2]
-        await visit(13, basket)
-        assert.ok(state.stock[2] > held && state.stock[2] <= capacity(state))
-        assert.equal(state.site, 63)
-        assert.equal(state.stock[2] + state.stalls[0] + state.stalls[1], held + before.stored + before.feed)
-        console.log('Verified overflow pickup with six occupied nests', state.stock[2] - held)
-      }
-      const priorSales = state.sales
-      for (let n = 0; n < 12 && state.stock[2] < eggsDue(state); n++) {
-        const { eggs, next } = penAt(state, Math.floor(Date.now() / 1000))
-        const j = nests.findIndex((p, k) => eggs & (1 << k))
-        if (j >= 0) await visit(12, nests[j], j)
-        else if (next) await wait(Math.max(100, next * 1000 - Date.now() + 100))
-        else if (state.stock[0]) await visit(1, feeder)
-        else {
-          await wait(Math.max(0, state.ready[0] * 1000 - Date.now() + 100))
-          await visit(0, { x: -2.1, z: -5.3 })
-        }
-      }
-      await visit(7, sale)
-      assert.equal(state.sales, priorSales + 1)
+      await coopRun(() => state, update, deliver, process.argv.includes('--basket'))
+      console.log('Wheat delivery, egg collection and paid order OK')
     }
-    const hills = state.fields[1]
+    const [valley, hills] = state.fields
     await update(7, 0)
     assert.deepEqual(state.fields.slice(0, 2), [
       { ...valley, coins: state.coins },
@@ -246,6 +259,8 @@ if (process.argv.includes('--shop')) {
   const prior = state
   await update(3)
   assert.deepEqual(state.fields, prior.fields)
+  assert.deepEqual(state.wardrobe, prior.wardrobe)
+  assert.deepEqual(state.truck, prior.truck)
   assert.equal(state.xp, prior.xp)
   assert.equal(state.frontier, prior.frontier)
   assert.equal(state.paid, prior.paid)

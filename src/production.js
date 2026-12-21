@@ -485,11 +485,7 @@ export function production({ account, player, walk, destination, changed, upgrad
           ')'
       }
     },
-    tap(x, z, market, e, hitOrder) {
-      if (hitOrder) {
-        walk(sale.x, sale.z)
-        return true
-      }
+    tap(x, z, market, e) {
       const selected = labelHit(e)
       const j = selected
         ? prices.indexOf(selected.el)

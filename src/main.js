@@ -1189,6 +1189,13 @@ function inputEnd() {
   stick.removeAttribute('style')
   knob.removeAttribute('style')
 }
+function onOrder(e) {
+  if (room || orderUI.hidden) return false
+  const r = orderUI.getBoundingClientRect()
+  return (
+    e.clientX >= r.left - 6 && e.clientX <= r.right + 6 && e.clientY >= r.top - 8 && e.clientY <= r.bottom + 8
+  )
+}
 canvas.onpointerdown = (e) => {
   if (paused() || press || e.button !== 0) return
   walkTarget = undefined
@@ -1198,9 +1205,14 @@ canvas.onpointerdown = (e) => {
     r = rect.width / 2
   const x = rect.x + r,
     y = rect.y + r
-  const onPad = !room && Math.hypot(x - e.clientX, y - e.clientY) < r && !(producing() && work.labelHit(e))
+  // The camera follows a running player. Remember the bubble under the finger
+  // before it moves over a different station. A drag still switches to the stick.
+  const order = onOrder(e)
+  const onPad =
+    !room && !order && Math.hypot(x - e.clientX, y - e.clientY) < r && !(producing() && work.labelHit(e))
   press = {
     id: e.pointerId,
+    order,
     x: onPad ? x : e.clientX,
     y: onPad ? y : e.clientY,
     pad: onPad,
@@ -1231,15 +1243,15 @@ canvas.onpointerup = (e) => {
     return
   }
   if (!press.pad) {
+    if (press.order) {
+      aim(sale.x, sale.z)
+      inputEnd()
+      return
+    }
     let x = focus.x + (e.clientX / width - 0.5) * viewW,
       z = focus.z + ((e.clientY / height - 0.5) * viewH) / foreshorten
-    const order = orderUI.getBoundingClientRect()
-    const hitOrder =
-      !orderUI.hidden &&
-      Math.abs(e.clientX - order.x - order.width / 2) < order.width / 2 + 6 &&
-      Math.abs(e.clientY - order.y - order.height / 2) < order.height / 2 + 8
-    if (producing() && !hitOrder && work.labelHit(e)) {
-      work.tap(x, z, false, e, false)
+    if (producing() && work.labelHit(e)) {
+      work.tap(x, z, false, e)
       inputEnd()
       return
     }
@@ -1262,11 +1274,10 @@ canvas.onpointerup = (e) => {
       return
     }
     const atMarket =
-      hitOrder ||
       Math.hypot(x - counter.x, z - counter.z + 1.62) < 2.06 ||
       shoppers.some(({ base }) => Math.hypot(x - base.position.x, z - base.position.z + 1.47) < 1.29) ||
       Math.hypot(x - sale.x, z - sale.z) < 1.12
-    if (producing() && work.tap(x, z, atMarket, e, hitOrder)) {
+    if (producing() && work.tap(x, z, atMarket, e)) {
       inputEnd()
       return
     }

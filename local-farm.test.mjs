@@ -349,3 +349,50 @@ test('both beavers work for one ten-minute shift without crossing fences or usin
     assert.ok(s.mask & 1)
   }
 })
+
+for (const overflow of [false, true]) {
+  test('Devnet coop route with ' + (overflow ? 'paid nests and overflow' : 'starter nests'), async (t) => {
+    const { coopRun } = await import('./scripts/coop-run.mjs')
+    const db = storage()
+    const key = 'pocket-harvest.local.v1'
+    localFarm(db)
+    const p = JSON.parse(db.getItem(key))
+    p.active = p.frontier = 1
+    p.paid = 300
+    p.fields[0].inventory = 0
+    p.fields[1].coins = landCost(8) + landCost(2) - p.paid + (overflow ? 320 : 0)
+    db.setItem(key, JSON.stringify(p))
+    let clock = Date.now()
+    t.mock.method(Date, 'now', () => clock)
+    const game = localFarm(db)
+    let s = game.state
+    const paid = [],
+      visits = []
+    const update = (op, payload) => {
+      if (op === 12) paid.push([s.active, payload.plot])
+      if (op === 10) visits.push([s.active, payload.op])
+      s = game.update(s.rev, op, payload)
+    }
+    await coopRun(
+      () => s,
+      update,
+      () => assert.fail('Budget already funded'),
+      overflow,
+      (ms) => {
+        clock += ms
+      },
+    )
+    assert.deepEqual(paid, [
+      [1, 8],
+      [8, 2],
+      [8, 2],
+    ])
+    assert.ok(visits.some(([i, op]) => i === 8 && op === 0))
+    assert.ok(visits.some(([i, op]) => i === 2 && op === 1))
+    assert.ok(visits.some(([i, op]) => i === 2 && op === (overflow ? 13 : 12)))
+    assert.equal(s.upgrades[4], overflow ? 2 : 0)
+    assert.equal(s.sales, 1)
+    assert.equal(s.coins, 24)
+    assert.equal(localFarm(db).state.coins, 24)
+  })
+}
