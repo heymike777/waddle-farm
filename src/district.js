@@ -171,7 +171,11 @@ export function district(i, field) {
       p.model.rotation.set(0.16 * Math.sin(j), j * 0.54, 0.21 * Math.cos(j))
     })
   const depot = field?.depot && depotArt(world, actors, i)
-  bake(world, scene)
-  const sync = bake(actors, scene, true)
+  const scenery = bake(world, scene, false, true)
+  const moving = bake(actors, scene, true, true)
+  function sync(view, defer) {
+    scenery(view)
+    moving(view, defer)
+  }
   return { depot, scene, plots, line, chapter, shoppers, hire, helper, pickup, sails, sync }
 }

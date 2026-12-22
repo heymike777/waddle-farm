@@ -144,11 +144,17 @@ export function depotSigns(aim, parent = document.body) {
             : null
           : { x: 5.13, z: couriers.includes(i) ? -4.8 : -2.62 }
         : current[j]
-      el.hidden = !point || (!top && j !== 0 && far)
-      if (el.hidden) continue
+      if (!point || (!top && j !== 0 && far)) {
+        if (!el.hidden) el.hidden = true
+        continue
+      }
       // On phones, the land price and the west entrance share a column.
       const doorHeight = i === 0 && innerWidth < innerHeight ? 0.96 : 2.23
       const { x, y } = screen(point, top ? 1.65 : j === 0 ? doorHeight : -0.23)
+      // Avoid showing and measuring an offscreen label just to hide it again.
+      const hidden = x < 0 || x > innerWidth || y < 85 || y > innerHeight - 12
+      if (hidden !== el.hidden) el.hidden = hidden
+      if (hidden) continue
       const head = screen(player, 2.38)
       const feet = screen(player, 0.04)
       const covered =
@@ -156,8 +162,7 @@ export function depotSigns(aim, parent = document.body) {
         y < head.y + (feet.y - head.y) * 0.94 &&
         y > head.y - el.offsetHeight * 0.6
       el.style.opacity = covered ? 0 : 1
-      el.hidden = x < 0 || x > innerWidth || y < 85 || y > innerHeight - 12
-      if (!el.hidden) el.style.transform = 'translate(-50%,-50%) translate(' + x + 'px,' + y + 'px)'
+      el.style.transform = 'translate(-50%,-50%) translate(' + x + 'px,' + y + 'px)'
     }
   }
   function hit(e, x, z) {

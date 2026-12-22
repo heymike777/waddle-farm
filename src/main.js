@@ -3,6 +3,7 @@ import { note, sound, unlock } from './sound.js'
 import { track, setArea } from './telemetry.js'
 import './depot.css'
 import { estateLabels, stallOrder } from './estate-labels.js'
+import { frameBudget, fieldView } from './field-render.js'
 import { estateView, visibleZone, followDepth } from './estate-view.js'
 import { rowDepth, bridgeX, south, across, adjacent, offset, bridgeBounds } from './roads.js'
 import { detour } from './depot-workers.js'
@@ -123,8 +124,20 @@ rim.position.set(1, 3, -6)
 scene.add(rim)
 const camera = new T.OrthographicCamera(-8, 8, 5, -5, 0.1, 95)
 const render = softLight(renderer, camera)
+const budget = frameBudget()
 let renderRoom
 let width, height, viewW, viewH, pitch, foreshorten, portrait
+function applyQuality() {
+  const level = budget.level
+  const limit = mobile ? [1.5, 1.25, 1] : [2, 1.6, 1.25]
+  renderer.setPixelRatio(Math.min(limit[level], devicePixelRatio, Math.sqrt(3300000 / (width * height))))
+  const resolution = (mobile ? 1024 : 2048) * [1, 0.75, 0.5][level]
+  if (sun.shadow.mapSize.x !== resolution) {
+    sun.shadow.mapSize.setScalar(resolution)
+    sun.shadow.map?.dispose()
+    sun.shadow.map = null
+  }
+}
 function resize() {
   width = innerWidth
   height = innerHeight
@@ -135,7 +148,7 @@ function resize() {
   camera.rotation.x = -pitch
   viewH = Math.max(8.4 / aspect, 11.85 + 3.95 * portrait)
   viewW = viewH * aspect
-  renderer.setPixelRatio(Math.min(mobile ? 1.5 : 2, devicePixelRatio, Math.sqrt(3300000 / (width * height))))
+  applyQuality()
   renderer.setSize(width, height, false)
   Object.assign(camera, { left: -viewW / 2, right: viewW / 2, top: viewH / 2, bottom: -viewH / 2 })
   camera.updateProjectionMatrix()
@@ -635,13 +648,20 @@ bridgeSign.onclick = () => {
   walkTarget = across(stage)
   aim(bridgeX, laneZ, { x: bridgeX, z: (south(stage) ? -1 : 1) * (rowDepth / 2 + 0.8) })
 }
+function navigationSign(el, text, label) {
+  if (el.textContent !== text) el.textContent = text
+  if (el.getAttribute('aria-label') !== label) el.setAttribute('aria-label', label)
+}
 function projectSigns() {
   const practice = gameModes.active
   const east = atWorkshop()
   bridgeSign.hidden = practice || east || !unlocked(account.state, across(stage))
   if (!bridgeSign.hidden) {
-    bridgeSign.textContent = (south(stage) ? '↑ ' : '↓ ') + signs[across(stage)]
-    bridgeSign.setAttribute('aria-label', 'Cross bridge to ' + farms[across(stage)])
+    navigationSign(
+      bridgeSign,
+      (south(stage) ? '↑ ' : '↓ ') + signs[across(stage)],
+      'Cross bridge to ' + farms[across(stage)],
+    )
   }
   orderUI.hidden = !!east
   const p = pos.set(landPad.x, 1.55 + 1.6 * squash(2.5 - distance(landPad)), landPad.z).project(camera)
@@ -657,15 +677,13 @@ function projectSigns() {
   for (const [i, el] of routes.entries()) {
     if (!practice && stage === 0 && (i === 1 || east)) {
       el.hidden = east ? i === 1 : false
-      el.textContent = east ? '‹ 🥕' : '🎒 ›'
-      el.setAttribute('aria-label', east ? 'Return to Carrot Valley' : 'Walk to Gear Workshop')
+      navigationSign(el, east ? '‹ 🥕' : '🎒 ›', east ? 'Return to Carrot Valley' : 'Walk to Gear Workshop')
       continue
     }
     const next = adjacent(stage, i)
     el.hidden = practice || !unlocked(account.state, next)
     if (el.hidden) continue
-    el.textContent = i ? signs[next] + ' ›' : '‹ ' + signs[next]
-    el.setAttribute('aria-label', 'Walk to ' + farms[next])
+    navigationSign(el, i ? signs[next] + ' ›' : '‹ ' + signs[next], 'Walk to ' + farms[next])
   }
   const now = Math.floor(Date.now() / 1000)
   let remaining = '',
@@ -1141,7 +1159,9 @@ function updateLand(dt) {
   }
 }
 
-function updateEstate(dt) {
+let estateFrame = 0
+function updateEstate(dt, frameView) {
+  estateFrame++
   const practiceMode = gameModes.active
   const state = account.state
   const view = estateView(stage, focus, viewW, viewH, pitch)
@@ -1189,12 +1209,15 @@ function updateEstate(dt) {
     if (!z) continue
     const delta = offset(stage, i)
     z.scene.position.set(delta.x, 0, delta.z)
+    // Under load, stagger neighbouring animation uploads by one frame.
+    // Always refresh on entry, including when a previously hidden zone returns.
+    const defer = z.scene.visible && i !== stage && budget.level > 0 && (estateFrame + rank(i)) % 2 === 0
     z.scene.visible = visible
     const x = player.x - delta.x,
       depth = player.z - delta.z
     const beyond = Math.max(Math.abs(x) - span / 2, Math.abs(depth) - rowDepth / 2)
     const preview = visible && i !== stage && beyond < 6
-    if (!preview && z.labels) z.labels.root.hidden = true
+    if (!preview && z.labels && !z.labels.root.hidden) z.labels.root.hidden = true
     if (!z.scene.visible) continue
     const s = state.fields[i]
     if (z.sails) z.sails.rotation.z = 0.62 - clock * 0.48
@@ -1226,17 +1249,17 @@ function updateEstate(dt) {
       z.hire.item.rotation.y = 0.28 * Math.sin(clock * 2 + 1)
     }
     z.depot?.(routesAI.grain, clock)
-    z.sync()
+    z.sync(frameView, defer)
   }
   if (practiceMode) {
     practice.hire.g.scale.setScalar(0.001)
     practice.helper.base.scale.setScalar(0.001)
-    practice.sync()
+    practice.sync(frameView)
   }
 }
 
 bake(world, scene)
-const sync = bake(actors, scene, true)
+const sync = bake(actors, scene, true, true)
 const syncBag = bake(luggage, personal, true)
 // A tap chooses a world position. Dragging anywhere becomes a floating thumbstick.
 const stick = $('stick'),
@@ -2006,16 +2029,6 @@ function effects(dt) {
   if (clock >= toastEnd) $('toast').className = ''
 }
 let previous = performance.now()
-let avgFrame = 0.016
-let qualityCheck = 3
-function adjustQuality(dt) {
-  avgFrame = 0.96 * avgFrame + 0.04 * dt
-  if (clock < qualityCheck) return
-  qualityCheck = clock + 4
-  if (avgFrame > 0.033 && renderer.getPixelRatio() > 1.1) {
-    renderer.setPixelRatio(Math.max(1, renderer.getPixelRatio() * 0.78))
-  }
-}
 function enterWarehouse() {
   track('warehouse')
   guide()
@@ -2157,7 +2170,8 @@ function coach() {
   } else guide()
 }
 function frame(now) {
-  const dt = Math.max(0.001, Math.min((now - previous) / 1000, 0.066))
+  const elapsed = (now - previous) / 1000
+  const dt = Math.max(0.001, Math.min(elapsed, 0.066))
   previous = now
   gameModes.tick()
   if (truck) {
@@ -2171,7 +2185,7 @@ function frame(now) {
   }
   clock += dt
   time.value = clock
-  adjustQuality(dt)
+  if (budget.sample(elapsed) !== undefined) applyQuality()
   if (room) {
     indoorFrame(dt)
     requestAnimationFrame(frame)
@@ -2191,14 +2205,15 @@ function frame(now) {
   effects(dt)
   updateCustomers()
   updateCamera(dt)
-  if (saved) updateEstate(dt)
+  const frameView = fieldView(focus, viewW, viewH, pitch, budget.level)
+  if (saved) updateEstate(dt, frameView)
   if (room) {
     requestAnimationFrame(frame)
     return
   }
   syncBag()
   roster.current.sync()
-  sync()
+  sync(frameView)
   coach()
   if (clock > guideUntil && !firstVisits.has(stage)) firstVisits.add(stage)
   render(scene)

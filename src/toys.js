@@ -1,3 +1,4 @@
+import { fieldBatch, updateActors } from './field-render.js'
 import { surface } from './surfaces.js'
 import * as T from 'three'
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
@@ -134,7 +135,7 @@ export function shade(p, x, z, w, d, y = 0.009, opacity = 0.39) {
   return o
 }
 // The modelling tree stays CPU-side. Batch identical primitives, including across characters.
-export function bake(root, scene, dynamic = false) {
+export function bake(root, scene, dynamic = false, field = false) {
   const batches = new Map()
   const materials = new Map()
   const ao = new T.ShaderMaterial({
@@ -155,7 +156,12 @@ export function bake(root, scene, dynamic = false) {
       finish = list[0].finish || 'vinyl'
     if (!materials.has(finish)) materials.set(finish, surface(finish))
     const shadow = list[0].alpha !== undefined
-    const mesh = new T.InstancedMesh(g, shadow ? ao : materials.get(finish), list.length)
+    const material = shadow ? ao : materials.get(finish)
+    if (field) {
+      updates.push(fieldBatch(scene, list, material, !shadow && finish !== 'visor', geometry))
+      continue
+    }
+    const mesh = new T.InstancedMesh(g, material, list.length)
     mesh.castShadow = mesh.receiveShadow = !shadow && finish !== 'visor'
     mesh.frustumCulled = !dynamic
     if (dynamic) mesh.instanceMatrix.setUsage(T.DynamicDrawUsage)
@@ -165,6 +171,30 @@ export function bake(root, scene, dynamic = false) {
       mesh.instanceMatrix.needsUpdate = true
     })
     scene.add(mesh)
+  }
+  if (field) {
+    if (!dynamic) root.updateMatrixWorld()
+    let lastX, lastZ, last
+    let frame = 0
+    return (view, defer = false) => {
+      const x = view.x - scene.position.x,
+        z = view.z - scene.position.z
+      if (
+        (!dynamic || defer) &&
+        last &&
+        Math.abs(lastX - x) < 0.12 &&
+        Math.abs(lastZ - z) < 0.12 &&
+        last.nearX === view.nearX &&
+        last.nearZ === view.nearZ &&
+        last.rise === view.rise
+      )
+        return
+      if (dynamic) updateActors(root, ++frame)
+      for (const update of updates) update(view, x, z, frame)
+      last = view
+      lastX = x
+      lastZ = z
+    }
   }
   const sync = () => {
     root.updateMatrixWorld()

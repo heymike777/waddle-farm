@@ -502,6 +502,10 @@ export function production({
       if (buy) marker.icon = screen(point, 0.78)
       const mill = el.classList.contains('mill')
       const offscreen = x < -8 || x > innerWidth + 8
+      if (offscreen && !(mill && pin)) {
+        el.style.opacity = '0'
+        continue
+      }
       // Keep prices legible when the camera reveals just the edge of a pad.
       const margin = (buy && !offscreen) || (mill && pin) ? el.offsetWidth / 2 + 4 : 0
       const tagX = margin ? Math.max(margin, Math.min(innerWidth - margin, x)) : x

@@ -54,7 +54,7 @@ export function estateLabels(i, account) {
     el.style.top = y + 'px'
   }
   function draw(zone, clock, x, z, screen, scale, opacity) {
-    root.hidden = false
+    if (root.hidden) root.hidden = false
     root.style.opacity = opacity
     player.x = x
     player.z = z

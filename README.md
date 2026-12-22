@@ -315,9 +315,15 @@ The production domain is [waddle.farm](https://waddle.farm/). Cloudflare hosts D
 
 If a push produces no deployment, check **Settings → Git → Connected Git Repository** in the Vercel project. The local `.vercel/project.json` only identifies the CLI project. To restore a missing Git connection from this checkout, run `npx vercel git connect --project waddle-farm --scope danger-valley` and verify the next push.
 
+## Rendering across farms
+
+The camera uses [zone bounds](src/estate-view.js) to keep both banks visible during crossings. Within each visible zone, [the field renderer](src/field-render.js) projects each part into the camera view, including its height and the reach of its shadow. The centre keeps full geometry. The edges use simpler shapes with the same materials.
+
+The renderer measures active frame intervals over 1.6 seconds. Below 52 FPS it reduces the detail radius, shadow resolution and pixel ratio in two steps. Under load it can reuse a neighbouring farm’s animation for one frame when the camera barely moves. Four consecutive windows at 57 FPS or higher restore one step. Game simulation and account updates run independently of this detail setting.
+
 ## Build and test
 
-- Run `node scripts/fps-playtest.mjs --before a726bed` to compare the current checkout with the version before the visibility fix in Chrome with mobile emulation. Add `--ios <booted-simulator-UDID>` for Safari in the iOS Simulator. Run one browser at a time, keeping it in the foreground. Omit `--before` to test the current checkout alone. Use `--reverse --out test-results/repeat.json` to check for run-order effects.
+- Run `node scripts/fps-playtest.mjs --before feb00ba` to compare the current checkout with the version before per-instance culling and adaptive detail in Chrome with mobile emulation. Add `--ios <booted-simulator-UDID>` for Safari in the iOS Simulator. Run one browser at a time, keeping it in the foreground. Omit `--before` to test the current checkout alone. Use `--reverse --out test-results/repeat.json` to check for run-order effects.
 - The FPS test builds temporary bundles in memory, opens all ten farms in an isolated demo and compares 13 hired workers and 10 transporters with the same farms running without staff. Each run has four seconds of warm-up and four seven-second samples covering Sunny Coop, the bridge, Milk Creek and the road to Windmill Fields. Reports in `test-results/fps-*.json` include frame intervals, p95 frame time, draw calls and triangle counts including shadow passes. These runs use the host GPU and local gameplay. They do not measure physical phone performance or network latency.
 
 - After building, `node scripts/release-playtest.mjs` checks mobile onboarding, sound controls, the map, unlocking land, all four warehouse entrances and anonymous counters using a mocked HTTPS origin. See [live shift checks](ECONOMY.md#live-browser-check) for the economy test.
