@@ -2,7 +2,7 @@ import { production } from './production.js'
 import { depotSigns } from './depot.js'
 import { pads, padPrice } from './estate.js'
 import { shiftLabel } from './economy.js'
-import { feeder, basket, eggOrder, eggsDue } from './coop.js'
+import { feeder, basket, eggOrder, eggLabel } from './coop.js'
 import { icons, orderFor } from './chapter.js'
 
 export function stallOrder(i, s, line, clock, atFestival = false) {
@@ -90,7 +90,7 @@ export function estateLabels(i, account) {
           ? '✓'
           : line.remaining
         : i === 2
-          ? eggsDue(s)
+          ? eggLabel(line, clock)
           : i === 3
             ? eggOrder(s) + 1 - s.delivered[0]
             : stallOrder(i, s, line, clock)

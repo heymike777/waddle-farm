@@ -261,10 +261,11 @@ export function shopper(parent, id, zone = 0) {
   }
   ring(body, scarf, 0, 0.762, 0, 0.311, 0.117)
   box(body, scarf, 0.261, 0.606, 0.325, 0.169, 0.324, 0.066).rotation.z = 0.42
-  const { basket, landing, fill } = harvestBasket(body, trim, ['carrot', 'potato', 'egg', 'wool'][zone])
+  const { basket, landing, slots, fill } = harvestBasket(body, trim, ['carrot', 'potato', 'egg', 'wool'][zone])
   return {
     base,
     landing,
+    slots,
     kind,
     animate(time, { x, z, angle, hop, happy, received, scale = 1 }) {
       const t = time + id * 1.72

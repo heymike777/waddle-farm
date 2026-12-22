@@ -25,7 +25,7 @@ import { shopper } from './shoppers.js'
 import { farmhand, handAction, stepHand, storedBasket } from './farmhand.js'
 import { penHand, stepPenHand } from './pen-hands.js'
 import { penObstacles, penRoute, resolveFences } from './pen-fences.js'
-import { feeder, basket, eggsDue, eggOrder } from './coop.js'
+import { feeder, basket, eggLabel, eggOrder } from './coop.js'
 import { district, districtMarket } from './district.js'
 import { shiftClock } from './shift-clock.js'
 import { workshop, workshopBounds, onIsland, bridge, landing } from './workshop.js'
@@ -316,7 +316,7 @@ function hide(o) {
   o.position.y = -60
 }
 const load = Array.from({ length: 10 }, () => crop(luggage))
-const drawCargo = saved && cargoModels(luggage)
+const cargo = saved && cargoModels(luggage)
 let updateStack = carrotStack(bagOrder.length)
 let items = [],
   contents = [],
@@ -1010,9 +1010,12 @@ async function tendPen(h, action, old) {
     }
     if (state) {
       const field = state.fields[zone]
-      const queue = zones.get(zone)?.line
+      const district = zones.get(zone)
+      const queue = district?.line
       const earned = field.sales > old.sales
-      if (queue && sale) {
+      if (zone === 2 && sale && district?.scene.visible) {
+        district.chapter.eggSales.send(clock, queue, district.shoppers, old, field)
+      } else if (queue && sale) {
         if (zone <= 3)
           queue.front().received = earned ? eggOrder(old) + Number(zone === 3) : field.delivered[0]
         if (zone === 5 || zone === 9) queue.front().received += deliveredCarrots(zone, old, field)
@@ -1763,7 +1766,7 @@ function stack(dt) {
       p.z = anchor.z + (p.z - anchor.z) * scale
     }
   }
-  if (drawCargo) drawCargo(items, contents, links, scale)
+  if (cargo) cargo.draw(items, contents, links, scale)
   if (!room && inPen())
     chapter.updateFlights(links[0].position, links[items.lastIndexOf(stage === 3 ? grass : 0)]?.position)
   for (const [i, o] of load.entries()) {
@@ -1798,12 +1801,6 @@ function stack(dt) {
 function inPen() {
   return producing() && (stage === 2 || stage === 3)
 }
-function penOrder(s) {
-  return eggOrder(s) + (stage === 3 ? 1 : 0)
-}
-function penDue(s) {
-  return stage === 3 ? penOrder(s) - s.delivered[0] : eggsDue(s)
-}
 function updateCustomers() {
   const pen = inPen()
   for (const customer of line.customers) {
@@ -1811,11 +1808,14 @@ function updateCustomers() {
     shoppers[customer.id].animate(clock, pose)
   }
   if (pen) {
-    const due = penDue(account.state)
+    const due = stage === 2 ? eggLabel(line, clock) : eggOrder(account.state) + 1 - account.state.delivered[0]
     if (due !== shownOrder) {
       shownOrder = due
       $('need').textContent = due
-      orderUI.setAttribute('aria-label', due + (stage === 3 ? ' wool' : due === 1 ? ' egg' : ' eggs'))
+      orderUI.setAttribute(
+        'aria-label',
+        due === '✓' ? 'Order complete' : due + (stage === 3 ? ' wool' : due === 1 ? ' egg' : ' eggs'),
+      )
       pop(orderUI)
     }
     return
@@ -2214,7 +2214,7 @@ function mountWork() {
   work = null
   if (!chapter) return
   orderUI.classList.remove('potatoes')
-  if (stage === 2 || stage === 3) line.front().received = penOrder(saved) - penDue(saved)
+  if (stage === 3) line.front().received = saved.delivered[0]
   if (stage === 5) line.front().received = saved.delivered[2]
   work = production({
     account,
@@ -2224,8 +2224,8 @@ function mountWork() {
       velocity.set(0, 0)
     },
     counterReady: () =>
-      (stage !== 5 && stage !== 9) ||
-      (clock - line.completedAt >= queueDelay && !delivery.some((f) => f.age < 1)),
+      (stage !== 2 && stage !== 5 && stage !== 9) ||
+      (clock - line.completedAt >= queueDelay && !chapter.eggSales?.busy && !delivery.some((f) => f.age < 1)),
     upgradeNotice,
     destination: () => target,
     walk(x, z) {
@@ -2236,8 +2236,12 @@ function mountWork() {
       chapter.changed(old, state, job)
       if (job.zone === undefined && state.stock.some((n, i) => n > old.stock[i]))
         roster.current.collect?.(clock)
-      if (stage === 2 || stage === 3) {
-        line.front().received = state.sales > old.sales ? penOrder(old) : penOrder(state) - penDue(state)
+      if (stage === 2 && (job.op === 7 || job.op === 17)) {
+        const source = job.op === 7 ? (j) => cargo.eggAt(j) ?? roster.current.rack : undefined
+        chapter.eggSales.send(clock, line, shoppers, old, state, source)
+      }
+      if (stage === 3) {
+        line.front().received = state.sales > old.sales ? eggOrder(old) + 1 : state.delivered[0]
       }
       const reward = state.coins - old.coins
       const carrots = deliveredCarrots(stage, old, state)

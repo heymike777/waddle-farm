@@ -1,4 +1,5 @@
 import { south, bankFence } from './roads.js'
+import { eggOrder, eggsDue } from './coop.js'
 import { depotArt } from './depot.js'
 import { shopper } from './shoppers.js'
 import { beaver, workCap } from './beaver.js'
@@ -26,7 +27,8 @@ function hirePlatform(parent, point) {
 }
 
 export function districtMarket(i, field) {
-  return market(customers.length, field?.sales, field?.received, i === 1)
+  const received = i === 2 && field?.delivered ? eggOrder(field) - eggsDue(field) : field?.received
+  return market(customers.length, field?.sales, received, i === 1)
 }
 
 // Batch scenery once per visible strip. Animated models stay in local coordinates.

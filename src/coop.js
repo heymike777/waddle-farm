@@ -54,6 +54,12 @@ export const eggOrder = (s) => 2 + (s.sales % 3)
 const legacyCarrots = (s) => (!s.flags && s.sales % 3 === 2 ? s.delivered[0] : 0)
 export const eggsDue = (s) => eggOrder(s) - (legacyCarrots(s) ? 0 : s.delivered[0])
 
+export function eggLabel(line, clock) {
+  const buyer = line.bubble(clock)
+  const sales = line.sales - Number(buyer !== line.front())
+  return eggOrder({ sales }) - buyer.received || '✓'
+}
+
 // Keep the 88-byte save. In pen format 2, each plot expires 0–31 seconds
 // before ready[0]. Six 5-bit offsets fit per word, the last six in stalls[2..3].
 // Older saves have a single deadline for all cut plots.

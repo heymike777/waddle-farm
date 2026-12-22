@@ -1,9 +1,13 @@
 import { group, ball, box, cyl, ring, line, shade, PI } from './toys.js'
+import { Vector3 } from 'three'
+import { throwDuration } from './market.js'
 import { beaver } from './beaver.js'
 import { yarn } from './animals.js'
 import { counter } from './farm.js'
 import {
   penAt,
+  eggOrder,
+  eggsDue,
   basket,
   feeder,
   nests,
@@ -62,8 +66,54 @@ export function carton(parent) {
   }
   return {
     base,
+    eggs,
     fill(n) {
       eggs.forEach((o, j) => o.scale.setScalar(j < n ? 0.86 : 0.001))
+    },
+  }
+}
+
+// Sales are already confirmed. Only the visual basket changes on impact.
+// Keep the flights in coop coordinates so a crossing cannot move their target.
+export function eggSales(root, workerBasket) {
+  const shells = Array.from({ length: 4 }, () => egg(root, 0, -60, 0))
+  const target = new Vector3()
+  let flights = []
+  return {
+    get busy() {
+      return flights.length > 0
+    },
+    send(now, queue, shoppers, before, after, sourceAt = () => workerBasket) {
+      const complete = after.sales > before.sales
+      const count = eggsDue(before) - (complete ? 0 : eggsDue(after))
+      const filled = eggOrder(before) - eggsDue(before)
+      queue.front().received = filled
+      flights = queue.confirmedBatch(now, count, complete).map(({ customer, start }, j) => {
+        const from = sourceAt(j).getWorldPosition(new Vector3())
+        const slot = shoppers[customer.id].slots[filled + j]
+        return { customer, start, from, slot, shell: shells[j] }
+      })
+    },
+    update(now) {
+      for (const f of flights) {
+        if (now < f.start || f.landed) continue
+        const t = (now - f.start) / throwDuration
+        const o = f.shell
+        if (t >= 1) {
+          o.position.y = -60
+          f.customer.received++
+          f.landed = true
+          continue
+        }
+        f.slot.getWorldPosition(target)
+        const arc = Math.sin(PI * t)
+        o.position.copy(f.from).lerp(target, t)
+        o.position.y += 1.22 * arc
+        o.position.x += 0.48 * arc
+        o.rotation.z = 0.38 * arc
+        o.scale.setScalar(0.9 - 0.23 * t + 0.22 * arc)
+      }
+      if (flights.length && flights.at(-1).landed) flights = []
     },
   }
 }
@@ -258,6 +308,7 @@ export function penScene(root, plots, grain, critter, zone) {
     beaver(g, 1, false, sheep ? 'wool' : 'egg'),
   ]
   for (const worker of keepers) worker.base.position.y = -60
+  const sales = sheep ? null : eggSales(g, keepers[1].landing)
   const fillBasket = produceBasket(g, sheep)
   const shelves = sheep ? woolShelves(g) : null
   const bundles = feedTrough(g, grain, sheep, feeder)
@@ -325,6 +376,7 @@ export function penScene(root, plots, grain, critter, zone) {
   }
   return {
     g,
+    eggSales: sales,
     drawStaff(pair, s, clock, bedHeight) {
       for (const [role, worker] of keepers.entries()) {
         const h = pair[role]
@@ -388,7 +440,7 @@ export function penScene(root, plots, grain, critter, zone) {
           fly('tray', { ...basket, y: 1.04 }, landing, 0.09 * j, Math.min(perLayer, count - perLayer * j))
       }
       if (op === 12) fly('egg', { ...nests[job.arg], y: 0.4 }, landing)
-      if (op === 7)
+      if (sheep && op === 7)
         fly(
           'tray',
           landing || bag,
@@ -399,6 +451,7 @@ export function penScene(root, plots, grain, critter, zone) {
     },
     update(s, t, now) {
       time = t
+      sales?.update(t)
       const { eggs, stored, cut, feed, next } = penAt(s, now, zone)
       const growth = Math.min(1, (t - newRow) * 1.6)
       const rowScale = (j) =>

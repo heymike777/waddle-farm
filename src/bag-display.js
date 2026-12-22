@@ -51,7 +51,9 @@ export function cargoModels(parent) {
         Array.from({ length: layerLimit(id) }, () => model(id)),
       )
   }
-  return (items, counts, links, scale) => {
+  let visibleEggs = 0
+  function draw(items, counts, links, scale) {
+    visibleEggs = 0
     for (const [id, models] of pool) {
       const first = items.indexOf(id)
       models.forEach(({ base, fill }, j) => {
@@ -60,11 +62,19 @@ export function cargoModels(parent) {
           return
         }
         const link = links[first + j]
-        fill?.(counts[id] - j * layerSize(id))
+        const remaining = counts[id] - j * layerSize(id)
+        fill?.(remaining)
+        if (id === 2) visibleEggs += Math.min(remaining, layerSize(id))
         base.position.copy(link.position)
         base.rotation.set(link.pitch, 0, link.tilt)
         base.scale.setScalar(id >= 4 && id <= 11 ? scale * 1.28 : scale)
       })
     }
   }
+  // Snapshot the occupied slots before the next frame repacks a mixed bag.
+  function eggAt(offset) {
+    const index = visibleEggs - 1 - offset
+    return pool.get(2)[Math.floor(index / layerSize(2))]?.eggs[index % layerSize(2)]
+  }
+  return { draw, eggAt }
 }

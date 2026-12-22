@@ -71,7 +71,7 @@ export function harvestBasket(body, trim, product = 'carrot') {
   function fill(received) {
     contents.forEach((piece, i) => piece.scale.setScalar(i < received ? 1 : 0.001))
   }
-  return { basket, landing, fill }
+  return { basket, landing, slots: contents, fill }
 }
 
 export function carrot(p) {
