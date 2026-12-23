@@ -1,3 +1,4 @@
+import { assertHost, isDevnet, network, label, storageKeyFor, verifyNetwork } from './network.js'
 import { reconnect, temporary } from './reconnect.js'
 import { track } from './telemetry.js'
 import proposal from '../skins.json' with { type: 'json' }
@@ -21,12 +22,13 @@ const dialog = $('account'),
   button = $('connect'),
   hud = $('wallet'),
   back = $('wallet-back')
+assertHost(location.hostname)
 const demo = new URLSearchParams(location.search).get('demo') === '1'
 const local = demo || useTestWallet(location)
 const registry = getWallets()
-const shopLinkKey = demo ? 'pocket-harvest.demo.shop' : 'pocket-harvest.local.shop'
-const storageKey = 'pocket-harvest.devnet.session'
-const tutorial = 'pocket-harvest.delivery'
+const shopLinkKey = storageKeyFor(demo ? 'demo.shop' : 'local.shop')
+const storageKey = 'pocket-harvest.' + network.id + '.session'
+const tutorial = storageKeyFor('delivery')
 const wallets = () => walletChoices(registry.get())
 function switchDemo() {
   const url = new URL(location.href)
@@ -125,6 +127,7 @@ export async function connectFarm() {
     try {
       session = sessionSigner(bs58.decode(saved.seed))
       farm = await farmFor(saved.wallet)
+      await verifyNetwork(rpc, { farm: true })
       state = await farm.open(session)
       if (state) {
         wallet = saved.wallet
@@ -268,14 +271,15 @@ export async function connectFarm() {
   async function login(provider) {
     if (busy) return
     pending(true)
-    message.textContent = 'Choose your Devnet account in ' + provider.name + '.'
+    message.textContent = `Choose your ${label} account in ` + provider.name + '.'
     try {
       const owner = await provider.connect()
       if (!complete) track('restore')
       const instance = await farmFor(owner.wallet)
       const seed = crypto.getRandomValues(new Uint8Array(32))
+      await verifyNetwork(rpc, { farm: true })
       const balance = await rpc(base, 'getBalance', owner.wallet, { commitment: 'confirmed' })
-      if (!balance.value) throw Error('No test SOL')
+      if (!balance.value) throw Error('No SOL')
       message.textContent = 'Approve a 4-hour game session. Your wallet stays in control of SOL and NFTs.'
       const active = await instance.open(sessionSigner(seed), owner, complete)
       if (!active) throw Error()
@@ -290,11 +294,13 @@ export async function connectFarm() {
       if (e.message === 'First delivery required')
         message.textContent =
           'No farm found for this wallet. Start a new game and complete your first delivery.'
-      else if (e.message === 'Choose a Devnet account')
-        message.textContent = 'Select a Solana Devnet account in ' + provider.name + ' and try again.'
-      else if (/No test SOL|insufficient/i.test(e.message)) {
-        message.textContent = 'Add test SOL to this Devnet wallet and try again.'
-        if (!options.querySelector('.faucet')) {
+      else if (e.message === `Choose a ${label} account`)
+        message.textContent = `Select a Solana ${label} account in ` + provider.name + ' and try again.'
+      else if (/No SOL|insufficient/i.test(e.message)) {
+        message.textContent = isDevnet
+          ? 'Add test SOL to this Devnet wallet and try again.'
+          : 'Add SOL to this Mainnet wallet and try again.'
+        if (isDevnet && !options.querySelector('.faucet')) {
           const link = document.createElement('a')
           link.className = 'faucet'
           link.href = 'https://faucet.solana.com/'
@@ -303,11 +309,11 @@ export async function connectFarm() {
           link.textContent = 'Get free Devnet SOL'
           options.append(link)
         }
-      } else message.textContent = 'Session not confirmed. Check Devnet in your wallet and try again.'
+      } else message.textContent = `Session not confirmed. Check ${label} in your wallet and try again.`
     }
   }
   async function copyForJupiter(url) {
-    const hint = 'Tap the globe in Jupiter Mobile and paste the link. You’ll need a Devnet account.'
+    const hint = `Tap the globe in Jupiter Mobile and paste the link. You’ll need a ${label} account.`
     try {
       await navigator.clipboard.writeText(url)
       message.textContent = 'Copied! ' + hint
@@ -324,7 +330,12 @@ export async function connectFarm() {
   }
   function linkWardrobe() {
     if (!local || busy || failed || dialog.open) return
-    lock('Wardrobe · Devnet', 'Connect to mint NFTs with test SOL. Your farm stays in this browser.')
+    lock(
+      'Wardrobe · ' + label,
+      isDevnet
+        ? 'Connect to mint NFTs with test SOL. Your farm stays in this browser.'
+        : 'Minting costs real SOL on Mainnet. Your farm stays in this browser.',
+    )
     dialog.classList.add('shop-login')
     back.hidden = false
     back.textContent = 'Back to wardrobe'
@@ -344,9 +355,10 @@ export async function connectFarm() {
   async function connectShop(provider) {
     if (busy) return
     pending(true)
-    message.textContent = 'Choose a Devnet account in ' + provider.name + '.'
+    message.textContent = `Choose a ${label} account in ` + provider.name + '.'
     try {
       const owner = await provider.connect()
+      await verifyNetwork(rpc)
       const next = await storeFor(owner.wallet)
       const link = { wallet: owner.wallet, provider: provider.name }
       sessionStorage.setItem(shopLinkKey, JSON.stringify(link))
@@ -354,7 +366,7 @@ export async function connectFarm() {
       shopLink = link
       dialog.close()
     } catch {
-      message.textContent = 'Connection cancelled or unavailable. Choose a Devnet account and try again.'
+      message.textContent = `Connection cancelled or unavailable. Choose a ${label} account and try again.`
     } finally {
       pending(false)
     }
@@ -382,9 +394,9 @@ export async function connectFarm() {
         choice.onclick = () => {
           message.textContent =
             name +
-            ' is detected but cannot sign on Devnet. Switch to Devnet and check again, or choose another wallet.'
+            ` is detected but cannot sign on ${label}. Switch to ${label} and check again, or choose another wallet.`
         }
-        action.textContent = 'Devnet info'
+        action.textContent = `${label} info`
       } else if (external) {
         choice.href = browseLink(brand, url)
         action.textContent = 'Open app ↗'
@@ -413,7 +425,9 @@ export async function connectFarm() {
     }
     message.textContent = local
       ? 'You will review the price before signing.'
-      : 'Use a Devnet wallet with about 0.009 test SOL for setup. Sessions last 4 hours.'
+      : isDevnet
+        ? 'Use a Devnet wallet with about 0.009 test SOL for setup. Sessions last 4 hours.'
+        : 'Mainnet setup uses real SOL. Sessions last 4 hours.'
     $('connect-label').textContent = 'Check again'
     button.onclick = choose
   }
@@ -429,7 +443,7 @@ export async function connectFarm() {
     pending(true)
     dialog.classList.add('saving')
     $('farmhand').disabled = true
-    message.textContent = 'Saving to Solana Devnet…'
+    message.textContent = `Saving to Solana ${label}…`
     await flush()
     if (failed) return
     await flush(op)
@@ -439,10 +453,7 @@ export async function connectFarm() {
   }
   function welcome() {
     pickWallet = false
-    lock(
-      'Waddle Farm',
-      'New games need a wallet after the first delivery. Demo progress stays in this tab.',
-    )
+    lock('Waddle Farm', 'New games need a wallet after the first delivery. Demo progress stays in this tab.')
     dialog.classList.add('welcoming')
     dialog.onkeydown = (event) => {
       if (event.key === 'Escape') event.preventDefault()
@@ -523,8 +534,8 @@ export async function connectFarm() {
       lock(
         complete ? 'First delivery complete!' : 'Restore my farm',
         complete
-          ? 'Connect a Solana wallet to keep playing on Devnet.'
-          : 'Connect the same Solana wallet you used to save your farm on Devnet.',
+          ? `Connect a Solana wallet to keep playing on ${label}.`
+          : `Connect the same Solana wallet you used to save your farm on ${label}.`,
       )
       back.hidden = !!complete
       if (!tutorialStarted && !complete) {
@@ -543,7 +554,10 @@ export async function connectFarm() {
     }
   }
   async function inventory() {
-    if (!shop) return local ? { ids: [], shop: decodeShop(encodeShop(proposal)), claimed: [] } : { ids: [] }
+    if (!shop)
+      return local && isDevnet
+        ? { ids: [], shop: decodeShop(encodeShop(proposal)), claimed: [] }
+        : { ids: [] }
     const [ids, settings, completed] = await Promise.all([
       shop.owned(),
       shop.settings(),
@@ -616,7 +630,7 @@ export async function connectFarm() {
           await flush()
           await backup.save(true)
         }
-        // Local/demo deliveries never count towards a Devnet NFT.
+        // Local/demo deliveries never count towards an on-chain NFT.
         const source = local ? await farmFor(shopLink.wallet) : farm
         if ((await source.committedTrucks()) < reward.trucks)
           throw Error('Save to Solana and reconnect, then claim in Wardrobe.')
@@ -625,8 +639,7 @@ export async function connectFarm() {
       if (!provider) throw Error('Wallet unavailable')
       const owner = await provider.connect()
       if (owner.wallet !== shopLink.wallet) throw Error('Wrong wallet')
-      if ((await rpc(base, 'getGenesisHash')) !== 'EtWTRABZaYq6iMfeYKouRu166VU2xqa1wcaWoxPkrZBG')
-        throw Error('Devnet required')
+      await verifyNetwork(rpc)
       const existing = await shop.owned()
       if (items.some((item) => existing.includes(item.id))) throw Error('Refresh ownership')
       if (pack) await shop.buyPack(owner, pack)

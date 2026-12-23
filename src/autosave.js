@@ -1,3 +1,4 @@
+import { label as networkLabel } from './network.js'
 // Plain (non-delegated) fee payers have ten live commits per delegation.
 // Fit a four-hour session into nine scheduled saves and reserve one for hiding.
 // The final commit-and-undelegate is separate, even at the limit.
@@ -17,7 +18,7 @@ export function autosave({ state, confirmed, commit, changed, now = () => perfor
     if (count >= limit) return 'Auto-save limit reached · Save & sign out to renew'
     if (retry) return 'Saved on MagicBlock · Retrying Solana backup'
     if (state().rev > confirmed) return 'Saved on MagicBlock · Solana backup pending'
-    return 'Saved to Solana Devnet'
+    return `Saved to Solana ${networkLabel}`
   }
 
   async function save(leaving = false) {

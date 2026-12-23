@@ -1,3 +1,4 @@
+import { label as networkLabel } from './network.js'
 import { valley, loadValley } from './valley.js'
 import { track } from './telemetry.js'
 import { packs, requiredIds } from './skin-store.js'
@@ -123,7 +124,7 @@ export async function characters(scene, renderer, stopMovement, account, visitWo
       shopButton.disabled = checking
       shopButton.querySelector('b').textContent = needsWallet()
         ? 'Connect wallet'
-        : 'Devnet · ' + account.shopWallet.slice(0, 4) + '…' + account.shopWallet.slice(-4)
+        : `${networkLabel} · ` + account.shopWallet.slice(0, 4) + '…' + account.shopWallet.slice(-4)
     }
     action.disabled =
       checking || (!ownershipUnavailable && needsMint && !needsWallet() && (!account.wallet || !!blocked))
@@ -355,7 +356,7 @@ export async function characters(scene, renderer, stopMovement, account, visitWo
     review.classList.add('packs')
     $('buy-title').textContent = 'Character packs'
     $('shopping-list').replaceChildren(...packs.map((pack) => packCard(profile.packOffer(pack), true)))
-    notice.textContent = 'Devnet · One NFT per character.'
+    notice.textContent = `${networkLabel} · One NFT per character.`
     confirm.hidden = true
     $('back').textContent = 'Back to wardrobe'
     $('back').onclick = () => review.close()
@@ -388,7 +389,7 @@ export async function characters(scene, renderer, stopMovement, account, visitWo
     const receiver = pack?.feeWallet ?? items.find((i) => i.feeWallet && i.price)?.feeWallet
     const owner = account.shopWallet
     notice.textContent =
-      'Devnet · Mint to ' +
+      `${networkLabel} · Mint to ` +
       owner.slice(0, 5) +
       '…' +
       owner.slice(-5) +
@@ -422,7 +423,7 @@ export async function characters(scene, renderer, stopMovement, account, visitWo
         notice.textContent = error.message.startsWith('Save to Solana')
           ? error.message
           : ['Wrong wallet', 'Wallet unavailable'].includes(error.message)
-            ? 'Reconnect the same Devnet wallet to mint.'
+            ? `Reconnect the same ${networkLabel} wallet to mint.`
             : 'Mint not confirmed. Return to Wardrobe to check ownership before retrying.'
       } finally {
         review.oncancel = null

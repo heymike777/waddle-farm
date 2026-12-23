@@ -4,12 +4,12 @@ import { homedir } from 'node:os'
 import { isDeepStrictEqual } from 'node:util'
 import { rpc, storeFor, sessionSigner } from '../src/chain.js'
 import { decodeShop, encodeShop, skinIds } from '../src/skin-store.js'
+import { network, verifyNetwork } from '../src/network.js'
 import { backendRpc } from './backend-rpc.mjs'
 const config = JSON.parse(readFileSync(new URL('../skins.json', import.meta.url)))
 const desired = decodeShop(encodeShop(config))
-const admin = '8NZMiChYeGFhrZPSrVMacVXkgvMhK5RvAgQLBcZJUSLp'
-if ((await rpc(backendRpc, 'getGenesisHash')) !== 'EtWTRABZaYq6iMfeYKouRu166VU2xqa1wcaWoxPkrZBG')
-  throw Error('Devnet required')
+const admin = network.shopAdmin
+await verifyNetwork(rpc, { endpoint: backendRpc })
 const shop = await storeFor(admin, backendRpc)
 const current = await shop.settings()
 console.log('Devnet shop', shop.configAddress)

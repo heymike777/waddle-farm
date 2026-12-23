@@ -23,9 +23,7 @@ use solana_program::{
 };
 use solana_system_interface::{instruction as system, program::ID as SYSTEM};
 
-solana_program::declare_id!("2s5yq8Yt8ow1G9Wy7wtmH6NeVJoNA1HcJLZDHjTxVnvW");
-const EU: Pubkey = pubkey!("MEUGGrYPxKk17hCr7wpT6s8dtNokZj5U2L57vjYMS8e");
-const DEVNET_SHOP: Pubkey = pubkey!("8NZMiChYeGFhrZPSrVMacVXkgvMhK5RvAgQLBcZJUSLp");
+include!(concat!(env!("OUT_DIR"), "/network.rs"));
 const ORDERS: [u8; 12] = [4, 2, 3, 5, 3, 6, 2, 4, 6, 3, 5, 2];
 const WORKSHOP: (i16, i16) = (13450, -660);
 const SALE: (i16, i16) = (1160, 4740);
@@ -801,7 +799,7 @@ fn process(program: &Pubkey, accounts: &[AccountInfo], data: &[u8]) -> ProgramRe
             },
             seeds,
             DelegateConfig {
-                validator: Some(EU),
+                validator: Some(VALIDATOR),
                 // Periodic snapshots use explicit commit intents (op 13).
                 commit_frequency_ms: u32::MAX,
             },
@@ -942,13 +940,14 @@ const ITEMS: [(&str, &str, u64); 11] = [
     ("rainbow", "Rainbow", 10),
 ];
 fn metadata_uri(id: &str) -> String {
-    format!("https://waddle.farm/nft/{id}.json")
+    format!("{METADATA}{id}.json")
 }
 // Existing Core assets retain the exact URI from their mint.
 fn matches_metadata_uri(uri: &str, id: &str) -> bool {
     uri == metadata_uri(id)
-        || uri == format!("https://waddle-farm.vercel.app/nft/{id}.json")
-        || uri == format!("https://pocket-harvest-tau.vercel.app/nft/{id}.json")
+        || LEGACY_METADATA
+            .iter()
+            .any(|base| uri == format!("{base}{id}.json"))
 }
 fn shop<'a>(accounts: &[AccountInfo<'a>], op: u8, args: &[u8]) -> ProgramResult {
     let [payer, collection, authority, core, sys, rest @ ..] = accounts else {
@@ -1028,7 +1027,7 @@ fn shop<'a>(accounts: &[AccountInfo<'a>], op: u8, args: &[u8]) -> ProgramResult 
     let (id, name, price) = if op == 18 {
         skins::quote(payer.key, treasury.key, extra, args)?
     } else {
-        check(args.len() == 9 && extra.is_empty() && treasury.key == &DEVNET_SHOP)?;
+        check(args.len() == 9 && extra.is_empty() && treasury.key == &TREASURY)?;
         let (id, name, price) = *ITEMS.get(args[0] as usize).ok_or(INVALID)?;
         (id, name, price * 1_000_000)
     };

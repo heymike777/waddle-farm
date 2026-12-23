@@ -76,6 +76,7 @@ try {
     const er = route.request().url() === erUrl
     let result
     if (method === 'getGenesisHash') result = 'EtWTRABZaYq6iMfeYKouRu166VU2xqa1wcaWoxPkrZBG'
+    else if (method === 'getIdentity') result = { identity: 'MEUGGrYPxKk17hCr7wpT6s8dtNokZj5U2L57vjYMS8e' }
     else if (method === 'getBalance') result = { value: 1e9 }
     else if (method === 'getLatestBlockhash')
       result = { value: { blockhash: bs58.encode(publicKey), lastValidBlockHeight: 4000 } }

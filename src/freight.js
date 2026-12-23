@@ -1,3 +1,4 @@
+import { label as networkLabel } from './network.js'
 import { truckGoods, truckRates, truckBonus, cargoDue, shipment, truckDay, rankFarms } from './truck.js'
 import { labels } from './chapter.js'
 import { rollupTime, truckFarms } from './chain.js'
@@ -142,7 +143,10 @@ export function freightPanel(account, roster, stop, walk, bag) {
   }
   function leaderboard() {
     $('truck-week').textContent = prior ? 'Last week' : 'This week'
-    $('truck-week').setAttribute('aria-label', prior ? 'Last week. Show this week' : 'This week. Show last week')
+    $('truck-week').setAttribute(
+      'aria-label',
+      prior ? 'Last week. Show this week' : 'This week. Show last week',
+    )
     $('truck-week').classList.toggle('previous', prior)
     const list = $('truck-ranks')
     const note = $('rank-note')
@@ -181,13 +185,16 @@ export function freightPanel(account, roster, stop, walk, bag) {
       ? 'Your rank · #' + me.rank
       : rows.length
         ? 'Top farms'
-        : prior ? 'No deliveries last week.' : 'No deliveries this week.'
+        : prior
+          ? 'No deliveries last week.'
+          : 'No deliveries this week.'
     note.textContent =
       (local
-        ? 'Local preview only. Your score stays out of the Devnet leaderboard.'
+        ? `Local preview only. Your score stays out of the ${networkLabel} leaderboard.`
         : results?.partial
           ? 'Some farms are unavailable. Rankings are incomplete.'
-          : 'Solana Devnet · MagicBlock') + ' Weeks start Monday at 00:00 UTC. Equal scores share a rank.'
+          : `Solana ${networkLabel} · MagicBlock`) +
+      ' Weeks start Monday at 00:00 UTC. Equal scores share a rank.'
   }
   $('scores-tab').onclick = async () => {
     board.hidden = false

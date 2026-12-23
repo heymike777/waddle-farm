@@ -1,3 +1,4 @@
+import { network } from './network.js'
 import { readSupply, migrateSupply } from './supply.js'
 import { encodeOutfit, decodeWardrobe } from './outfits.js'
 import { readTruck } from './truck.js'
@@ -20,13 +21,11 @@ import bs58 from 'bs58'
 import { catalog, slots } from './catalog.js'
 import { decodeShop, encodeShop, ruleBytes, skinIds, activeSkinIds, requiredIds } from './skin-store.js'
 
-export const base = import.meta.env?.FRONTEND_RPC_URL || 'https://api.devnet.solana.com'
-export const rollup = 'https://devnet-eu.magicblock.app'
-export const program = '2s5yq8Yt8ow1G9Wy7wtmH6NeVJoNA1HcJLZDHjTxVnvW'
+export const { rpc: base, rollup, program } = network
+const { treasury, shopAdmin, metadata, legacyMetadata } = network
 const delegation = 'DELeGGvXpWV2fqJUhqcF5ZSYMS4JTLjteaAMARRSaeSh'
 const system = '11111111111111111111111111111111'
 const core = 'CoREENxT6tW1HoK8ypY1SxRMZTcVPm7R94rH4PZNhX7d'
-const treasury = '8NZMiChYeGFhrZPSrVMacVXkgvMhK5RvAgQLBcZJUSLp'
 const context = 'MagicContext1111111111111111111111111111111'
 const magic = 'Magic11111111111111111111111111111111111111'
 const delay = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
@@ -478,7 +477,7 @@ export async function storeFor(wallet, endpoint = base) {
     return decodeShop(bytes(row.data[0]))
   }
   async function publish(owner, shop) {
-    if (owner.wallet !== treasury) throw Error('Shop admin required')
+    if (owner.wallet !== shopAdmin) throw Error('Shop admin required')
     return send(endpoint, owner, [
       ix(wallet, [writable(configAddress), read(system)], [17, ...encodeShop(shop)]),
     ])
@@ -522,9 +521,8 @@ export async function storeFor(wallet, endpoint = base) {
       const uri = new TextDecoder().decode(data.slice(offset + 4, end))
       const match = [...items, ...catalog.characters.slice(1)].find(
         (item) =>
-          uri === 'https://waddle.farm/nft/' + item.id + '.json' ||
-          uri === 'https://waddle-farm.vercel.app/nft/' + item.id + '.json' ||
-          uri === 'https://pocket-harvest-tau.vercel.app/nft/' + item.id + '.json',
+          uri === metadata + item.id + '.json' ||
+          legacyMetadata.some((prefix) => uri === prefix + item.id + '.json'),
       )
       if (match) ids.set(match.id, pubkey)
     }

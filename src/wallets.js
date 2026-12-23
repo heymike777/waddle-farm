@@ -1,8 +1,8 @@
-const chain = 'solana:devnet'
+import { chain, label, network } from './network.js'
 const signFeature = 'solana:signTransaction'
 
 // Browse links open the game in the wallet's browser. Only Wallet Standard
-// providers that explicitly advertise Devnet can request a signature.
+// providers that explicitly advertise the selected chain can request a signature.
 const brands = [
   { name: 'Phantom', icon: 'phantom.svg', browse: 'https://phantom.com/ul/browse/' },
   { name: 'Jupiter', icon: 'jupiter.svg' },
@@ -17,7 +17,7 @@ function provider(w) {
     async connect() {
       const { accounts } = await w.features['standard:connect'].connect()
       const account = accounts.find((a) => a.chains.includes(chain) && a.features.includes(signFeature))
-      if (!account) throw Error('Choose a Devnet account')
+      if (!account) throw Error('Choose a ' + label + ' account')
       return {
         wallet: account.address,
         async sign(transaction) {
@@ -48,12 +48,12 @@ export function walletChoices(registered) {
 
 const loopback = (hostname) => ['localhost', '127.0.0.1', '[::1]'].includes(hostname)
 export function useTestWallet({ hostname, search }) {
-  return loopback(hostname) && new URLSearchParams(search).get('wallet') !== 'devnet'
+  return loopback(hostname) && new URLSearchParams(search).get('wallet') !== network.id
 }
 
 export function gameLink(location, complete) {
   const { origin, pathname, hostname } = location
-  const mode = loopback(hostname) && !useTestWallet(location) ? '?wallet=devnet' : ''
+  const mode = loopback(hostname) && !useTestWallet(location) ? '?wallet=' + network.id : ''
   return origin + pathname + mode + (complete ? '#delivery' : '')
 }
 

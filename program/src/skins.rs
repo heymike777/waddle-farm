@@ -48,7 +48,7 @@ pub(super) fn configure(accounts: &[AccountInfo], args: &[u8]) -> ProgramResult 
     let (key, bump) = Pubkey::find_program_address(&[b"skins"], &ID);
     check(
         admin.is_signer
-            && admin.key == &DEVNET_SHOP
+            && admin.key == &SHOP_ADMIN
             && config.key == &key
             && sys.key == &SYSTEM
             && args.len() == SIZE
@@ -209,7 +209,7 @@ mod tests {
         let mut bytes = [0; SIZE];
         let (mut a, mut b, mut c) = (1, 1, 1);
         let mut accounts = [
-            AccountInfo::new(&DEVNET_SHOP, false, true, &mut a, &mut [], &SYSTEM, false),
+            AccountInfo::new(&SHOP_ADMIN, false, true, &mut a, &mut [], &SYSTEM, false),
             AccountInfo::new(&config_key, false, true, &mut b, &mut bytes, &ID, false),
             AccountInfo::new(&SYSTEM, false, false, &mut c, &mut [], &SYSTEM, true),
         ];
@@ -223,7 +223,7 @@ mod tests {
         accounts[0].is_signer = true;
         accounts[0].key = &SYSTEM;
         assert!(configure(&accounts, &proposal).is_err());
-        accounts[0].key = &DEVNET_SHOP;
+        accounts[0].key = &SHOP_ADMIN;
         proposal[SIZE - 2] = 3;
         assert!(configure(&accounts, &proposal).is_err());
         proposal[SIZE - 10..SIZE - 2].fill(0);
@@ -248,8 +248,9 @@ mod tests {
     #[test]
     fn only_a_matching_core_asset_authorizes_a_skin() {
         check_loader(metadata_uri("loader"));
-        check_loader("https://waddle-farm.vercel.app/nft/loader.json".into());
-        check_loader("https://pocket-harvest-tau.vercel.app/nft/loader.json".into());
+        for base in LEGACY_METADATA {
+            check_loader(format!("{base}loader.json"));
+        }
     }
 
     fn check_loader(uri: String) {

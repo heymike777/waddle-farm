@@ -1,15 +1,16 @@
+import { storageKeyFor } from './network.js'
 import { activeSkinIds, requiredIds } from './skin-store.js'
 import { catalog, slots } from './catalog.js'
 export { catalog, slots }
 export function wardrobe(storage, snapshot) {
-  const key = 'pocket-harvest.wardrobe.v2.' + (snapshot?.wallet ?? (snapshot ? 'guest' : 'offline'))
+  const key = storageKeyFor('wardrobe.v2.') + (snapshot?.wallet ?? (snapshot ? 'guest' : 'offline'))
   let data
   try {
     data = JSON.parse(
       storage?.getItem(key) ||
-        (snapshot?.wallet && storage?.getItem('pocket-harvest.wardrobe.v2.guest')) ||
+        (snapshot?.wallet && storage?.getItem(storageKeyFor('wardrobe.v2.guest'))) ||
         'null',
-    ) || { character: storage?.getItem('pocket-harvest.character') }
+    ) || { character: storage?.getItem(storageKeyFor('character')) }
   } catch {
     /* Storage is optional for cosmetic preferences. */
   }

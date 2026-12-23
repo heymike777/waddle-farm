@@ -1,6 +1,68 @@
 // The web client and the program must quote and charge the same prices.
 use std::{env, fs, path::PathBuf};
+fn network() {
+    let live = env::var_os("CARGO_FEATURE_MAINNET").is_some();
+    let name = if live { "mainnet" } else { "devnet" };
+    let read = |id: &str| {
+        let path = format!("../src/networks/{id}.json");
+        println!("cargo:rerun-if-changed={path}");
+        serde_json::from_slice::<serde_json::Value>(&fs::read(path).unwrap()).unwrap()
+    };
+    let dev = read("devnet");
+    let profile = read(name);
+    assert_eq!(profile["id"], name);
+    let required = |field: &str| {
+        profile[field]
+            .as_str()
+            .filter(|s| !s.is_empty())
+            .unwrap_or_else(|| panic!("{name} profile incomplete: {field}"))
+    };
+    // Pubkey macros validate all four addresses during compilation.
+    let keys = ["program", "validator", "shopAdmin", "treasury"];
+    let [program, validator, admin, treasury] = keys.map(|field| {
+        let key = required(field);
+        if live {
+            assert!(
+                keys.iter().all(|other| dev[*other] != key),
+                "Devnet key in Mainnet profile"
+            );
+            assert_ne!(key, "11111111111111111111111111111111");
+        }
+        key
+    });
+    let metadata = required("metadata");
+    assert!(metadata.starts_with("https://") && metadata.ends_with('/'));
+    let legacy: Vec<&str> = profile["legacyMetadata"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|url| url.as_str().unwrap())
+        .collect();
+    if live {
+        assert!(legacy.is_empty() && dev["metadata"] != metadata);
+        assert!(
+            required("rollup").starts_with("https://") && !required("rollup").contains("devnet")
+        );
+    }
+    let source = format!(
+        r#"
+        solana_program::declare_id!({program:?});
+        const VALIDATOR: Pubkey = pubkey!({validator:?});
+        const SHOP_ADMIN: Pubkey = pubkey!({admin:?});
+        const TREASURY: Pubkey = pubkey!({treasury:?});
+        const METADATA: &str = {metadata:?};
+        const LEGACY_METADATA: &[&str] = &{legacy:?};
+    "#
+    );
+    fs::write(
+        PathBuf::from(env::var("OUT_DIR").unwrap()).join("network.rs"),
+        source,
+    )
+    .unwrap();
+}
+
 fn main() {
+    network();
     let path = "../src/economy.json";
     println!("cargo:rerun-if-changed={path}");
     let cfg: serde_json::Value = serde_json::from_slice(&fs::read(path).unwrap()).unwrap();

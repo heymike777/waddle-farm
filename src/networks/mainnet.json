@@ -1,0 +1,13 @@
+{
+  "id": "mainnet",
+  "label": "Mainnet",
+  "genesis": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
+  "rpc": null,
+  "rollup": null,
+  "validator": null,
+  "program": null,
+  "shopAdmin": null,
+  "treasury": null,
+  "metadata": null,
+  "legacyMetadata": []
+}

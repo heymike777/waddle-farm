@@ -21,11 +21,8 @@ import { plotAt, sale, speedLimit } from '../src/rules.js'
 import { orderSize, soldCarrots } from '../src/market.js'
 import { setTimeout as wait } from 'node:timers/promises'
 import { catalog } from '../src/catalog.js'
-assert.equal(
-  await rpc(backendRpc, 'getGenesisHash'),
-  'EtWTRABZaYq6iMfeYKouRu166VU2xqa1wcaWoxPkrZBG',
-  'Devnet only',
-)
+import { verifyNetwork } from '../src/network.js'
+await verifyNetwork(rpc, { farm: true, endpoint: backendRpc })
 const owner = sessionSigner(
   Uint8Array.from(JSON.parse(readFileSync('program/target/test-keypair.json'))).slice(0, 32),
 )

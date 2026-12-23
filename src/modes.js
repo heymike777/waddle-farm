@@ -1,3 +1,4 @@
+import { storageKeyFor } from './network.js'
 import { unlocked, landCost, rank, route, neighbour } from './estate.js'
 import { farms, hints, stageProgress } from './chapter.js'
 import { island } from './island.js'
@@ -23,7 +24,7 @@ export function modes({ account, roster, stopMovement, enterPractice, leavePract
   let run = null
   let switching = false
   function best(event, score) {
-    const key = 'pocket-harvest.practice.' + (account.wallet ?? 'offline')
+    const key = storageKeyFor('practice.') + (account.wallet ?? 'offline')
     try {
       const data = JSON.parse(localStorage.getItem(key) || 'null')
       const previous = data?.week === event.week && Number.isSafeInteger(data.best) ? data.best : 0

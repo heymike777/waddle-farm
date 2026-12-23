@@ -1,3 +1,4 @@
+import { storageKeyFor } from './network.js'
 import { unifyCapacity } from './warehouse.js'
 import { applySupply, migrateSupply } from './supply.js'
 import { encodeOutfit } from './outfits.js'
@@ -52,7 +53,7 @@ import { adventure } from './progression.js'
 import { largestOrder, price, potatoPrice, orderSize, queueDelay } from './market.js'
 import { plotAt, sale, saleRadius, gardenDelayMs, harvestDelay, throwDelay } from './rules.js'
 
-export const demoKey = 'pocket-harvest.demo.v1'
+export const demoKey = storageKeyFor('demo.v1')
 
 function freshField(i) {
   if (i >= 2) return readStage(new Uint8Array(stageSize))
@@ -336,7 +337,7 @@ function assist(s, i, action, now) {
 }
 
 export function localFarm(storage, { demo = false } = {}) {
-  const saveKey = demo ? demoKey : 'pocket-harvest.local.v1'
+  const saveKey = demo ? demoKey : storageKeyFor('local.v1')
   const load = () => JSON.parse(storage.getItem(saveKey))
   const save = (profile) => storage.setItem(saveKey, JSON.stringify(profile))
   let profile = load()

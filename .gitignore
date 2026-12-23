@@ -12,3 +12,5 @@ test-results/
 
 program/target/
 *-keypair.json
+
+dist-mainnet/

@@ -290,7 +290,17 @@ On `localhost`, `127.0.0.1` and `[::1]`, the game automatically creates a simula
 
 For the regular wallet flow, open [Devnet mode](http://127.0.0.1:5183/?wallet=devnet). Public deployments always use the regular flow.
 
-## Devnet RPC configuration
+## Network selection
+
+**Hackathon builds stay on Devnet.** See the [release plan](MAINNET.md). `npm run build`, Vercel, local development and the offline file use [the Devnet profile](src/networks/devnet.json). The Node scripts for wallet tests and shop administration also stay on Devnet. Query parameters cannot change chains. Existing Devnet session, tutorial, wardrobe and local farm keys are preserved.
+
+Vite and Rust read the same public program, MagicBlock validator, shop admin, accessory treasury and NFT metadata settings. Character sales still use the on-chain shop settings. Before opening or restoring a farm the browser checks Solana's full genesis hash and the ER validator identity. Minting checks the Solana cluster again. No additional wallet signature is required for these reads.
+
+The [Mainnet profile](src/networks/mainnet.json) is deliberately incomplete. The explicit Vite mode `mainnet` targets `dist-mainnet/` and uses only `MAINNET_FRONTEND_RPC_URL` for the public RPC override. The Rust feature `mainnet` selects that same profile. Both builds reject missing addresses. Vercel rejects Mainnet mode and the browser blocks a Mainnet build on waddle.farm and Vercel aliases. No Mainnet deployment or administration script is enabled. Never put credentials or private RPC URLs in either profile.
+
+Run `node --test network.test.mjs rpc.test.mjs wallets.test.mjs` to check the network boundaries offline. The Mainnet fixture uses dummy addresses and no external connections. After a normal build, `node scripts/release-playtest.mjs` also tests mismatched RPC responses in Chrome.
+
+### Devnet RPC configuration
 
 Copy [.env.example](.env.example) to `.env.local` if needed. Restart Vite after changing the file.
 
@@ -332,7 +342,7 @@ The renderer measures active frame intervals over 1.6 seconds. Below 52 FPS it r
 - `node --test *.test.mjs` checks all characters' gaits, backpack motion, queue, payments and outfits.
 - `npm test` runs the unit tests, builds the game and tests desktop and touch controls in Google Chrome. The wallet test uses a throwaway key and a simulated Wallet Standard provider with mocked RPC responses. Use `ALL_ISLANDS=1 npm test` to also open each production scene, priced platform and map. Install Chrome locally before running the browser tests.
 
-- Run `cargo test --locked` in `program` for the economy tests. Build with `cargo build-sbf --arch v3 --tools-version v1.57`. Use a v3-capable Solana CLI for deployment. Keep the program keypair and deployment authority outside source control. The Devnet ID and shop address are pinned in Rust and JS.
+- Run `cargo test --locked` in `program` for the economy tests. Build with `cargo build-sbf --arch v3 --tools-version v1.57`. Use a v3-capable Solana CLI for deployment. Keep the program keypair and deployment authority outside source control.
 - For optional live tests, create a disposable test-only Solana CLI keypair at `program/target/test-keypair.json` and fund it with Devnet SOL. From the project root, `node scripts/devnet.mjs --shop` creates the collection if absent and mints a Sprout Cap if needed. On a fresh wallet, `node scripts/devnet.mjs --rotate` tests delegation, session replacement, harvest, two orders, a bag upgrade and exit. On an existing farm it checks reconnection and exit. Use `node scripts/devnet.mjs --adventure` to earn the land price in Carrot Valley on a test profile, purchase and visit Potato Hills, fill its first two orders, travel back and verify the Solana commit. Add `--coop` to earn any missing coins in Potato Hills, unlock Wheat Fields and Sunny Coop in order, carry wheat to the hens, collect eggs and check the exact payout. Add `--basket` alongside `--adventure --coop` to buy any missing storage levels and verify overflow collection with six full nests. These tests spend test SOL.
 - After signing out, run `node scripts/devnet.mjs --verify` to read the test wallet's Solana save, check ownership of equipped Core assets and compare both weekly scores with the leaderboard. This check signs no transactions.
 - Regenerate static NFT artwork and metadata with `node scripts/metadata.mjs` using Chrome. Keep the SKU order and integer lamport prices aligned with the program when editing the catalog.

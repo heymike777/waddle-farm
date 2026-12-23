@@ -1,0 +1,13 @@
+{
+  "id": "devnet",
+  "label": "Devnet",
+  "genesis": "EtWTRABZaYq6iMfeYKouRu166VU2xqa1wcaWoxPkrZBG",
+  "rpc": "https://api.devnet.solana.com",
+  "rollup": "https://devnet-eu.magicblock.app",
+  "validator": "MEUGGrYPxKk17hCr7wpT6s8dtNokZj5U2L57vjYMS8e",
+  "program": "2s5yq8Yt8ow1G9Wy7wtmH6NeVJoNA1HcJLZDHjTxVnvW",
+  "shopAdmin": "8NZMiChYeGFhrZPSrVMacVXkgvMhK5RvAgQLBcZJUSLp",
+  "treasury": "8NZMiChYeGFhrZPSrVMacVXkgvMhK5RvAgQLBcZJUSLp",
+  "metadata": "https://waddle.farm/nft/",
+  "legacyMetadata": ["https://waddle-farm.vercel.app/nft/", "https://pocket-harvest-tau.vercel.app/nft/"]
+}

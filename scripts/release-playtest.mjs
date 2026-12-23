@@ -3,6 +3,8 @@ import { preview } from 'vite'
 import { mkdir } from 'node:fs/promises'
 import { strict as assert } from 'node:assert'
 import { entrances } from '../src/warehouse.js'
+import devnet from '../src/networks/devnet.json' with { type: 'json' }
+import mainnet from '../src/networks/mainnet.json' with { type: 'json' }
 const dir = 'test-results/release'
 await mkdir(dir, { recursive: true })
 const browser = await chromium.launch({ channel: 'chrome', args: ['--enable-unsafe-swiftshader'] })
@@ -73,7 +75,13 @@ try {
   })
   await page.reload()
   await tap('#map-button')
-  assert.equal(await page.locator('#farm-map button').filter({ hasText: /Warehouse/ }).count(), 0)
+  assert.equal(
+    await page
+      .locator('#farm-map button')
+      .filter({ hasText: /Warehouse/ })
+      .count(),
+    0,
+  )
   assert.equal(await page.locator('#map-key button[aria-label*="Warehouse entrance"]').count(), 4)
   await tap('#map-key button:nth-child(2)')
   assert.ok(await page.locator('#map-go').isDisabled())
@@ -144,6 +152,58 @@ try {
   await page.waitForTimeout(300)
   assert.equal(posts.length, 1)
   console.log('Anonymous counters, error redaction and opt-out OK')
+  // Neither URL parameters nor an incorrect RPC can switch the judging build.
+  await page.addInitScript(() => {
+    window.signatures = 0
+    window.addEventListener('wallet-standard:app-ready', ({ detail }) => {
+      const chains = ['solana:devnet']
+      const account = {
+        address: '11111111111111111111111111111111',
+        chains,
+        features: ['solana:signTransaction'],
+      }
+      detail.register({
+        name: 'Phantom',
+        chains,
+        features: {
+          'standard:connect': { connect: async () => ({ accounts: [account] }) },
+          'solana:signTransaction': {
+            signTransaction: async () => {
+              window.signatures++
+              throw Error('Unexpected signature')
+            },
+          },
+        },
+      })
+    })
+  })
+  const methods = []
+  let wrongChain = true
+  await page.route('**/*', async (route) => {
+    const req = route.request()
+    if (req.method() !== 'POST' || req.url().startsWith('https://farm.test/')) return route.fallback()
+    const { id, method } = req.postDataJSON()
+    methods.push(method)
+    const result =
+      method === 'getIdentity'
+        ? { identity: wrongChain ? devnet.validator : devnet.program }
+        : wrongChain
+          ? mainnet.genesis
+          : devnet.genesis
+    await route.fulfill({ json: { id, result, jsonrpc: '2.0' } })
+  })
+  await page.goto('https://farm.test/?wallet=mainnet&network=mainnet#restore')
+  for (const mismatch of [true, false]) {
+    wrongChain = mismatch
+    methods.length = 0
+    await tap('.wallet-choice.available')
+    await page.waitForFunction(() =>
+      document.getElementById('sign-status').textContent.includes('Check Devnet'),
+    )
+    assert.deepEqual(methods.sort(), ['getGenesisHash', 'getIdentity'])
+    assert.equal(await page.evaluate(() => window.signatures), 0)
+  }
+  console.log('Wrong cluster and wrong ER stopped before wallet signature OK')
   assert.deepEqual(errors, [])
 } catch (e) {
   await shot('error')
