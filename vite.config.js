@@ -1,5 +1,5 @@
 import { defineConfig, loadEnv } from 'vite'
-import { networkConfig } from './scripts/network-config.mjs'
+import { networkConfig } from './network-config.mjs'
 
 export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, process.cwd(), ['FRONTEND_RPC_URL', 'MAINNET_FRONTEND_RPC_URL', 'VERCEL'])

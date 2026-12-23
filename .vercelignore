@@ -1,6 +1,7 @@
 preview/
 test-results/
 dist/
+dist-mainnet/
 node_modules/
 *.test.mjs
 check.mjs

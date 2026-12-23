@@ -1,6 +1,6 @@
 import bs58 from 'bs58'
-import devnet from '../src/networks/devnet.json' with { type: 'json' }
-import mainnet from '../src/networks/mainnet.json' with { type: 'json' }
+import devnet from './src/networks/devnet.json' with { type: 'json' }
+import mainnet from './src/networks/mainnet.json' with { type: 'json' }
 
 function checkURL(value, field, id) {
   const url = URL.canParse(value) && new URL(value)

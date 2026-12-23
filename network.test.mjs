@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { build } from 'vite'
 import bs58 from 'bs58'
-import { networkConfig } from './scripts/network-config.mjs'
+import { networkConfig } from './network-config.mjs'
 import { assertHost, chain, network, storageKeyFor, verifyNetwork } from './src/network.js'
 import devnet from './src/networks/devnet.json' with { type: 'json' }
 import mainnet from './src/networks/mainnet.json' with { type: 'json' }
