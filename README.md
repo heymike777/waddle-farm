@@ -1,6 +1,6 @@
 # Waddle Farm
 
-A 3D farming game built with Three.js and Vite. On Devnet, MagicBlock runs the farm economy and commits progress to Solana. Fill your backpack at the carrot patch and bring carrots to the rabbits at the stall. Upgrade capacity at the Gear Workshop. Buyers pay once their entire order has arrived.
+A 3D farming game built with Three.js and Vite. On Devnet, MagicBlock runs the farm economy and holds live progress across visits. Fill your backpack at the carrot patch and bring carrots to the rabbits at the stall. Upgrade capacity at the Gear Workshop. Buyers pay once their entire order has arrived.
 
 [Play on Devnet](https://waddle.farm/) · [Try the wallet-free demo](https://waddle.farm/?demo=1) · [MagicBlock architecture](#magicblock-architecture) · [Verify a save](#verify-a-save) · [Screenshots and cover art](preview/press/README.md)
 
@@ -143,8 +143,8 @@ Open [Waddle Farm](https://waddle.farm/). Use a test wallet that supports Wallet
 
 1. Choose **Restore my farm** to connect your existing wallet, or **New game** to try the tutorial and deliver four carrots to the first rabbit. Pick **Phantom**, **Jupiter**, **Solflare**, **Backpack** or another detected Wallet Standard provider. Choose **Connect** and approve the transaction in the wallet. A valid session opens the farm directly. Choosing the tutorial never resets an existing farm.
 2. Collect crops and fill orders. On the first two farms hire a farmhand at the hat platform for ten minutes (500 or 675 coins) to boost growth speed by 25%. Carrots take 25 seconds (20 with help) and potatoes take 30 (24 with help). Each patch of wheat or grass regrows independently in 25 or 20 seconds respectively. Later field harvests take 25 seconds and apples take 30.
-3. **My farm** shows backup status. With the game open, the browser checks for changes every 10 seconds. The first automatic Solana backup is due after one minute and subsequent backups after 30 minutes. Idle farms skip writes. Hiding or closing the page also requests a backup if there are changes. The session stays on MagicBlock. Reconnect with the same wallet to resume the last confirmed farm.
-4. Choose **Save to Solana & sign out** to wait for the gameplay queue, commit the farm and end delegation. Use this before switching devices or after reaching the automatic backup limit. A forced browser shutdown or a network outage can interrupt the last request. Only actions already confirmed by MagicBlock are recoverable from the rollup.
+3. **My farm** shows when MagicBlock has confirmed your actions. You can close the tab or choose **Disconnect this tab** and return with the same wallet. Disconnect waits for pending actions, removes the key from this tab and leaves the farm delegated. The key on the ER remains authorized until it expires or is replaced. A new wallet session replaces it.
+4. Choose **Save to Solana & sign out** only when you want to commit the farm, revoke the session and end delegation. The next visit requires a new delegation. You can switch devices without doing this.
 
 On mobile, **Open app** opens the game in [Phantom](https://docs.phantom.com/phantom-deeplinks/other-methods/browse), [Solflare](https://docs.solflare.com/solflare/technical/deeplinks/other-methods/browse) or [Backpack](https://docs.backpack.app/deeplinks/other-methods/browse). For [Jupiter Mobile](https://docs.jup.ag/user-docs/manage/mobile/app-features), choose **Copy link**, tap the globe and paste the URL. The public link preserves the tutorial completion flag. Signing requires an account with Solana Devnet and Wallet Standard transaction signing support. If your app only supports mainnet, choose another wallet.
 
@@ -181,7 +181,7 @@ sequenceDiagram
         E-->>B: Confirm transaction
         B->>E: Read the next farm revision
     end
-    opt Checkpoint while playing
+    opt Claim Loader when Solana lacks the required truck completions
         B->>E: Request a snapshot (13)
         E->>L: Commit the latest state and keep delegation
         B->>L: Verify the checkpoint revision
@@ -218,12 +218,15 @@ The **leaderboard** is a read-only view. [RPC queries](src/chain.js) fetch live 
 
 | Event | Behavior |
 | --- | --- |
-| Active tab | The [scheduler](src/autosave.js) checks every 10 seconds. Changed farms are eligible after one minute, then 30 minutes after each successful checkpoint. After a failure it retries in one minute. Gameplay can continue. |
-| Checkpoint (13) | The program commits the latest revision without advancing it. Repeating a request for the same unchanged state uses no extra checkpoint. The client polls Solana for the checkpoint marker before reporting success. |
-| Tab hidden or closed | The browser flushes pending actions and requests a checkpoint of confirmed state. It tries again if the queue finishes in time. Closing the browser can interrupt this work. Unconfirmed actions may be lost. |
-| Explicit sign-out (3) | **Save to Solana & sign out** drains the queue, clears the session on the ER, commits and undelegates. The client waits for the farm to return to the game program on Solana at the expected revision. |
+| Active play | The browser sends gameplay transactions to MagicBlock. No timer copies progress to Solana. |
+| Tab hidden or closed | The browser tries to flush pending garden actions to MagicBlock. Closing the browser can interrupt this work. Unconfirmed actions may be lost. |
+| Disconnect this tab | The client waits for the gameplay queue and deletes its local session key. Neither a checkpoint nor an undelegation is sent. |
+| Loader claim (13) | [Reward verification](src/truck-reward.js) reads the Solana truck count first. If only the live farm qualifies, it requests a checkpoint and verifies the resulting Solana snapshot before minting. This leaves delegation active. |
+| Explicit save and sign-out (3) | **Save to Solana & sign out** drains the queue, clears the session on the ER, commits and undelegates. The client waits for the farm to return to the game program on Solana at the expected revision. |
 
-Waddle Farm uses the [MagicBlock SDK](program/Cargo.toml) with explicit commit requests and no delegated fee payer. The [ten ordinary commits per delegation](https://docs.magicblock.gg/pages/ephemeral-rollups-ers/introduction/fees-and-commit-economics) limit applies to checkpoints. Gameplay transactions can continue after that limit. Scheduled saves stop at nine to leave room for a page exit or reward claim. A final commit and undelegation remains available. A new delegation resets the count while session rotation preserves it. Commit charges can reduce the refundable delegation deposit.
+While the ER is unavailable, the client waits for recovery. The Solana snapshot can be older than the confirmed farm and cannot recover later actions by itself. A four-hour session expiry requires a new signature and leaves delegation in place.
+
+Waddle Farm uses the [MagicBlock SDK](program/Cargo.toml) without a delegated fee payer. The [ten ordinary commits per delegation](https://docs.magicblock.gg/pages/ephemeral-rollups-ers/introduction/fees-and-commit-economics) limit still applies to checkpoints. Existing farms at the limit can keep playing and use the explicit save and sign-out action. A new delegation resets the count while session rotation preserves it. Commit charges can reduce the refundable delegation deposit.
 
 ### Verify a save
 
@@ -260,7 +263,7 @@ The [live test](scripts/devnet.mjs) compares the farm records, wardrobe and truc
 2. Set the public `feeWallet` and per-character rules in [skins.json](skins.json). Use `{"lamports": 500000000}` for 0.5 SOL or `{"lamports": 0, "trucks": 3}` for an earned mint. Every non-starter ID needs exactly one rule. Keep retired IDs 17 and 22 in place with `{"retired": true}`. Their zeroed slots reject new mints and preserve existing NFT metadata and outfit numbering. Local and demo modes use this file for previews before connecting. Checkout reads the current Devnet rules.
 3. Preview changes with `node scripts/skins.mjs`. Run `node scripts/skins.mjs --apply` to sign instruction 17 with the Devnet shop admin (default `~/.config/solana/devnet.json`, override with `SKIN_ADMIN_KEYPAIR`). It checks the genesis hash, writes the settings PDA derived from `skins` and verifies the result. Subsequent price or payment-address edits need only this transaction. Keep keys out of the web build.
 4. The client reads that PDA. Instruction 18 rejects stale prices, thresholds and payment addresses and atomically transfers the skin price and creates the asset via Core. A wallet signature authorizes checkout. No backend signer, pre-mint inventory or Candy Machine is needed.
-5. The truck milestone counts each new daily full-load bonus once, across weeks and sessions. Older scores cannot reconstruct prior completions. A claim waits for the MagicBlock farm to commit to Solana and the program checks that snapshot. If the checkpoint budget is exhausted, save and sign out, then reconnect. The zero-nonce asset PDA is unique per wallet and skin. Eligibility uses the current rule, so keep announced reward thresholds stable to honor skipped claims.
+5. The truck milestone counts each new daily full-load bonus once, across weeks and sessions. Older scores cannot reconstruct prior completions. If the Solana snapshot already qualifies, the claim skips the checkpoint. Otherwise the connected farm must confirm the milestone on Solana first. If the checkpoint budget is exhausted, save and sign out, then reconnect. The zero-nonce asset PDA is unique per wallet and skin. Eligibility uses the current rule, so keep announced reward thresholds stable to honor skipped claims.
 6. Generate artwork and JSON with `node scripts/metadata.mjs --skins` and deploy [public/nft](public/nft) with the site. Keep existing IDs and metadata URLs stable. WD2 now uses all 27 slots. Adding another character needs a storage format extension and shop schema migration. Use durable metadata hosting and review issuance, authorities and asset rights before any Mainnet release.
 
 Instruction 19 buys a pack on Solana in a single transaction. [Pack definitions](src/packs.json) use stable hero numbers and lamport totals shared by the client and the compiled program. Changing a pack requires rebuilding and deploying both. The program checks the pack ID, exact price, treasury and ordered asset addresses. All members must still be paid listings. A failed mint rolls back the entire pack payment and all asset creations. Duplicate prevention is a Wardrobe check, not a limit on transferable NFT ownership.

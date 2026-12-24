@@ -56,7 +56,8 @@ try {
   const presets = new Map()
   let approvals = 0,
     farm,
-    backups = 0,
+    solanaFarm,
+    checkpoints = 0,
     owned = false,
     delegated = false
   const { collection, configAddress, assetAddress } = await storeFor(address)
@@ -94,7 +95,10 @@ try {
       assert.equal(params[0], pda)
       result = {
         value: farm
-          ? account(!er && delegated ? 'DELeGGvXpWV2fqJUhqcF5ZSYMS4JTLjteaAMARRSaeSh' : program, farm)
+          ? account(
+              !er && delegated ? 'DELeGGvXpWV2fqJUhqcF5ZSYMS4JTLjteaAMARRSaeSh' : program,
+              er ? farm : solanaFarm,
+            )
           : null,
       }
     } else if (method === 'getProgramAccounts') {
@@ -119,7 +123,9 @@ try {
       assert.equal(msg.staticAccounts[ix.programAddressIndex], program)
       const payer = msg.staticAccounts[0]
       assert.ok(ed25519.verify(tx.signatures[payer], tx.messageBytes, bs58.decode(payer)))
-      if (ix.data[0] === 9) {
+      if (ix.data[0] === 9 || ix.data[0] === 6) {
+        assert.equal(er, delegated)
+        assert.equal(ix.data[0], delegated ? 6 : 9)
         assert.equal(payer, address)
         if (!farm) {
           farm = Buffer.alloc(chapterSize)
@@ -134,8 +140,10 @@ try {
         farm.set(ix.data.slice(1), 33)
         farm.writeBigInt64LE(BigInt(Date.now() + 3600000), 65)
         farm.writeUInt32LE(farm.readUInt32LE(73) + 1, 73)
+        if (!delegated) solanaFarm = Buffer.from(farm)
         delegated = true
       } else if (ix.data[0] === 13) {
+        checkpoints++
         assert.ok(er && delegated)
         assert.equal(payer, bs58.encode(farm.subarray(33, 65)))
         assert.equal(ix.data.length, 5)
@@ -144,7 +152,7 @@ try {
         if (farm.readUInt32LE(178) < revision) {
           farm.writeUInt32LE(revision, 178)
           farm[182]++
-          backups++
+          solanaFarm = Buffer.from(farm)
         }
       } else if (ix.data[0] === 19) {
         assert.equal(payer, address)
@@ -170,7 +178,7 @@ try {
         if (id === 'loader') {
           assert.equal(keys[6], reward)
           assert.equal(keys[8], pda)
-          assert.equal(farm.readUInt16LE(183), proposal.skins.loader.trucks)
+          assert.equal(solanaFarm.readUInt16LE(183), proposal.skins.loader.trucks)
         } else if (id === 'jupiter') {
           assert.equal(msg.instructions.length, 1)
           assert.equal(Buffer.from(ix.data).readBigUInt64LE(10), 500_000_000n)
@@ -270,6 +278,7 @@ try {
         }
         farm.writeUInt32LE(farm.readUInt32LE(73) + 1, 73)
       }
+      if (!delegated && farm) solanaFarm = Buffer.from(farm)
       result = signature
     } else throw Error(method)
     await route.fulfill({ json: { jsonrpc: '2.0', id, result } })
@@ -1031,6 +1040,7 @@ try {
   await page.locator('#confirm').tap()
   await page.locator('#settings').waitFor({ state: 'hidden' })
   assert.equal(farm[427], 27)
+  assert.equal(checkpoints, 1, 'Only claiming Loader requests a checkpoint')
   await tap('#gear')
   await page.locator('[data-item=sol]').tap()
   await page.locator('#resume').tap()
@@ -1087,19 +1097,26 @@ try {
   console.log('Locked farm, travel, crop OK')
   await tap('#wallet')
   await wait('farm-coins', '696 coins')
-  const beforeBackup = farm.readUInt32LE(73)
-  const beforeCount = backups
+  const beforeHide = farm.readUInt32LE(73)
+  await wait('sign-status', 'Saved on MagicBlock')
   await page.evaluate(() => {
+    Object.defineProperty(document, 'hidden', { configurable: true, value: true })
+    document.dispatchEvent(new Event('visibilitychange'))
     window.dispatchEvent(new Event('pagehide'))
     window.dispatchEvent(new Event('pagehide'))
+    delete document.hidden
+    document.dispatchEvent(new Event('visibilitychange'))
   })
-  await wait('sign-status', 'Saved to Solana Devnet')
-  assert.equal(backups, beforeCount + 1)
-  assert.equal(farm.readUInt32LE(178), beforeBackup)
-  assert.equal(farm.readUInt32LE(73), beforeBackup)
+  await page.reload()
+  await page.locator('#wallet.linked').waitFor()
+  await wait('total', 696)
+  assert.equal(checkpoints, 1)
+  assert.ok(solanaFarm.readUInt32LE(73) < beforeHide)
+  assert.equal(farm.readUInt32LE(73), beforeHide)
   assert.equal(delegated, true)
   assert.equal(approvals, 5)
-  console.log('Page hide commits once and preserves the gameplay session OK')
+  console.log('Page hide and reload resume the ER farm without checkpointing OK')
+  await tap('#wallet')
   await wait('hire-price', '500 coins')
   assert.ok(await page.locator('#helper-art canvas').isVisible())
   await page.screenshot({ path: 'test-results/my-farm.png', animations: 'disabled' })
@@ -1217,10 +1234,24 @@ try {
   await tap('#wallet')
   assert.ok(await page.locator('#farmhand').isHidden())
   await page.screenshot({ path: 'test-results/manage.png', animations: 'disabled' })
+  const previousZone = farm[475]
+  await page.getByRole('button', { name: 'Disconnect this tab' }).tap()
+  await wait('sign-title', 'Waddle Farm')
+  assert.equal(delegated, true)
+  assert.equal(checkpoints, 1)
+  assert.equal(await page.evaluate(() => sessionStorage.getItem('pocket-harvest.devnet.session')), null)
+  await tap('#restore-farm')
+  await page.locator('.wallet-choice.available').tap()
+  await page.locator('#wallet.linked').waitFor()
+  assert.equal(farm[475], previousZone)
+  assert.equal(approvals, 6)
+  assert.equal(checkpoints, 1)
+  await tap('#wallet')
   await tap('#connect')
   await page.locator('#wallet:not(.linked)').waitFor({ state: 'visible' })
   assert.equal(delegated, false)
-  assert.equal(approvals, 5)
+  assert.equal(approvals, 6)
+  assert.equal(checkpoints, 1)
   await wait('sign-title', 'Waddle Farm')
   // An external wallet browser follows the restore link without granting a tutorial delivery.
   await page.evaluate(() => localStorage.clear())
@@ -1238,7 +1269,7 @@ try {
   assert.ok(await page.locator('#account').isHidden())
   assert.equal(await page.locator('#gear').getAttribute('data-current'), 'sol')
   assert.equal(farm[475], restoredZone)
-  assert.equal(approvals, 6)
+  assert.equal(approvals, 7)
   assert.deepEqual(errors, [])
   console.log('Wallet onboarding, mint, reload and session-signed exit OK')
 } finally {

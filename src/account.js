@@ -9,7 +9,7 @@ import { walletChoices, gameLink, browseLink, useTestWallet } from './wallets.js
 import { demoKey, localFarm } from './local-farm.js'
 import { slots } from './catalog.js'
 import bs58 from 'bs58'
-import { autosave } from './autosave.js'
+import { verifyTruckReward } from './truck-reward.js'
 import { TruckDeliveryError } from './truck.js'
 import { farmFor, storeFor, sessionSigner, base, rpc, warmRollup } from './chain.js'
 import { farmPanelArt, farmPanorama } from './farm-panel.js'
@@ -168,11 +168,20 @@ export async function connectFarm() {
     }
     return stamp
   }
+  let inFlight = 0
+  function showSyncStatus() {
+    if (local || failed || busy || !dialog.open || !dialog.classList.contains('managing')) return
+    const syncing = actions.length > 0 || inFlight > 0
+    dialog.classList.toggle('saving', syncing)
+    message.textContent = syncing ? 'Saving to MagicBlock…' : 'Saved on MagicBlock'
+  }
   function flush(op = 1, destination) {
     if (op !== 1 && actions.length) flush()
     clearTimeout(timer)
     if (wallet && (actions.length || op !== 1)) {
       const batch = actions.splice(0)
+      inFlight++
+      showSyncStatus()
       saving = saving
         .then(async () => {
           if (failed) return
@@ -199,12 +208,16 @@ export async function connectFarm() {
             recover(error)
           }
         })
+        .finally(() => {
+          inFlight--
+          showSyncStatus()
+        })
     }
     return saving
   }
   function record(type, player, frame, plot, zone) {
     if (failed || !wallet) return
-    if (backup && !actions.length) void warmRollup().catch(() => {})
+    if (!local && !actions.length) void warmRollup().catch(() => {})
     actions.push({ type, x: player.x, z: player.z, plot, zone, at: frameTime(frame) })
     clearTimeout(timer)
     if (local || actions.length >= 10) void flush()
@@ -215,54 +228,24 @@ export async function connectFarm() {
     failed = true
     stop?.()
     clearTimeout(timer)
-    clearInterval(heartbeat)
-    backup?.stop()
     reconnect(async () => {
       await saving
       return farm.open(session)
     }, recover)
   }
-  let backup, heartbeat
   if (wallet && !local) {
-    backup = autosave({
-      state: () => state,
-      confirmed: farm.confirmedRev,
-      commit: (revision) => farm.checkpoint(session, revision),
-      changed(text) {
-        if (dialog.open && dialog.classList.contains('managing') && !busy && !failed)
-          message.textContent = text
-      },
-    })
-    function tick() {
-      if (failed || state.expires <= Date.now()) {
-        clearInterval(heartbeat)
-        return
-      }
-      if (document.hidden) return
-      if (backup.dirty()) void warmRollup().catch(() => {})
-      void backup.save()
-    }
     window.addEventListener('offline', () => {
       if (!busy) lost()
     })
-    tick()
-    heartbeat = setInterval(tick, 10000)
     if (!navigator.onLine) lost()
+    // Best effort only. Send queued gameplay to the ER without committing to L1.
+    function leave() {
+      if (!failed && !busy && actions.length && state.expires > Date.now()) void flush()
+    }
     document.addEventListener('visibilitychange', () => {
       if (document.hidden) leave()
-      else tick()
     })
     window.addEventListener('pagehide', leave)
-    function leave() {
-      if (failed || busy || state.expires <= Date.now()) return
-      // Send a keepalive for confirmed state now, even when the browser may
-      // not run another frame. Catch up again if the last batch lands in time.
-      const last = flush()
-      void backup.save(true)
-      void last.then(() => {
-        if (!failed) void backup.save(true)
-      })
-    }
   }
   function pending(value) {
     busy = button.disabled = back.disabled = value
@@ -436,19 +419,17 @@ export async function connectFarm() {
   }
   registry?.on('register', refreshWallets)
   registry?.on('unregister', refreshWallets)
-  async function manage(op) {
+  async function disconnect(saveToSolana) {
     if (busy) return
-    backup?.stop()
-    clearInterval(heartbeat)
     pending(true)
     dialog.classList.add('saving')
     $('farmhand').disabled = true
-    message.textContent = `Saving to Solana ${label}…`
+    message.textContent = saveToSolana ? `Saving to Solana ${label}…` : 'Saving to MagicBlock…'
     await flush()
     if (failed) return
-    await flush(op)
+    if (saveToSolana) await flush(3)
     if (failed) return
-    if (op === 3) sessionStorage.removeItem(storageKey)
+    sessionStorage.removeItem(storageKey)
     location.reload()
   }
   function welcome() {
@@ -502,8 +483,12 @@ export async function connectFarm() {
         $('connect-label').textContent = 'Exit & reset demo'
         button.onclick = switchDemo
       } else if (!local) {
+        const leave = document.createElement('button')
+        leave.textContent = 'Disconnect this tab'
+        leave.onclick = () => disconnect(false)
+        options.append(leave)
         $('connect-label').textContent = 'Save to Solana & sign out'
-        button.onclick = () => manage(3)
+        button.onclick = () => disconnect(true)
       }
       if (active < 2) {
         hire.hidden = false
@@ -524,12 +509,13 @@ export async function connectFarm() {
           walkToHire()
         }
       }
-      message.textContent = demo
-        ? 'Demo progress stays in this tab and never transfers to your wallet.'
-        : (backup?.status() ??
-          (active < 2
+      if (local)
+        message.textContent = demo
+          ? 'Demo progress stays in this tab and never transfers to your wallet.'
+          : active < 2
             ? 'Walk to the hire pad. Shifts run in real time, even while away. No auto-renewal.'
-            : 'Local save · This browser only'))
+            : 'Local save · This browser only'
+      else showSyncStatus()
     } else {
       lock(
         complete ? 'First delivery complete!' : 'Restore my farm',
@@ -626,14 +612,12 @@ export async function connectFarm() {
       const reward = items.find((item) => item.trucks)
       if (reward) {
         if (!local) {
-          if ((state.truck?.completed ?? 0) < reward.trucks) throw Error('More full trucks required')
           await flush()
-          await backup.save(true)
+          if (failed) throw Error('Farm update failed')
         }
         // Local/demo deliveries never count towards an on-chain NFT.
         const source = local ? await farmFor(shopLink.wallet) : farm
-        if ((await source.committedTrucks()) < reward.trucks)
-          throw Error('Save to Solana and reconnect, then claim in Wardrobe.')
+        await verifyTruckReward(source, reward.trucks, local ? null : { state, session })
       }
       const provider = wallets().find((w) => w.provider?.name === shopLink.provider)?.provider
       if (!provider) throw Error('Wallet unavailable')

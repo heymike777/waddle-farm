@@ -340,7 +340,6 @@ export function encodeSupply(action) {
 }
 export async function farmFor(wallet, endpoint = base, gameEndpoint = rollup) {
   const farm = await pda('farm', [key(wallet)])
-  let confirmedRev = 0
   const account = async (url) => {
     const row = await info(url, farm)
     if (row?.owner !== program) return null
@@ -361,8 +360,6 @@ export async function farmFor(wallet, endpoint = base, gameEndpoint = rollup) {
     if ((!row || row.owner === system) && !trial) throw Error('First delivery required')
     const delegated = row?.owner === delegation
     if (delegated) {
-      const snapshot = bytes(row.data[0])
-      if (snapshot.length >= 276) confirmedRev = decodeFarm(snapshot, wallet).rev
       const state = await waitFor(gameEndpoint, () => true)
       if (state.session === session.wallet && state.expires > Date.now() + 5000) return state
     }
@@ -445,9 +442,6 @@ export async function farmFor(wallet, endpoint = base, gameEndpoint = rollup) {
       const row = await info(endpoint, farm)
       if (row?.owner !== delegation && row?.owner !== program) return 0
       return decodeFarm(bytes(row.data[0]), wallet).truck?.completed ?? 0
-    },
-    get confirmedRev() {
-      return confirmedRev
     },
   }
 }
